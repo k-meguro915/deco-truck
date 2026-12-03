@@ -1,0 +1,475 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace DekotoraLegend
+{
+    /// <summary>
+    /// 夜の高速を実写っぽく見せる仕上げ。
+    ///  1. 画面の仕上げ：光のにじみ（ブルーム）・レンズの汚れ・映画風の色（ACES）・色調整・周辺減光・わずかな粒子とブレ
+    ///  2. 輪郭のギザギザを抑える（SMAA）
+    ///  3. トラックの周りの景色を写し取る反射プローブ（メッキや塗装に本物の街明かりが映る）
+    ///  4. 濡れた路面：路面を鏡にした映像を別カメラで作り、水たまりの模様と縦の光の筋を付けて重ねる
+    /// </summary>
+    public static class NightVisuals
+    {
+        public const int TruckLayer = 9;     // トラック（反射プローブには写さない）
+        public const int RoadLayer = 10;     // 路面（路面の反射には写さない）
+        public const int WetLayer = 11;      // 濡れた路面の重ね描き（ミラーや反射用カメラには写さない）
+
+        static readonly Color Night = new Color(0.035f, 0.04f, 0.085f);
+
+        static Material wetMaterial;
+        static Bloom sBloom;
+        static ColorAdjustments sCA;
+        static WhiteBalance sWB;
+        static ShadowsMidtonesHighlights sSMH;
+        static Vignette sVig;
+        static ReflectionProbe sProbe;
+
+        /// <summary>
+        /// 時間帯に合わせて画面の仕上げを変える（day：0 夜〜1 昼）。
+        /// 昼は露出を下げ、光のにじみを控えめにし、夜の青い色付けを外す。
+        /// </summary>
+        public static void SetDaylight(float day, Color sky)
+        {
+            if (sBloom != null)
+            {
+                sBloom.threshold.Override(Mathf.Lerp(1.05f, 1.35f, day));
+                sBloom.intensity.Override(Mathf.Lerp(1.15f, 0.35f, day));
+                sBloom.dirtIntensity.Override(Mathf.Lerp(2.2f, 0.4f, day));
+            }
+            if (sCA != null)
+            {
+                sCA.postExposure.Override(Mathf.Lerp(0.45f, 0.15f, day));
+                sCA.contrast.Override(Mathf.Lerp(12f, 8f, day));
+                sCA.saturation.Override(Mathf.Lerp(12f, 4f, day));
+            }
+            if (sWB != null) { sWB.temperature.Override(Mathf.Lerp(-8f, 2f, day)); sWB.tint.Override(Mathf.Lerp(3f, 0f, day)); }
+            if (sSMH != null)
+            {
+                sSMH.shadows.Override(Vector4.Lerp(new Vector4(0.92f, 0.96f, 1.12f, 0f), new Vector4(1f, 1f, 1.03f, 0f), day));
+                sSMH.highlights.Override(Vector4.Lerp(new Vector4(1.06f, 1.0f, 0.94f, 0f), new Vector4(1.02f, 1.0f, 0.98f, 0f), day));
+            }
+            if (sVig != null) sVig.intensity.Override(Mathf.Lerp(0.3f, 0.18f, day));
+            if (sProbe != null)
+            {
+                sProbe.clearFlags = day > 0f ? ReflectionProbeClearFlags.Skybox : ReflectionProbeClearFlags.SolidColor;
+                sProbe.backgroundColor = day > 0f ? sky : Night;
+            }
+            if (wetMaterial != null) wetMaterial.SetFloat("_Strength", Mathf.Lerp(0.18f, 0.08f, day));
+        }
+
+        /// <summary>雨の夜は路面の照り返しを強くする（0：ふだん、1：雨）。</summary>
+        public static void SetWetness(float k)
+        {
+            if (wetMaterial == null) return;
+            wetMaterial.SetFloat("_Strength", Mathf.Lerp(0.18f, 0.42f, k));
+            wetMaterial.SetFloat("_Streak", Mathf.Lerp(0.010f, 0.016f, k));
+        }
+
+        public static void Setup(Camera main, Transform truck, Transform courseRoot, Material[] roadMaterials)
+        {
+            SetupPost(main);
+            SetupProbe(truck);
+            SetupWetRoad(main, courseRoot, roadMaterials);
+        }
+
+        // =====================================================================
+        // 1・2. 画面の仕上げ
+        // =====================================================================
+        static void SetupPost(Camera main)
+        {
+            UniversalAdditionalCameraData data = main.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = true;
+            // 細かい窓や白線が動くときのチラつきを抑えるため、時間方向のアンチエイリアス（TAA）にする
+            data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+            data.antialiasingQuality = AntialiasingQuality.High;
+            data.taaSettings.quality = TemporalAAQuality.High;
+            data.taaSettings.baseBlendFactor = 0.88f;
+            data.taaSettings.contrastAdaptiveSharpening = 0.35f;
+            main.allowHDR = true;
+
+            // シーンに元からある Volume は止めて、ここで作る設定だけを使う
+            foreach (Volume v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None)) v.enabled = false;
+
+            VolumeProfile p = ScriptableObject.CreateInstance<VolumeProfile>();
+
+            Bloom bloom = p.Add<Bloom>(true);
+            sBloom = bloom;
+            bloom.threshold.Override(1.05f);
+            bloom.intensity.Override(1.15f);
+            bloom.scatter.Override(0.72f);
+            bloom.highQualityFiltering.Override(true);
+            bloom.tint.Override(new Color(1f, 0.93f, 0.86f));
+            bloom.dirtTexture.Override(LensDirt());
+            bloom.dirtIntensity.Override(2.2f);
+
+            Tonemapping tm = p.Add<Tonemapping>(true);
+            tm.mode.Override(TonemappingMode.ACES);
+
+            ColorAdjustments ca = p.Add<ColorAdjustments>(true);
+            sCA = ca;
+            ca.postExposure.Override(0.45f);
+            ca.contrast.Override(12f);
+            ca.saturation.Override(12f);
+
+            WhiteBalance wb = p.Add<WhiteBalance>(true);
+            sWB = wb;
+            wb.temperature.Override(-8f);
+            wb.tint.Override(3f);
+
+            ShadowsMidtonesHighlights smh = p.Add<ShadowsMidtonesHighlights>(true);
+            sSMH = smh;
+            smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // 暗い所を少し青く
+            smh.highlights.Override(new Vector4(1.06f, 1.0f, 0.94f, 0f));    // 明るい所を少し暖かく
+
+            Vignette vg = p.Add<Vignette>(true);
+            sVig = vg;
+            vg.intensity.Override(0.3f);
+            vg.smoothness.Override(0.45f);
+
+            ChromaticAberration chr = p.Add<ChromaticAberration>(true);
+            chr.intensity.Override(0f);      // 色ずれは建物の縁で虹色にチラつくので使わない
+
+            FilmGrain fg = p.Add<FilmGrain>(true);
+            fg.type.Override(FilmGrainLookup.Thin1);
+            fg.intensity.Override(0.05f);
+            fg.response.Override(0.85f);
+
+            MotionBlur mb = p.Add<MotionBlur>(true);
+            mb.mode.Override(MotionBlurMode.CameraAndObjects);   // 車内やトラック自体はぶれず、流れる景色だけぶれる
+            mb.quality.Override(MotionBlurQuality.Medium);
+            mb.intensity.Override(0.22f);
+            mb.clamp.Override(0.04f);
+
+            GameObject go = new GameObject("NightPostProcess");
+            go.transform.SetParent(main.transform.parent, false);
+            Volume vol = go.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.priority = 100f;
+            vol.sharedProfile = p;
+        }
+
+        /// <summary>レンズの汚れ（明るい光のまわりだけ、うっすら丸い汚れが浮かぶ）</summary>
+        static Texture2D LensDirt()
+        {
+            const int w = 512, h = 288;
+            Texture2D t = new Texture2D(w, h, TextureFormat.RGBA32, true);
+            Color[] px = new Color[w * h];
+            System.Random r = new System.Random(5);
+            for (int i = 0; i < px.Length; i++) px[i] = Color.black;
+            for (int n = 0; n < 90; n++)
+            {
+                float cx = (float)r.NextDouble() * w, cy = (float)r.NextDouble() * h;
+                float rad = 4f + (float)r.NextDouble() * (n < 12 ? 40f : 14f);
+                float a = 0.08f + (float)r.NextDouble() * 0.25f;
+                int x0 = Mathf.Max(0, (int)(cx - rad)), x1 = Mathf.Min(w - 1, (int)(cx + rad));
+                int y0 = Mathf.Max(0, (int)(cy - rad)), y1 = Mathf.Min(h - 1, (int)(cy + rad));
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float d = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) / rad;
+                        if (d >= 1f) continue;
+                        float v = a * (1f - d * d) * (0.7f + 0.3f * Mathf.SmoothStep(0.6f, 1f, d));   // 縁が少し濃い
+                        px[y * w + x] += new Color(v, v * 0.97f, v * 0.92f, 0f);
+                    }
+            }
+            // 全体にうすい曇り
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float fog = 0.035f * Mathf.PerlinNoise(x * 0.012f, y * 0.012f);
+                    px[y * w + x] += new Color(fog, fog, fog, 1f);
+                }
+            t.SetPixels(px);
+            t.Apply(true);
+            t.wrapMode = TextureWrapMode.Clamp;
+            return t;
+        }
+
+        // =====================================================================
+        // 3. 反射プローブ（トラックに付いて動く）
+        // =====================================================================
+        static void SetupProbe(Transform truck)
+        {
+            SetLayer(truck, TruckLayer);
+            GameObject go = new GameObject("TruckReflectionProbe");
+            go.transform.SetParent(truck, false);
+            go.transform.localPosition = new Vector3(0f, 2.6f, 1.0f);
+            ReflectionProbe rp = go.AddComponent<ReflectionProbe>();
+            rp.mode = ReflectionProbeMode.Realtime;
+            rp.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            rp.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;   // 面ごとに時間がずれると、メッキやガラスの映り込みがチラつく
+            rp.resolution = 128;
+            rp.hdr = true;
+            rp.size = new Vector3(44f, 24f, 44f);
+            rp.boxProjection = false;
+            rp.importance = 10;
+            rp.nearClipPlane = 0.5f;
+            rp.farClipPlane = 500f;
+            rp.clearFlags = ReflectionProbeClearFlags.SolidColor;
+            rp.backgroundColor = Night;
+            rp.cullingMask = ~((1 << TruckLayer) | (1 << WetLayer) | (1 << NaviMap.NaviLayer));
+            rp.intensity = 1.1f;
+            sProbe = rp;
+            go.AddComponent<ProbeUpdater>().probe = rp;
+        }
+
+        public static void SetLayer(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            foreach (Transform c in t) SetLayer(c, layer);
+        }
+
+        // =====================================================================
+        // 4. 濡れた路面
+        // =====================================================================
+        static void SetupWetRoad(Camera main, Transform courseRoot, Material[] roadMaterials)
+        {
+            Shader sh = Shader.Find("Dekotora/WetReflection");
+            if (sh == null)
+            {
+                Debug.LogWarning("Dekotora/WetReflection シェーダーが見つからないため、濡れた路面の反射は使いません。");
+                return;
+            }
+            Material wet = new Material(sh);
+            wet.SetTexture("_WetTex", WetMask());
+            wet.SetFloat("_Strength", 0.18f);   // 加算で重ねる反射の強さ（1.0・0.5 では路面が光りすぎた）
+            wetMaterial = wet;
+            wet.SetFloat("_WetScale", 0.03f);
+            wet.SetFloat("_Streak", 0.010f);
+
+            int count = 0;
+            foreach (MeshRenderer r in courseRoot.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool isRoad = false;
+                foreach (Material m in roadMaterials)
+                    if (m != null && r.sharedMaterial == m) isRoad = true;
+                if (!isRoad) continue;
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                r.gameObject.layer = RoadLayer;
+                GameObject o = new GameObject("Wet");
+                o.transform.SetParent(r.transform, false);
+                o.layer = WetLayer;
+                o.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                MeshRenderer mr = o.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = wet;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                count++;
+            }
+            if (count == 0) return;
+
+            WetReflection wr = main.gameObject.AddComponent<WetReflection>();
+            wr.main = main;
+        }
+
+        /// <summary>
+        /// R：水たまりの濃さ（0〜1）、G・B：細かいざらつき（反射を少し揺らす）。端がつながる模様。
+        /// </summary>
+        static Texture2D WetMask()
+        {
+            const int n = 256;
+            Texture2D t = new Texture2D(n, n, TextureFormat.RGBA32, true);
+            Color[] px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = (float)x / n, v = (float)y / n;
+                    float f = Fbm(u, v, 4, 5, 3) ;
+                    float puddle = Mathf.SmoothStep(0.42f, 0.62f, f);
+                    float gx = Fbm(u + 0.37f, v, 32, 3, 9) * 2f - 1f;
+                    float gy = Fbm(u, v + 0.61f, 32, 3, 13) * 2f - 1f;
+                    px[y * n + x] = new Color(puddle, gx * 0.5f + 0.5f, gy * 0.5f + 0.5f, 1f);
+                }
+            t.SetPixels(px);
+            t.Apply(true);
+            t.wrapMode = TextureWrapMode.Repeat;
+            t.filterMode = FilterMode.Trilinear;
+            return t;
+        }
+
+        // 端がつながる値ノイズ（周期 period）を重ねたもの。0〜1
+        static float Fbm(float u, float v, int period, int octaves, int seed)
+        {
+            float sum = 0f, amp = 0.5f, norm = 0f;
+            int p = period;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += amp * ValueNoise(u * p, v * p, p, seed + o * 17);
+                norm += amp;
+                amp *= 0.5f;
+                p *= 2;
+            }
+            return sum / norm;
+        }
+
+        static float ValueNoise(float x, float y, int period, int seed)
+        {
+            int xi = Mathf.FloorToInt(x), yi = Mathf.FloorToInt(y);
+            float fx = x - xi, fy = y - yi;
+            float sx = fx * fx * (3f - 2f * fx), sy = fy * fy * (3f - 2f * fy);
+            float a = Hash(xi, yi, period, seed), b = Hash(xi + 1, yi, period, seed);
+            float c = Hash(xi, yi + 1, period, seed), d = Hash(xi + 1, yi + 1, period, seed);
+            return Mathf.Lerp(Mathf.Lerp(a, b, sx), Mathf.Lerp(c, d, sx), sy);
+        }
+
+        static float Hash(int x, int y, int period, int seed)
+        {
+            x = ((x % period) + period) % period;
+            y = ((y % period) + period) % period;
+            uint h = (uint)(x * 374761393 + y * 668265263 + seed * 982451653);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            h ^= h >> 16;
+            return (h & 0xFFFFFF) / 16777215f;
+        }
+    }
+
+    /// <summary>反射プローブを少しずつ描き直す（6面を何フレームかに分けて描くので軽い）</summary>
+    public class ProbeUpdater : MonoBehaviour
+    {
+        public ReflectionProbe probe;
+        int renderId = -1;
+
+        void Update()
+        {
+            if (probe == null) return;
+            // 6 面を同じフレームで描く（2 フレームに 1 回）
+            if (Time.frameCount % 2 == 0 && (renderId == -1 || probe.IsFinishedRendering(renderId))) renderId = probe.RenderProbe();
+        }
+    }
+
+    /// <summary>
+    /// 路面を鏡にした映像を作るカメラ。路面の高さ（真下の路面）で上下反転して描き、
+    /// 濡れた路面のシェーダーが画面の位置でこの映像を読む。
+    /// </summary>
+    public class WetReflection : MonoBehaviour
+    {
+        public Camera main;
+        Camera refl;
+        RenderTexture rt;
+        Vector3 planePos = Vector3.zero;
+        Vector3 planeNormal = Vector3.up;
+        static readonly int ReflTexId = Shader.PropertyToID("_DekoReflTex");
+
+        void Start()
+        {
+            GameObject go = new GameObject("WetRoadReflectionCamera");
+            go.transform.SetParent(transform.parent, false);
+            refl = go.AddComponent<Camera>();
+            refl.enabled = true;
+            refl.depth = main.depth - 20f;
+            refl.clearFlags = CameraClearFlags.SolidColor;
+            refl.backgroundColor = new Color(0.02f, 0.025f, 0.05f, 0f);
+            refl.cullingMask = ~((1 << NightVisuals.RoadLayer) | (1 << NightVisuals.WetLayer) | (1 << NaviMap.NaviLayer));
+            refl.allowHDR = true;
+            refl.allowMSAA = false;
+            refl.useOcclusionCulling = false;
+            UniversalAdditionalCameraData d = refl.GetUniversalAdditionalCameraData();
+            d.renderShadows = false;
+            d.renderPostProcessing = false;
+            d.requiresColorOption = CameraOverrideOption.Off;
+            d.requiresDepthOption = CameraOverrideOption.Off;
+            d.antialiasing = AntialiasingMode.None;
+            EnsureTarget();
+        }
+
+        void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering += OnBegin;
+            RenderPipelineManager.endCameraRendering += OnEnd;
+        }
+
+        void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBegin;
+            RenderPipelineManager.endCameraRendering -= OnEnd;
+            GL.invertCulling = false;
+        }
+
+        void OnDestroy()
+        {
+            if (rt != null) rt.Release();
+        }
+
+        void EnsureTarget()
+        {
+            int w = Mathf.Max(64, Screen.width / 2), h = Mathf.Max(64, Screen.height / 2);
+            if (rt != null && rt.width == w && rt.height == h) return;
+            if (rt != null) rt.Release();
+            rt = new RenderTexture(w, h, 24, RenderTextureFormat.DefaultHDR);
+            rt.name = "WetRoadReflection";
+            rt.useMipMap = true;
+            rt.autoGenerateMips = true;
+            rt.wrapMode = TextureWrapMode.Clamp;
+            rt.Create();
+            refl.targetTexture = rt;
+            Shader.SetGlobalTexture(ReflTexId, rt);
+        }
+
+        void LateUpdate()
+        {
+            if (refl == null) return;
+            EnsureTarget();
+            // 真下の路面の高さと傾きを調べる（坂でも合うように）
+            RaycastHit hit;
+            if (Physics.Raycast(main.transform.position + Vector3.up * 2f, Vector3.down, out hit, 120f, 1 << NightVisuals.RoadLayer, QueryTriggerInteraction.Ignore))
+            {
+                planePos = hit.point;
+                planeNormal = Vector3.Slerp(planeNormal, hit.normal, 0.3f).normalized;
+            }
+        }
+
+        void OnBegin(ScriptableRenderContext ctx, Camera c)
+        {
+            if (c != refl || main == null) return;
+            refl.fieldOfView = main.fieldOfView;
+            refl.aspect = main.aspect;
+            refl.nearClipPlane = main.nearClipPlane;
+            refl.farClipPlane = Mathf.Min(main.farClipPlane, 700f);
+
+            Vector3 n = planeNormal;
+            float d = -Vector3.Dot(n, planePos);
+            Matrix4x4 r = Reflection(new Vector4(n.x, n.y, n.z, d));
+
+            Vector3 camPos = main.transform.position;
+            Vector3 rPos = r.MultiplyPoint(camPos);
+            refl.transform.position = rPos;
+            Vector3 fwd = Vector3.Reflect(main.transform.forward, n);
+            Vector3 up = Vector3.Reflect(main.transform.up, n);
+            refl.transform.rotation = Quaternion.LookRotation(fwd, up);
+
+            refl.worldToCameraMatrix = main.worldToCameraMatrix * r;
+            Vector4 clip = CameraSpacePlane(refl.worldToCameraMatrix, planePos, n, 0.05f);
+            refl.projectionMatrix = main.CalculateObliqueMatrix(clip);
+            GL.invertCulling = true;
+        }
+
+        void OnEnd(ScriptableRenderContext ctx, Camera c)
+        {
+            if (c == refl) GL.invertCulling = false;
+        }
+
+        static Vector4 CameraSpacePlane(Matrix4x4 view, Vector3 pos, Vector3 normal, float offset)
+        {
+            Vector3 p = pos + normal * offset;
+            Vector3 cp = view.MultiplyPoint(p);
+            Vector3 cn = view.MultiplyVector(normal).normalized;
+            return new Vector4(cn.x, cn.y, cn.z, -Vector3.Dot(cp, cn));
+        }
+
+        static Matrix4x4 Reflection(Vector4 p)
+        {
+            Matrix4x4 m = Matrix4x4.identity;
+            m.m00 = 1f - 2f * p.x * p.x; m.m01 = -2f * p.x * p.y; m.m02 = -2f * p.x * p.z; m.m03 = -2f * p.w * p.x;
+            m.m10 = -2f * p.y * p.x; m.m11 = 1f - 2f * p.y * p.y; m.m12 = -2f * p.y * p.z; m.m13 = -2f * p.w * p.y;
+            m.m20 = -2f * p.z * p.x; m.m21 = -2f * p.z * p.y; m.m22 = 1f - 2f * p.z * p.z; m.m23 = -2f * p.w * p.z;
+            m.m30 = 0f; m.m31 = 0f; m.m32 = 0f; m.m33 = 1f;
+            return m;
+        }
+    }
+}

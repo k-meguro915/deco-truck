@@ -1,0 +1,1407 @@
+// このファイルは、Unity の最後の正常なビルドから復元したもの（元のコメントは失われています）。
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace DekotoraLegend
+{
+	public class TruckController : MonoBehaviour
+	{
+		public class MatSlot
+		{
+			public Renderer renderer;
+
+			public int index;
+
+			public string name;
+
+			public Material original;
+		}
+
+		public const float Length = 10f;
+
+		public const float Height = 3.6f;
+
+		private const float WheelRadius = 0.5f;
+
+		private const float SuspensionDistance = 0.25f;
+
+		private const float EngineForce = 46000f;
+
+		public const float MaxSpeed = 41.7f;
+
+		private const float ReverseMaxSpeed = 5f;
+
+		private const float BrakeTorquePerWheel = 7000f;
+
+		private const float MaxSteerLow = 35f;
+
+		private const float MaxSteerHigh = 2.6f;
+
+		private const float ComHeight = 0.9f;
+
+		private const float ComBaseZ = -0.3f;
+
+		private static readonly string[] PartObjectNames = new string[4] { "Part_Aero", "Part_Chrome", "Part_Lights", "Part_Side" };
+
+		public PlayerState State;
+
+		public bool ControlEnabled;
+
+		public float CargoIntegrity = 100f;
+
+		public float CargoFragility = 1f;
+
+		public bool CargoStrapped;
+
+		public float Clearance = 0.3f;
+
+		public float LastDeliveryZoneTime = -100f;
+
+		public bool MissedExit;
+
+		public bool Autopilot;
+
+		public Vector3[] AutoRoute;
+
+		/// <summary>燃料の減り方の倍率（実在の高速道路の長距離便では、縮めた距離に合わせて少なくする）</summary>
+		public static float FuelScale = 1f;
+
+		public float[] AutoSpeed;
+
+		public int[] AutoStopIndex;
+
+		public TrafficSignal[] AutoStopSignal;
+
+		public int[] AutoStopAxis;
+
+		private int autoIndex;
+
+		private BoxCollider bodyCollider;
+
+		private readonly WheelCollider[] wheels = new WheelCollider[6];
+
+		private readonly Transform[] wheelVisuals = new Transform[6];
+
+		private readonly GameObject[] partRoots = new GameObject[4];
+
+		/// <summary>買って付けた部品の組（0 エアロ・1 メッキ・2 ライト電飾（行灯）・3 サイド）が今付いているか。</summary>
+		public bool PartActive(int i)
+		{
+			return i >= 0 && i < partRoots.Length && partRoots[i] != null && partRoots[i].activeSelf;
+		}
+
+		private Transform visualRoot;
+
+		private Light headL;
+
+		private Light headR;
+
+		private GameObject decoLights;
+
+		public static readonly Vector3 CabEye = new Vector3(0.55f, 2.42f, 3.62f);
+
+		private static readonly Vector3 WheelCenter = new Vector3(0.55f, 1.74f, 4.12f);
+
+		private static readonly Vector3 WheelAxis = new Vector3(0f, 0.766f, -0.643f).normalized;
+
+		private static readonly Vector3 SpeedCenter = new Vector3(0.74f, 1.77f, 4.372f);
+
+		private static readonly Vector3 TachCenter = new Vector3(0.36f, 1.77f, 4.372f);
+
+		private static readonly Vector3 FuelCenter = new Vector3(0.55f, 1.7f, 4.372f);
+
+		private static readonly Vector3 ChandelierPoint = new Vector3(-0.05f, 3f, 4.25f);
+
+		private Transform wheelPivot;
+
+		private Transform speedPivot;
+
+		private Transform tachPivot;
+
+		private Transform fuelPivot;
+
+		private Transform chandelierPivot;
+
+		private float shownSteer;
+
+		private float shownSpeed;
+
+		private float shownRpm;
+
+		private float shownFuel;
+
+		private Vector3 chandelierAngle;
+
+		private Vector3 chandelierVel;
+
+		private Vector3 prevVelocity;
+
+		private float steer;
+
+		private Vector3 lastVelocity;
+
+		private bool hasLastVelocity;
+
+		private static bool rivalPaint;
+
+		public readonly List<MatSlot> Slots = new List<MatSlot>();
+
+		public Rigidbody Body { get; private set; }
+
+		public float ThrottleInput { get; private set; }
+
+		public float SpeedKmh => Body.linearVelocity.magnitude * 3.6f;
+
+		public float ForwardSpeed => Vector3.Dot(Body.linearVelocity, base.transform.forward);
+
+		public bool InDeliveryZone => Time.time - LastDeliveryZoneTime < 0.25f;
+
+		public float EngineRpm => shownRpm;
+
+		public float SteerAmount => steer;
+
+		public Transform VisualRoot => visualRoot;
+
+		/// <summary>タイヤのグリップの倍率（雨の夜は滑りやすくする）。1 がふだん。</summary>
+		public void SetGrip(float mul)
+		{
+			foreach (WheelCollider w in wheels)
+			{
+				if (w == null) continue;
+				WheelFrictionCurve s = w.sidewaysFriction;
+				s.stiffness = 1.25f * mul;
+				w.sidewaysFriction = s;
+				WheelFrictionCurve f = w.forwardFriction;
+				f.stiffness = Mathf.Lerp(1f, mul, 0.7f);
+				w.forwardFriction = f;
+			}
+		}
+
+		public Light DomeLight { get; private set; }
+
+		public Transform ChandelierPivot => chandelierPivot;
+
+		public GameObject DecoLights => decoLights;
+
+		public event Action<string> Incident;
+
+		public static TruckController Create(Transform parent)
+		{
+			GameObject obj = new GameObject("Dekotora");
+			obj.transform.SetParent(parent, worldPositionStays: false);
+			TruckController truckController = obj.AddComponent<TruckController>();
+			truckController.Build();
+			return truckController;
+		}
+
+		private void Build()
+		{
+			Body = base.gameObject.AddComponent<Rigidbody>();
+			Body.mass = 8000f;
+			Body.linearDamping = 0.005f;
+			Body.angularDamping = 0.3f;
+			Body.interpolation = RigidbodyInterpolation.Interpolate;
+			Body.isKinematic = true;
+			bodyCollider = base.gameObject.AddComponent<BoxCollider>();
+			SetBodyWidth(2.5f);
+			float[,] array = new float[6, 2]
+			{
+				{ -1.05f, 3.6f },
+				{ 1.05f, 3.6f },
+				{ -1.05f, -2.4f },
+				{ 1.05f, -2.4f },
+				{ -1.05f, -3.7f },
+				{ 1.05f, -3.7f }
+			};
+			Material mat = Prim.Mat(new Color(0.05f, 0.05f, 0.05f), 0f, 0f, 0.2f);
+			Material mat2 = Prim.Mat(new Color(0.75f, 0.75f, 0.78f), 0f, 0.9f, 0.8f);
+			for (int i = 0; i < 6; i++)
+			{
+				GameObject obj = new GameObject("WheelCollider_" + i);
+				obj.transform.SetParent(base.transform, worldPositionStays: false);
+				obj.transform.localPosition = new Vector3(array[i, 0], 0.575f, array[i, 1]);
+				WheelCollider wheelCollider = obj.AddComponent<WheelCollider>();
+				wheelCollider.radius = 0.5f;
+				wheelCollider.suspensionDistance = 0.25f;
+				wheelCollider.mass = 100f;
+				wheelCollider.forceAppPointDistance = 0.4f;
+				wheelCollider.wheelDampingRate = 1f;
+				WheelFrictionCurve sidewaysFriction = wheelCollider.sidewaysFriction;
+				sidewaysFriction.stiffness = 1.25f;
+				wheelCollider.sidewaysFriction = sidewaysFriction;
+				wheelCollider.ConfigureVehicleSubsteps(5f, 12, 15);
+				wheels[i] = wheelCollider;
+				GameObject gameObject = new GameObject("WheelVisual_" + i);
+				gameObject.transform.SetParent(base.transform, worldPositionStays: false);
+				gameObject.transform.localPosition = new Vector3(array[i, 0], 0.5f, array[i, 1]);
+				float num = ((i < 2) ? 0.38f : 0.6f);
+				Prim.Cylinder("Tire", gameObject.transform, Vector3.zero, 1f, num, mat).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+				float num2 = ((array[i, 0] < 0f) ? (-1f) : 1f);
+				Prim.Cylinder("Hub", gameObject.transform, new Vector3(num2 * num * 0.5f, 0f, 0f), 0.55f, 0.04f, mat2).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+				wheelVisuals[i] = gameObject.transform;
+			}
+			BuildVisual();
+			BuildHeadlights();
+			ApplySuspension();
+			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f);
+		}
+
+		private void BuildVisual()
+		{
+			visualRoot = new GameObject("Visual").transform;
+			visualRoot.SetParent(base.transform, worldPositionStays: false);
+			Material mat = Prim.Mat(new Color(0.06f, 0.06f, 0.07f), 0f, 0.2f);
+			Material mat2 = Prim.Mat(new Color(0.55f, 0.04f, 0.05f), 0f, 0.4f, 0.75f);
+			Material mat3 = Prim.Mat(new Color(0.7f, 0.72f, 0.75f), 0f, 0.6f, 0.6f);
+			Material mat4 = Prim.Mat(new Color(0.05f, 0.07f, 0.1f), 0f, 0.3f, 0.9f);
+			Material mat5 = Prim.Mat(new Color(0.9f, 0.9f, 0.93f), 0f, 1f, 0.92f);
+			Material mat6 = Prim.Mat(new Color(1f, 0.95f, 0.8f), 3f);
+			Material mat7 = Prim.Mat(new Color(1f, 0.08f, 0.04f), 2.5f);
+			Material mat8 = Prim.Mat(new Color(1f, 0.6f, 0.1f), 4f);
+			Material mat9 = Prim.Mat(new Color(1f, 0.1f, 0.08f), 4f);
+			Material mat10 = Prim.Mat(new Color(0.75f, 0.1f, 0.1f), 0f, 0.8f, 0.85f);
+			Material mat11 = Prim.Mat(new Color(0.1f, 0.2f, 0.5f), 0.15f, 0.2f, 0.6f);
+			Transform transform = new GameObject("BodyPrimitive").transform;
+			transform.SetParent(visualRoot, worldPositionStays: false);
+			Prim.Box("Chassis", transform, new Vector3(0f, 0.8f, -0.3f), new Vector3(2.2f, 0.35f, 9.4f), mat);
+			Prim.Box("Cab", transform, new Vector3(0f, 1.95f, 4.1f), new Vector3(2.45f, 2.5f, 1.8f), mat2);
+			Prim.Box("Windshield", transform, new Vector3(0f, 2.5f, 5.01f), new Vector3(2.1f, 0.9f, 0.05f), mat4);
+			Prim.Box("Cargo", transform, new Vector3(0f, 2.35f, -1f), new Vector3(2.5f, 2.5f, 8f), mat3);
+			Prim.Box("Bumper", transform, new Vector3(0f, 0.75f, 5.05f), new Vector3(2.4f, 0.3f, 0.2f), mat);
+			Prim.Box("HeadL", transform, new Vector3(-0.85f, 1.05f, 5.02f), new Vector3(0.4f, 0.2f, 0.06f), mat6);
+			Prim.Box("HeadR", transform, new Vector3(0.85f, 1.05f, 5.02f), new Vector3(0.4f, 0.2f, 0.06f), mat6);
+			Prim.Box("TailL", transform, new Vector3(-0.9f, 1f, -5.02f), new Vector3(0.45f, 0.2f, 0.06f), mat7);
+			Prim.Box("TailR", transform, new Vector3(0.9f, 1f, -5.02f), new Vector3(0.45f, 0.2f, 0.06f), mat7);
+			Transform transform2 = new GameObject(PartObjectNames[0]).transform;
+			transform2.SetParent(visualRoot, worldPositionStays: false);
+			Prim.Box("FrontSpoiler", transform2, new Vector3(0f, 0.42f, 5.25f), new Vector3(2.5f, 0.45f, 0.55f), mat2);
+			Prim.Box("SpoilerLip", transform2, new Vector3(0f, 0.22f, 5.5f), new Vector3(2.5f, 0.06f, 0.25f), mat5);
+			Prim.Box("RoofVisor", transform2, new Vector3(0f, 3.35f, 4.7f), new Vector3(2.5f, 0.3f, 1.3f), mat2);
+			Prim.Box("RearSpoiler", transform2, new Vector3(0f, 0.5f, -5.15f), new Vector3(2.5f, 0.4f, 0.35f), mat2);
+			Transform transform3 = new GameObject(PartObjectNames[1]).transform;
+			transform3.SetParent(visualRoot, worldPositionStays: false);
+			Prim.Box("ChromeBumper", transform3, new Vector3(0f, 0.8f, 5.14f), new Vector3(2.46f, 0.42f, 0.12f), mat5);
+			Prim.Box("ChromeRearBumper", transform3, new Vector3(0f, 0.8f, -5.08f), new Vector3(2.46f, 0.36f, 0.12f), mat5);
+			Prim.Box("TankL", transform3, new Vector3(-1f, 0.85f, 1.4f), new Vector3(0.5f, 0.5f, 1.6f), mat5);
+			Prim.Box("TankR", transform3, new Vector3(1f, 0.85f, 1.4f), new Vector3(0.5f, 0.5f, 1.6f), mat5);
+			Prim.Box("MirrorL", transform3, new Vector3(-1.42f, 2.6f, 4.75f), new Vector3(0.12f, 0.55f, 0.25f), mat5);
+			Prim.Box("MirrorR", transform3, new Vector3(1.42f, 2.6f, 4.75f), new Vector3(0.12f, 0.55f, 0.25f), mat5);
+			Prim.Box("Grille", transform3, new Vector3(0f, 1.55f, 5.02f), new Vector3(1.6f, 0.7f, 0.06f), mat5);
+			Prim.Box("CargoTrimTop", transform3, new Vector3(0f, 3.62f, -1f), new Vector3(2.54f, 0.06f, 8.04f), mat5);
+			Prim.Box("CargoTrimBottom", transform3, new Vector3(0f, 1.1f, -1f), new Vector3(2.54f, 0.08f, 8.04f), mat5);
+			Transform transform4 = new GameObject(PartObjectNames[2]).transform;
+			transform4.SetParent(visualRoot, worldPositionStays: false);
+			Prim.Box("Andon", transform4, new Vector3(0f, 3.42f, 5f), new Vector3(1.6f, 0.4f, 0.2f), mat9);
+			Prim.Box("MuralL", transform4, new Vector3(-1.26f, 2.35f, -1f), new Vector3(0.03f, 1.9f, 7.2f), mat11);
+			Prim.Box("MuralR", transform4, new Vector3(1.26f, 2.35f, -1f), new Vector3(0.03f, 1.9f, 7.2f), mat11);
+			for (float num = -4.8f; num <= 2.81f; num += 0.5f)
+			{
+				Prim.Sphere("Bulb", transform4, new Vector3(-1.27f, 3.52f, num), 0.13f, mat8);
+				Prim.Sphere("Bulb", transform4, new Vector3(1.27f, 3.52f, num), 0.13f, mat8);
+				Prim.Sphere("Bulb", transform4, new Vector3(-1.27f, 1.18f, num), 0.13f, mat8);
+				Prim.Sphere("Bulb", transform4, new Vector3(1.27f, 1.18f, num), 0.13f, mat8);
+			}
+			for (float num2 = -1.1f; num2 <= 1.11f; num2 += 0.275f)
+			{
+				Prim.Sphere("Bulb", transform4, new Vector3(num2, 3.22f, 5.02f), 0.13f, mat8);
+				Prim.Sphere("Bulb", transform4, new Vector3(num2, 0.62f, 5.16f), 0.11f, mat8);
+				Prim.Sphere("Bulb", transform4, new Vector3(num2, 3.52f, -5.02f), 0.13f, mat9);
+				Prim.Sphere("Bulb", transform4, new Vector3(num2, 1.25f, -5.02f), 0.13f, mat9);
+			}
+			Transform transform5 = new GameObject(PartObjectNames[3]).transform;
+			transform5.SetParent(visualRoot, worldPositionStays: false);
+			Prim.Box("SkirtL", transform5, new Vector3(-1.35f, 0.72f, -0.6f), new Vector3(0.2f, 0.6f, 6.6f), mat10);
+			Prim.Box("SkirtR", transform5, new Vector3(1.35f, 0.72f, -0.6f), new Vector3(0.2f, 0.6f, 6.6f), mat10);
+			Prim.Box("SkirtTrimL", transform5, new Vector3(-1.44f, 0.98f, -0.6f), new Vector3(0.03f, 0.06f, 6.6f), mat5);
+			Prim.Box("SkirtTrimR", transform5, new Vector3(1.44f, 0.98f, -0.6f), new Vector3(0.03f, 0.06f, 6.6f), mat5);
+			partRoots[0] = transform2.gameObject;
+			partRoots[1] = transform3.gameObject;
+			partRoots[2] = transform4.gameObject;
+			partRoots[3] = transform5.gameObject;
+			GameObject gameObject = Resources.Load<GameObject>("DekotoraTruck");
+			if (gameObject != null)
+			{
+				GameObject gameObject2 = UnityEngine.Object.Instantiate(gameObject, visualRoot, worldPositionStays: false);
+				gameObject2.name = "Model";
+				Collider[] componentsInChildren = gameObject2.GetComponentsInChildren<Collider>(includeInactive: true);
+				foreach (Collider obj in componentsInChildren)
+				{
+					obj.enabled = false;
+					UnityEngine.Object.Destroy(obj);
+				}
+				ApplyModelMaterials(gameObject2, Slots);
+				SetupCabin(gameObject2);
+				transform.gameObject.SetActive(value: false);
+				Transform[] componentsInChildren2 = gameObject2.GetComponentsInChildren<Transform>(includeInactive: true);
+				Transform[] array;
+				for (int j = 0; j < PartObjectNames.Length; j++)
+				{
+					array = componentsInChildren2;
+					foreach (Transform transform6 in array)
+					{
+						if (transform6.name == PartObjectNames[j])
+						{
+							partRoots[j].SetActive(value: false);
+							partRoots[j] = transform6.gameObject;
+							break;
+						}
+					}
+				}
+				Transform transform7 = null;
+				Transform transform8 = null;
+				array = componentsInChildren2;
+				foreach (Transform transform9 in array)
+				{
+					if (transform9.name == "Proto_WheelFront")
+					{
+						transform7 = transform9;
+					}
+					else if (transform9.name == "Proto_WheelRear")
+					{
+						transform8 = transform9;
+					}
+				}
+				for (int k = 0; k < wheelVisuals.Length; k++)
+				{
+					Transform transform10 = ((k < 2) ? transform7 : transform8);
+					if (transform10 == null)
+					{
+						continue;
+					}
+					foreach (Transform item in wheelVisuals[k])
+					{
+						item.gameObject.SetActive(value: false);
+					}
+					GameObject obj2 = UnityEngine.Object.Instantiate(transform10.gameObject, wheelVisuals[k], worldPositionStays: false);
+					obj2.name = "WheelModel";
+					bool flag = k % 2 == 0;
+					float num3 = ((k < 2) ? 0f : 0.12f);
+					obj2.transform.localPosition = new Vector3(flag ? num3 : (0f - num3), 0f, 0f);
+					obj2.transform.localRotation = (flag ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity) * transform10.localRotation;
+					obj2.transform.localScale = transform10.localScale;
+					obj2.SetActive(value: true);
+				}
+				array = componentsInChildren2;
+				foreach (Transform transform11 in array)
+				{
+					if (transform11.name.StartsWith("Wheel") || transform11.name.StartsWith("Proto_"))
+					{
+						transform11.gameObject.SetActive(value: false);
+					}
+				}
+			}
+			decoLights = new GameObject("DecoLights");
+			decoLights.transform.SetParent(base.transform, worldPositionStays: false);
+			AddGlow(decoLights.transform, new Vector3(-2.2f, 1.6f, -1f), new Color(1f, 0.6f, 0.2f), 9f, 14f);
+			AddGlow(decoLights.transform, new Vector3(2.2f, 1.6f, -1f), new Color(1f, 0.6f, 0.2f), 9f, 14f);
+			AddGlow(decoLights.transform, new Vector3(0f, 0.5f, -1f), new Color(0.5f, 0.3f, 1f), 6f, 12f);
+			AddGlow(decoLights.transform, new Vector3(0f, 2f, -6.2f), new Color(1f, 0.15f, 0.1f), 7f, 10f);
+			decoLights.SetActive(value: false);
+			for (int l = 0; l < partRoots.Length; l++)
+			{
+				partRoots[l].SetActive(value: false);
+			}
+		}
+
+		private static Light AddGlow(Transform parent, Vector3 localPos, Color color, float range, float intensity)
+		{
+			GameObject obj = new GameObject("Glow");
+			obj.transform.SetParent(parent, worldPositionStays: false);
+			obj.transform.localPosition = localPos;
+			Light obj2 = obj.AddComponent<Light>();
+			obj2.type = LightType.Point;
+			obj2.range = range;
+			obj2.intensity = intensity;
+			obj2.color = color;
+			obj2.shadows = LightShadows.None;
+			return obj2;
+		}
+
+		public static GameObject CreateRivalModel(Transform parent)
+		{
+			GameObject gameObject = Resources.Load<GameObject>("DekotoraTruck");
+			if (gameObject == null)
+			{
+				return null;
+			}
+			GameObject gameObject2 = UnityEngine.Object.Instantiate(gameObject, parent, worldPositionStays: false);
+			gameObject2.name = "RivalModel";
+			Collider[] componentsInChildren = gameObject2.GetComponentsInChildren<Collider>(includeInactive: true);
+			foreach (Collider obj in componentsInChildren)
+			{
+				obj.enabled = false;
+				UnityEngine.Object.Destroy(obj);
+			}
+			rivalPaint = true;
+			try
+			{
+				ApplyModelMaterials(gameObject2);
+			}
+			finally
+			{
+				rivalPaint = false;
+			}
+			string[] array = new string[14]
+			{
+				"Interior", "InteriorProps", "DashBody", "Seats", "CabDetails", "SteeringWheel", "Chandelier", "NeedleSpeed", "NeedleTach", "NeedleFuel",
+				"ShiftKnob", "InteriorTuft", "InteriorDeco", "InteriorSeats"
+			};
+			Transform[] componentsInChildren2 = gameObject2.GetComponentsInChildren<Transform>(includeInactive: true);
+			foreach (Transform transform in componentsInChildren2)
+			{
+				if (Array.IndexOf(array, transform.name) >= 0 || transform.name.StartsWith("Proto_"))
+				{
+					transform.gameObject.SetActive(value: false);
+				}
+				if (transform.name.StartsWith("Part_"))
+				{
+					transform.gameObject.SetActive(value: true);
+				}
+				Renderer component = transform.GetComponent<Renderer>();
+				if (component != null)
+				{
+					component.gameObject.layer = 0;
+				}
+			}
+			return gameObject2;
+		}
+
+		/// <summary>
+		/// 名前が prefix で始まる材料の部分（サブメッシュ）を形から取り除く。
+		/// その部分を囲む箱の中に収まる、ほかの材料の三角形（額縁など）も一緒に取り除く。
+		/// </summary>
+		private static void RemoveSubmeshes(GameObject model, string prefix)
+		{
+			foreach (MeshRenderer mr in model.GetComponentsInChildren<MeshRenderer>(includeInactive: true))
+			{
+				MeshFilter mf = mr.GetComponent<MeshFilter>();
+				if (mf == null || mf.sharedMesh == null) continue;
+				Material[] mats = mr.sharedMaterials;
+				Mesh src = mf.sharedMesh;
+				List<int> targets = new List<int>();
+				for (int i = 0; i < mats.Length && i < src.subMeshCount; i++)
+					if (mats[i] != null && mats[i].name.StartsWith(prefix)) targets.Add(i);
+				if (targets.Count == 0) continue;
+				Mesh mesh = UnityEngine.Object.Instantiate(src);
+				mesh.name = src.name;
+				Vector3[] v = mesh.vertices;
+				Bounds box = new Bounds();
+				bool first = true;
+				foreach (int i in targets)
+					foreach (int k in mesh.GetTriangles(i))
+					{
+						if (first) { box = new Bounds(v[k], Vector3.zero); first = false; }
+						else box.Encapsulate(v[k]);
+					}
+				box.Expand(0.15f);
+				string[] fabrics = { "DT_Leopard", "DT_Botan", "DT_Kinkazan", "DT_Suede", "DT_Sakura", "DT_FloorMat" };
+				for (int i = 0; i < mesh.subMeshCount; i++)
+				{
+					if (targets.Contains(i)) { mesh.SetTriangles(new int[0], i); continue; }
+					// ダッシュの布（台の面）は残す
+					string mn = i < mats.Length && mats[i] != null ? mats[i].name : "";
+					bool fabric = false;
+					foreach (string f in fabrics) if (mn.StartsWith(f)) fabric = true;
+					if (fabric) continue;
+					int[] tri = mesh.GetTriangles(i);
+					List<int> keep = new List<int>(tri.Length);
+					for (int t = 0; t + 2 < tri.Length; t += 3)
+					{
+						Vector3 a = v[tri[t]], b = v[tri[t + 1]], c = v[tri[t + 2]];
+						bool small = (a - b).sqrMagnitude < 0.5f && (b - c).sqrMagnitude < 0.5f && (c - a).sqrMagnitude < 0.5f;
+						if (small && box.Contains(a) && box.Contains(b) && box.Contains(c)) continue;
+						keep.Add(tri[t]); keep.Add(tri[t + 1]); keep.Add(tri[t + 2]);
+					}
+					if (keep.Count != tri.Length) mesh.SetTriangles(keep, i);
+				}
+				mf.sharedMesh = mesh;
+			}
+		}
+
+		private static void ApplyModelMaterials(GameObject model, List<MatSlot> capture = null)
+		{
+			Texture2D texture2D = Resources.Load<Texture2D>("DekotoraMural");
+			Texture2D texture2D2 = Resources.Load<Texture2D>("DekotoraMuralRear");
+			Texture2D texture2D3 = Resources.Load<Texture2D>(rivalPaint ? "RivalAndon" : "DekotoraAndon");
+			if (rivalPaint)
+			{
+				Texture2D texture2D4 = Resources.Load<Texture2D>("RivalMural");
+				if (texture2D4 != null)
+				{
+					texture2D = texture2D4;
+					texture2D2 = texture2D4;
+				}
+			}
+			Texture2D tex = Resources.Load<Texture2D>("Kinkazan");
+			Texture2D tex2 = Resources.Load<Texture2D>("GaugeSpeed");
+			Texture2D tex3 = Resources.Load<Texture2D>("GaugeTach");
+			Texture2D tex4 = Resources.Load<Texture2D>("GaugeFuel");
+			Texture2D tex5 = Resources.Load<Texture2D>("Leopard");
+			Texture2D tex6 = Resources.Load<Texture2D>("Sakura");
+			Texture2D tex7 = Resources.Load<Texture2D>("Botan");
+			Texture2D tex8 = Resources.Load<Texture2D>("FloorMat");
+			Texture2D tex9 = Resources.Load<Texture2D>("Suede");
+			Texture2D texture2D5 = Resources.Load<Texture2D>("NavScreen");
+			Texture2D texture2D6 = Resources.Load<Texture2D>("FrameOoiri");
+			Texture2D velvetTex = Resources.Load<Texture2D>("Velvet");
+			Texture2D woodTex = Resources.Load<Texture2D>("Wood");
+			Texture2D marbleTex = Resources.Load<Texture2D>("Marble");
+			// ダッシュの上の「大入」の額は台にめり込んで見えるので外す
+			RemoveSubmeshes(model, "DT_Frame");
+			Renderer[] componentsInChildren = model.GetComponentsInChildren<Renderer>(includeInactive: true);
+			foreach (Renderer renderer in componentsInChildren)
+			{
+				Material[] sharedMaterials = renderer.sharedMaterials;
+				for (int j = 0; j < sharedMaterials.Length; j++)
+				{
+					string text = ((sharedMaterials[j] != null) ? sharedMaterials[j].name : "");
+					Material material = null;
+					if (text.StartsWith("DT_MuralRear"))
+					{
+						material = ((texture2D2 != null) ? Prim.MatTex(texture2D2, Color.white, 0.8f, 0f, 0.5f) : Prim.Mat(new Color(0.1f, 0.2f, 0.5f), 0.3f));
+					}
+					else if (text.StartsWith("DT_Mural"))
+					{
+						material = ((texture2D != null) ? Prim.MatTex(texture2D, Color.white, 0.8f, 0f, 0.5f) : Prim.Mat(new Color(0.1f, 0.2f, 0.5f), 0.3f));
+					}
+					else if (text.StartsWith("DT_Andon"))
+					{
+						material = ((texture2D3 != null) ? Prim.MatTex(texture2D3, Color.white, 2.2f, 0f, 0.4f) : Prim.Mat(new Color(1f, 0.1f, 0.08f), 4f));
+					}
+					else if (text.StartsWith("DT_Chassis"))
+					{
+						material = Prim.Mat(new Color(0.03f, 0.03f, 0.035f), 0f, 0.2f, 0.4f);
+					}
+					else if (text.StartsWith("DT_CabPaint"))
+					{
+						material = (rivalPaint ? Prim.Mat(new Color(0.03f, 0.1f, 0.42f), 0f, 0.6f, 0.9f) : Prim.Mat(new Color(0.5f, 0.02f, 0.04f), 0f, 0.5f, 0.88f));
+					}
+					else if (text.StartsWith("DT_Cargo"))
+					{
+						material = Prim.Mat(new Color(0.62f, 0.64f, 0.68f), 0f, 0.75f, 0.7f);
+					}
+					else if (text.StartsWith("DT_Aluminum"))
+					{
+						material = Prim.Mat(new Color(0.5f, 0.52f, 0.55f), 0f, 0.85f, 0.65f);
+					}
+					else if (text.StartsWith("DT_GlassCab"))
+					{
+						material = Prim.MatGlass(new Color(0.03f, 0.06f, 0.09f, 0.3f));
+					}
+					else if (text.StartsWith("DT_Glass"))
+					{
+						material = Prim.Mat(new Color(0.02f, 0.04f, 0.07f), 0f, 0.4f, 0.96f);
+					}
+					else if (text.StartsWith("DT_Kinkazan"))
+					{
+						material = Fabric(tex, new Color(0.6f, 0.05f, 0.1f), 0.55f, InteriorSurfaces.Kind.Kinkazan, 1f, 0.25f);
+					}
+					else if (text.StartsWith("DT_Gold"))
+					{
+						material = Prim.Mat(new Color(1f, 0.76f, 0.3f), 0.25f, 1f, 0.8f);
+					}
+					else if (text.StartsWith("DT_Velvet"))
+					{
+						// 赤いベルベット（シートの土手・床・コンソール）
+						material = Fabric(velvetTex, new Color(0.55f, 0.03f, 0.05f), 0.3f, InteriorSurfaces.Kind.Velour, 0.7f, 0f);
+					}
+					else if (text.StartsWith("DT_Wood"))
+					{
+						// 木のハンドル（つやのある塗装）
+						material = woodTex != null ? Prim.MatTex(woodTex, Color.white, 0.04f, 0f, 0.9f) : Prim.Mat(new Color(0.3f, 0.13f, 0.06f), 0f, 0f, 0.9f);
+					}
+					else if (text.StartsWith("DT_Marble"))
+					{
+						// コンソールの大理石
+						material = marbleTex != null ? Prim.MatTex(marbleTex, Color.white, 0.04f, 0f, 0.95f) : Prim.Mat(new Color(0.25f, 0.16f, 0.11f), 0f, 0f, 0.95f);
+					}
+					else if (text.StartsWith("DT_CrystalGold"))
+					{
+						material = Prim.Mat(new Color(1f, 0.8f, 0.45f), 0.8f, 0f, 0.98f);
+					}
+					else if (text.StartsWith("DT_BulbWarm"))
+					{
+						material = Prim.Mat(new Color(1f, 0.85f, 0.6f), 6f);
+					}
+					else if (text.StartsWith("DT_Dash"))
+					{
+						material = Bumped(Prim.Mat(new Color(0.05f, 0.05f, 0.055f), 0f, 0.05f, 0.38f), InteriorSurfaces.Kind.Plastic, 0.35f);
+					}
+					else if (text.StartsWith("DT_Rubber"))
+					{
+						material = Prim.Mat(new Color(0.03f, 0.03f, 0.03f), 0f, 0f, 0.15f);
+					}
+					else if (text.StartsWith("DT_Leather"))
+					{
+						material = Bumped(Prim.Mat(new Color(0.32f, 0.02f, 0.03f), 0f, 0.05f, 0.5f), InteriorSurfaces.Kind.Leather, 0.6f);
+					}
+					else if (text.StartsWith("DT_Mirror"))
+					{
+						material = Prim.Mat(new Color(0.7f, 0.72f, 0.75f), 0f, 1f, 0.86f);
+					}
+					else if (text.StartsWith("DT_DomeLens"))
+					{
+						material = Prim.Mat(new Color(1f, 0.88f, 0.7f), 2.2f, 0f, 0.6f);
+					}
+					else if (text.StartsWith("DT_Yellow"))
+					{
+						material = Prim.Mat(new Color(0.95f, 0.72f, 0.08f), 0f, 0f, 0.6f);
+					}
+					else if (text.StartsWith("DT_Red"))
+					{
+						material = Prim.Mat(new Color(0.8f, 0.05f, 0.05f), 0.3f, 0.1f, 0.5f);
+					}
+					else if (text.StartsWith("DT_GaugeSpeed"))
+					{
+						material = GaugeMat(tex2);
+					}
+					else if (text.StartsWith("DT_GaugeTach"))
+					{
+						material = GaugeMat(tex3);
+					}
+					else if (text.StartsWith("DT_GaugeFuel"))
+					{
+						material = GaugeMat(tex4);
+					}
+					else if (text.StartsWith("DT_Needle"))
+					{
+						material = Prim.Mat(new Color(1f, 0.15f, 0.05f), 4f);
+					}
+					else if (text.StartsWith("DT_Display"))
+					{
+						material = Prim.Mat(new Color(0.2f, 1f, 0.5f), 3f);
+					}
+					else if (text.StartsWith("DT_LampGreen"))
+					{
+						material = Prim.Mat(new Color(0.2f, 1f, 0.3f), 3f);
+					}
+					else if (text.StartsWith("DT_LampAmber"))
+					{
+						material = Prim.Mat(new Color(1f, 0.6f, 0.1f), 3f);
+					}
+					else if (text.StartsWith("DT_LampRed"))
+					{
+						material = Prim.Mat(new Color(1f, 0.1f, 0.05f), 3f);
+					}
+					else if (text.StartsWith("DT_LampBlue"))
+					{
+						material = Prim.Mat(new Color(0.2f, 0.5f, 1f), 3f);
+					}
+					else if (text.StartsWith("DT_KnobCrystal"))
+					{
+						material = GlowGlass(new Color(0.86f, 0.93f, 1f, 0.55f), new Color(0.14f, 0.18f, 0.25f));
+					}
+					else if (text.StartsWith("DT_KnobCore"))
+					{
+						material = GlowGlass(new Color(0.75f, 0.88f, 1f, 0.18f), new Color(0.08f, 0.12f, 0.18f));
+					}
+					else if (text.StartsWith("DT_KnobBubble"))
+					{
+						material = Prim.Mat(new Color(0.72f, 0.8f, 0.88f), 0.12f, 0f, 0.98f);
+					}
+					else if (text.StartsWith("DT_CrystalPink"))
+					{
+						material = Prim.Mat(new Color(1f, 0.25f, 0.75f), 0.9f, 0f, 0.98f);
+					}
+					else if (text.StartsWith("DT_Crystal"))
+					{
+						material = Prim.Mat(new Color(0.85f, 0.9f, 1f), 0.5f, 0f, 0.98f);
+					}
+					else if (text.StartsWith("DT_Leopard"))
+					{
+						material = Fabric(tex5, new Color(0.8f, 0.55f, 0.25f), 0.22f, InteriorSurfaces.Kind.Velour, 0.6f, 0f);
+					}
+					else if (text.StartsWith("DT_Sakura"))
+					{
+						material = Fabric(tex6, new Color(0.95f, 0.65f, 0.75f), 0.3f, InteriorSurfaces.Kind.Crepe, 0.8f, 0f);
+					}
+					else if (text.StartsWith("DT_Botan"))
+					{
+						material = Fabric(tex7, new Color(0.3f, 0.08f, 0.4f), 0.5f, InteriorSurfaces.Kind.Brocade, 0.7f, 0.1f);
+					}
+					else if (text.StartsWith("DT_FloorMat"))
+					{
+						material = Fabric(tex8, new Color(0.15f, 0.1f, 0.08f), 0.08f, InteriorSurfaces.Kind.Carpet, 1f, 0f);
+					}
+					else if (text.StartsWith("DT_Suede"))
+					{
+						material = Fabric(tex9, new Color(0.6f, 0.6f, 0.58f), 0.12f, InteriorSurfaces.Kind.Suede, 0.6f, 0f);
+					}
+					else if (text.StartsWith("DT_Nav"))
+					{
+						material = ((texture2D5 != null) ? Prim.MatTex(texture2D5, Color.white, 1.3f, 0f, 0.9f) : Prim.Mat(new Color(0.1f, 0.2f, 0.4f), 1f));
+					}
+					else if (text.StartsWith("DT_Frame"))
+					{
+						material = ((texture2D6 != null) ? Prim.MatTex(texture2D6, Color.white, 0.3f, 0f, 0.6f) : Prim.Mat(new Color(0.8f, 0.1f, 0.1f), 0.2f));
+					}
+					else if (text.StartsWith("DT_PetalLight"))
+					{
+						material = Prim.Mat(new Color(1f, 0.72f, 0.84f), 0.3f, 0f, 0.35f);
+					}
+					else if (text.StartsWith("DT_Petal"))
+					{
+						material = Prim.Mat(new Color(1f, 0.5f, 0.72f), 0.3f, 0f, 0.35f);
+					}
+					else if (text.StartsWith("DT_Plush"))
+					{
+						material = Prim.Mat(new Color(0.04f, 0.04f, 0.05f), 0f, 0f, 0.05f);
+					}
+					else if (text.StartsWith("DT_White"))
+					{
+						material = Prim.Mat(new Color(0.95f, 0.95f, 0.92f), 0.1f, 0f, 0.5f);
+					}
+					else if (text.StartsWith("DT_Gel"))
+					{
+						material = Prim.Mat(new Color(0.2f, 0.5f, 1f), 1f, 0f, 0.9f);
+					}
+					else if (text.StartsWith("DT_Flower"))
+					{
+						material = Prim.Mat(new Color(1f, 0.3f, 0.7f), 2.5f);
+					}
+					else if (text.StartsWith("DT_Chrome"))
+					{
+						material = Prim.Mat(new Color(0.86f, 0.87f, 0.9f), 0f, 1f, 0.9f);
+					}
+					else if (text.StartsWith("DT_HeadLight"))
+					{
+						material = Prim.Mat(new Color(1f, 0.95f, 0.8f), 5f);
+					}
+					else if (text.StartsWith("DT_TailLight"))
+					{
+						material = Prim.Mat(new Color(1f, 0.06f, 0.03f), 3.5f);
+					}
+					else if (text.StartsWith("DT_BulbAmber"))
+					{
+						material = Prim.Mat(new Color(1f, 0.55f, 0.08f), 7f);
+					}
+					else if (text.StartsWith("DT_BulbRed"))
+					{
+						material = Prim.Mat(new Color(1f, 0.08f, 0.06f), 7f);
+					}
+					else if (text.StartsWith("DT_BulbBlue"))
+					{
+						material = Prim.Mat(new Color(0.2f, 0.45f, 1f), 7f);
+					}
+					else if (text.StartsWith("DT_Neon"))
+					{
+						material = Prim.Mat(new Color(0.45f, 0.25f, 1f), 6f);
+					}
+					else if (text.StartsWith("DT_SidePaint"))
+					{
+						material = (rivalPaint ? Prim.Mat(new Color(0.06f, 0.18f, 0.6f), 0f, 0.8f, 0.9f) : Prim.Mat(new Color(0.6f, 0.05f, 0.07f), 0f, 0.8f, 0.88f));
+					}
+					else if (text.StartsWith("DT_Tire"))
+					{
+						material = Prim.Mat(new Color(0.02f, 0.02f, 0.02f), 0f, 0f, 0.25f);
+					}
+					if (material != null)
+					{
+						sharedMaterials[j] = material;
+					}
+					capture?.Add(new MatSlot
+					{
+						renderer = renderer,
+						index = j,
+						name = text,
+						original = sharedMaterials[j]
+					});
+				}
+				renderer.sharedMaterials = sharedMaterials;
+			}
+		}
+
+		public static Material GlowGlass(Color color, Color glow)
+		{
+			Material material = Prim.MatGlass(color, 0.99f);
+			if (material.HasProperty("_EmissionColor"))
+			{
+				material.EnableKeyword("_EMISSION");
+				material.SetColor("_EmissionColor", glow);
+			}
+			return material;
+		}
+
+		public static Material Fabric(Texture2D tex, Color fallback, float smoothness, InteriorSurfaces.Kind kind, float bump, float metallic)
+		{
+			Material obj = ((tex == null) ? new Material(Prim.Mat(fallback, 0.04f, metallic, smoothness)) : Prim.MatTex(tex, Color.white, 0.045f, metallic, smoothness));
+			InteriorSurfaces.Apply(obj, kind, bump);
+			return obj;
+		}
+
+		public static Material Bumped(Material shared, InteriorSurfaces.Kind kind, float bump)
+		{
+			Material material = new Material(shared);
+			InteriorSurfaces.Apply(material, kind, bump);
+			return material;
+		}
+
+		private static Material GaugeMat(Texture2D tex)
+		{
+			if (tex == null)
+			{
+				return Prim.Mat(new Color(0.05f, 0.05f, 0.06f), 0.2f);
+			}
+			return Prim.MatTex(tex, Color.white, 1.1f, 0f, 0.85f);
+		}
+
+		private void SetupCabin(GameObject model)
+		{
+			Transform part = null;
+			Transform part2 = null;
+			Transform part3 = null;
+			Transform part4 = null;
+			Transform part5 = null;
+			Transform[] componentsInChildren = model.GetComponentsInChildren<Transform>(includeInactive: true);
+			foreach (Transform transform in componentsInChildren)
+			{
+				if (transform.name == "SteeringWheel")
+				{
+					part = transform;
+				}
+				else if (transform.name == "NeedleSpeed")
+				{
+					part2 = transform;
+				}
+				else if (transform.name == "NeedleTach")
+				{
+					part3 = transform;
+				}
+				else if (transform.name == "NeedleFuel")
+				{
+					part4 = transform;
+				}
+				else if (transform.name == "Chandelier")
+				{
+					part5 = transform;
+				}
+				else if (transform.name == "CabGlass")
+				{
+					Renderer component = transform.GetComponent<Renderer>();
+					if (component != null)
+					{
+						component.shadowCastingMode = ShadowCastingMode.Off;
+					}
+				}
+			}
+			wheelPivot = MakePivot("SteeringPivot", WheelCenter, part);
+			speedPivot = MakePivot("SpeedNeedlePivot", SpeedCenter, part2);
+			tachPivot = MakePivot("TachNeedlePivot", TachCenter, part3);
+			fuelPivot = MakePivot("FuelNeedlePivot", FuelCenter, part4);
+			chandelierPivot = MakePivot("ChandelierPivot", ChandelierPoint, part5);
+			Light light2 = (DomeLight = AddGlow(base.transform, new Vector3(0f, 2.93f, 3.95f), new Color(1f, 0.8f, 0.64f), 3.2f, 2f));
+			light2.shadows = LightShadows.Soft;
+			light2.shadowStrength = 0.85f;
+			light2.shadowNearPlane = 0.05f;
+			light2.shadowBias = 0.02f;
+			light2.shadowNormalBias = 0.2f;
+			try
+			{
+				Type type = Type.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalLightData, Unity.RenderPipelines.Universal.Runtime");
+				if (type != null)
+				{
+					Component component2 = light2.GetComponent(type);
+					if (component2 == null)
+					{
+						component2 = light2.gameObject.AddComponent(type);
+					}
+					PropertyInfo property = type.GetProperty("additionalLightsShadowResolutionTier");
+					if (property != null)
+					{
+						property.SetValue(component2, 0, null);
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+			AddGlow(base.transform, new Vector3(-0.3f, 2.4f, 4.5f), new Color(1f, 0.85f, 0.75f), 1.6f, 0.7f);
+			AddGlow(base.transform, new Vector3(0.1f, 1.35f, 4.1f), new Color(0.7f, 0.3f, 1f), 1.6f, 0.8f);
+			AddGlow(base.transform, new Vector3(0.2f, 2.05f, 3.82f), new Color(0.85f, 0.92f, 1f), 0.7f, 0.6f);
+		}
+
+		private Transform MakePivot(string name, Vector3 localCenter, Transform part)
+		{
+			if (part == null)
+			{
+				return null;
+			}
+			GameObject gameObject = new GameObject(name);
+			gameObject.transform.SetParent(visualRoot, worldPositionStays: false);
+			gameObject.transform.localPosition = localCenter;
+			gameObject.transform.localRotation = Quaternion.identity;
+			part.SetParent(gameObject.transform, worldPositionStays: true);
+			return gameObject.transform;
+		}
+
+		private void UpdateCabin(float dt)
+		{
+			if (dt <= 0f)
+			{
+				return;
+			}
+			float b = wheels[0].steerAngle * 12f;
+			shownSteer = Mathf.Lerp(shownSteer, b, 1f - Mathf.Exp(-14f * dt));
+			if (wheelPivot != null)
+			{
+				wheelPivot.localRotation = Quaternion.AngleAxis(shownSteer, WheelAxis);
+			}
+			float num = (Body.isKinematic ? 0f : SpeedKmh);
+			shownSpeed = Mathf.Lerp(shownSpeed, num, 1f - Mathf.Exp(-8f * dt));
+			if (speedPivot != null)
+			{
+				speedPivot.localRotation = Quaternion.AngleAxis(-135f + 270f * Mathf.Clamp01(shownSpeed / 160f), Vector3.back);
+			}
+			float b2 = 650f;
+			if (ControlEnabled)
+			{
+				float[] array = new float[8] { 14f, 28f, 44f, 62f, 84f, 108f, 135f, 165f };
+				float num2 = 0f;
+				for (int i = 0; i < array.Length; i++)
+				{
+					if (num < array[i] || i == array.Length - 1)
+					{
+						float num3 = Mathf.Clamp01((num - num2) / (array[i] - num2));
+						b2 = 900f + num3 * 1600f + ThrottleInput * 300f;
+						break;
+					}
+					num2 = array[i];
+				}
+				if (num < 2f)
+				{
+					b2 = 650f + ThrottleInput * 900f;
+				}
+			}
+			shownRpm = Mathf.Lerp(shownRpm, b2, 1f - Mathf.Exp(-6f * dt));
+			if (tachPivot != null)
+			{
+				tachPivot.localRotation = Quaternion.AngleAxis(-135f + 270f * Mathf.Clamp01(shownRpm / 3500f), Vector3.back);
+			}
+			float b3 = ((State != null) ? Mathf.Clamp01(State.fuel / 40f) : 0.5f);
+			shownFuel = Mathf.Lerp(shownFuel, b3, 1f - Mathf.Exp(-2f * dt));
+			if (fuelPivot != null)
+			{
+				fuelPivot.localRotation = Quaternion.AngleAxis(-135f + 270f * shownFuel, Vector3.back);
+			}
+			if (chandelierPivot != null)
+			{
+				Vector3 vector = (Body.isKinematic ? Vector3.zero : Body.linearVelocity);
+				Vector3 vector2 = base.transform.InverseTransformDirection((vector - prevVelocity) / dt);
+				prevVelocity = vector;
+				vector2 = Vector3.ClampMagnitude(vector2, 12f);
+				Vector3 vector3 = new Vector3(Mathf.Clamp(vector2.z * 3.5f, -30f, 30f), 0f, Mathf.Clamp((0f - vector2.x) * 3.5f, -30f, 30f));
+				chandelierVel += (vector3 - chandelierAngle) * (35f * dt) - chandelierVel * (2.5f * dt);
+				chandelierAngle += chandelierVel * dt;
+				chandelierPivot.localRotation = Quaternion.Euler(chandelierAngle.x, 0f, chandelierAngle.z);
+			}
+		}
+
+		private void BuildHeadlights()
+		{
+			headL = MakeHeadlight("HeadlightL", -0.85f);
+			headR = MakeHeadlight("HeadlightR", 0.85f);
+		}
+
+		private Light MakeHeadlight(string name, float x)
+		{
+			GameObject obj = new GameObject(name);
+			obj.transform.SetParent(base.transform, worldPositionStays: false);
+			obj.transform.localPosition = new Vector3(x, 1.1f, 5.15f);
+			obj.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
+			Light obj2 = obj.AddComponent<Light>();
+			obj2.type = LightType.Spot;
+			obj2.spotAngle = 70f;
+			obj2.innerSpotAngle = 35f;
+			obj2.range = 80f;
+			obj2.intensity = 60f;
+			obj2.color = new Color(1f, 0.95f, 0.85f);
+			obj2.shadows = LightShadows.None;
+			return obj2;
+		}
+
+		public void ApplyLoadout(PlayerState state, JobDef job, LoadBalance balance, bool strapped)
+		{
+			State = state;
+			for (int i = 0; i < partRoots.Length; i++)
+			{
+				partRoots[i].SetActive(state.equipped[i]);
+			}
+			float num = job?.cargoKg ?? 0f;
+			Body.mass = 8000f + state.DecoMassKg + num;
+			SetBodyWidth(state.Width);
+			Clearance = state.Clearance;
+			float num2 = 0f;
+			if (job != null)
+			{
+				float num3 = num / Body.mass;
+				switch (balance)
+				{
+				case LoadBalance.Front:
+					num2 = 3f * num3;
+					break;
+				case LoadBalance.Rear:
+					num2 = -3f * num3;
+					break;
+				}
+			}
+			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f + num2);
+			ApplySuspension();
+			CargoIntegrity = 100f;
+			CargoFragility = job?.fragility ?? 1f;
+			CargoStrapped = strapped;
+			bool flag = state.IsEquipped(PartId.Lights);
+			float range = (flag ? 110f : 80f);
+			float intensity = (flag ? 90f : 60f);
+			headL.range = range;
+			headR.range = range;
+			headL.intensity = intensity;
+			headR.intensity = intensity;
+			if (decoLights != null)
+			{
+				decoLights.SetActive(flag);
+			}
+		}
+
+		public void PreviewAllParts(bool on)
+		{
+			if (State != null)
+			{
+				for (int i = 0; i < partRoots.Length; i++)
+				{
+					partRoots[i].SetActive(on || State.equipped[i]);
+				}
+				if (decoLights != null)
+				{
+					decoLights.SetActive(on || State.IsEquipped(PartId.Lights));
+				}
+			}
+		}
+
+		private void SetBodyWidth(float width)
+		{
+			bodyCollider.center = new Vector3(0f, 2.0249999f, 0f);
+			bodyCollider.size = new Vector3(width, 3.1499999f, 10f);
+		}
+
+		private void ApplySuspension()
+		{
+			float num = Body.mass * 9.81f / (float)wheels.Length / 0.05f;
+			float damper = 1f * Mathf.Sqrt(num * Body.mass / (float)wheels.Length);
+			for (int i = 0; i < wheels.Length; i++)
+			{
+				JointSpring suspensionSpring = wheels[i].suspensionSpring;
+				suspensionSpring.spring = num;
+				suspensionSpring.damper = damper;
+				suspensionSpring.targetPosition = 0.5f;
+				wheels[i].suspensionSpring = suspensionSpring;
+			}
+		}
+
+		public static float EstimateAcceleration(float massKg)
+		{
+			return 46000f / massKg;
+		}
+
+		public void Place(Vector3 position, Quaternion rotation)
+		{
+			if (!Body.isKinematic)
+			{
+				Body.linearVelocity = Vector3.zero;
+				Body.angularVelocity = Vector3.zero;
+			}
+			base.transform.SetPositionAndRotation(position, rotation);
+			Body.position = position;
+			Body.rotation = rotation;
+			Physics.SyncTransforms();
+			steer = 0f;
+			hasLastVelocity = false;
+			MissedExit = false;
+			Autopilot = false;
+			autoIndex = 0;
+		}
+
+		public void SetParked(bool parked)
+		{
+			ControlEnabled = !parked;
+			Body.isKinematic = parked;
+			hasLastVelocity = false;
+			if (!parked)
+			{
+				Body.WakeUp();
+			}
+		}
+
+		private void FixedUpdate()
+		{
+			if (Body.isKinematic)
+			{
+				return;
+			}
+			float fixedDeltaTime = Time.fixedDeltaTime;
+			float steerIn = (ControlEnabled ? GameInput.Horizontal : 0f);
+			float pedal = (ControlEnabled ? GameInput.Vertical : 0f);
+			bool flag = !ControlEnabled || GameInput.Handbrake;
+			if (ControlEnabled && Autopilot && AutoRoute != null && AutoRoute.Length > 2)
+			{
+				AutoDrive(out steerIn, out pedal);
+				flag = false;
+			}
+			float t = 0f;
+			float num = 1f;
+			bool flag2 = true;
+			if (State != null)
+			{
+				t = Mathf.InverseLerp(50f, 100f, State.fatigue);
+				if (State.damage >= 60f)
+				{
+					num = 0.65f;
+				}
+				flag2 = State.fuel > 0f;
+			}
+			float num2 = Mathf.Lerp(4f, 1.4f, t);
+			steer = Mathf.MoveTowards(steer, steerIn, num2 * fixedDeltaTime);
+			float forwardSpeed = ForwardSpeed;
+			float num3 = Mathf.Lerp(35f, 2.6f, Mathf.Pow(Mathf.InverseLerp(0f, 41.7f, Mathf.Abs(forwardSpeed)), 0.45f));
+			wheels[0].steerAngle = steer * num3;
+			wheels[1].steerAngle = steer * num3;
+			float num4 = 0f;
+			float num5 = 0f;
+			ThrottleInput = 0f;
+			if (pedal > 0.05f)
+			{
+				if (forwardSpeed > -0.5f)
+				{
+					ThrottleInput = pedal;
+					float num6 = Mathf.Clamp01(forwardSpeed / 41.7f);
+					float num7 = num6 * num6;
+					num4 = pedal * (1f - num7 * num7);
+				}
+				else
+				{
+					num5 = pedal;
+				}
+			}
+			else if (pedal < -0.05f)
+			{
+				if (forwardSpeed > 1f)
+				{
+					num5 = 0f - pedal;
+				}
+				else
+				{
+					ThrottleInput = (0f - pedal) * 0.5f;
+					num4 = pedal * Mathf.Clamp01(1f + forwardSpeed / 5f);
+				}
+			}
+			else
+			{
+				num5 = 0.04f;
+			}
+			if (!flag2)
+			{
+				num4 = 0f;
+				ThrottleInput = 0f;
+			}
+			float num8 = 5750f * num4 * num;
+			for (int i = 0; i < wheels.Length; i++)
+			{
+				bool flag3 = i >= 2;
+				wheels[i].motorTorque = (flag3 ? num8 : 0f);
+				float num9 = num5 * 7000f;
+				if (flag && flag3)
+				{
+					num9 = Mathf.Max(num9, 10500f);
+				}
+				wheels[i].brakeTorque = num9;
+			}
+			if (!ControlEnabled || State == null)
+			{
+				return;
+			}
+			float num10 = 0.01f + ThrottleInput * 0.065f * (Body.mass / 10000f);
+			State.fuel = Mathf.Max(0f, State.fuel - num10 * FuelScale * fixedDeltaTime);
+			Vector3 linearVelocity = Body.linearVelocity;
+			if (hasLastVelocity)
+			{
+				float num11 = Mathf.Min(((linearVelocity - lastVelocity) / fixedDeltaTime).magnitude, 30f);
+				if (num11 > 7f)
+				{
+					float num12 = (num11 - 7f) * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * fixedDeltaTime;
+					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num12);
+				}
+			}
+			lastVelocity = linearVelocity;
+			hasLastVelocity = true;
+		}
+
+		private void AutoDrive(out float steerIn, out float pedal)
+		{
+			Vector3 vector = base.transform.position + base.transform.forward * 3.6f;
+			float num = float.MaxValue;
+			int num2 = Mathf.Max(0, autoIndex - 2);
+			int num3 = Mathf.Min(AutoRoute.Length - 1, autoIndex + 40);
+			for (int i = num2; i <= num3; i++)
+			{
+				float sqrMagnitude = (AutoRoute[i] - vector).sqrMagnitude;
+				if (sqrMagnitude < num)
+				{
+					num = sqrMagnitude;
+					autoIndex = i;
+				}
+			}
+			float num4 = Mathf.Max(0f, ForwardSpeed);
+			int num5 = Mathf.Clamp(Mathf.RoundToInt((7f + num4 * 0.7f) / 5f), 2, 12);
+			Vector3 to = AutoRoute[Mathf.Min(AutoRoute.Length - 1, autoIndex + num5)] - vector;
+			to.y = 0f;
+			Vector3 forward = base.transform.forward;
+			forward.y = 0f;
+			float num6 = Vector3.SignedAngle(forward, to, Vector3.up);
+			float num7 = Mathf.Lerp(35f, 2.6f, Mathf.Pow(Mathf.InverseLerp(0f, 41.7f, num4), 0.45f));
+			steerIn = Mathf.Clamp(num6 / num7, -1f, 1f);
+			float a = 30f;
+			int num8 = Mathf.Min(AutoRoute.Length - 1, autoIndex + 30);
+			for (int j = autoIndex; j <= num8; j++)
+			{
+				float num9 = ((AutoSpeed != null && j < AutoSpeed.Length) ? AutoSpeed[j] : 19f);
+				float num10 = Mathf.Max(0f, (float)(j - autoIndex) * 5f - 4f);
+				a = Mathf.Min(a, Mathf.Sqrt(num9 * num9 + 4.4f * num10));
+			}
+			float num11 = Vector3.Distance(base.transform.position, AutoRoute[AutoRoute.Length - 1]);
+			a = Mathf.Min(a, Mathf.Sqrt(4.4f * Mathf.Max(0f, num11 - 2f)));
+			if (num11 < 3f)
+			{
+				a = 0f;
+			}
+			if (AutoStopIndex != null)
+			{
+				for (int k = 0; k < AutoStopIndex.Length; k++)
+				{
+					int num12 = AutoStopIndex[k];
+					if (num12 >= autoIndex - 1 && num12 <= autoIndex + 14)
+					{
+						float num13 = Vector3.Distance(vector, AutoRoute[num12]) - 1.4f;
+						if (num12 < autoIndex)
+						{
+							num13 = 0f - num13;
+						}
+						if (!(num13 < -0.5f) && !(AutoStopSignal[k] == null) && !AutoStopSignal[k].CanGo(AutoStopAxis[k], num13))
+						{
+							a = Mathf.Min(a, (num13 < 1f) ? 0f : Mathf.Sqrt(6f * (num13 - 1f)));
+						}
+					}
+				}
+			}
+			if (Physics.Raycast(base.transform.position + base.transform.up * 1.2f + base.transform.forward * 5.2f, base.transform.forward, out var hitInfo, 40f, -1, QueryTriggerInteraction.Ignore) && hitInfo.rigidbody != null && hitInfo.rigidbody != Body)
+			{
+				a = Mathf.Min(a, Mathf.Sqrt(6f * Mathf.Max(0f, hitInfo.distance - 6f)));
+			}
+			float num14 = a - num4;
+			pedal = Mathf.Clamp(num14 * 0.6f, -1f, 1f);
+			if (a <= 0.05f)
+			{
+				pedal = ((num4 > 0.3f) ? (-1f) : 0f);
+			}
+			else if (pedal < 0f && num14 > -1.5f)
+			{
+				pedal = 0f;
+			}
+		}
+
+		private void Update()
+		{
+			for (int i = 0; i < wheels.Length; i++)
+			{
+				wheels[i].GetWorldPose(out var pos, out var quat);
+				wheelVisuals[i].SetPositionAndRotation(pos, quat);
+			}
+			UpdateCabin(Time.deltaTime);
+		}
+
+		private void OnCollisionEnter(Collision c)
+		{
+			if (State == null || !ControlEnabled)
+			{
+				return;
+			}
+			bool flag = c.collider.GetComponentInParent<TrafficCar>() != null;
+			bool flag2 = c.collider.GetComponentInParent<RivalTruck>() != null;
+			bool flag3 = c.collider.GetComponentInParent<Obstacle>() != null;
+			if (flag || flag3 || flag2)
+			{
+				float num = c.impulse.magnitude / Body.mass;
+				if (!(num < 0.4f))
+				{
+					float num2 = Mathf.Clamp(num * 5f, 0.5f, 40f);
+					State.damage = Mathf.Min(100f, State.damage + num2);
+					float num3 = num * 3f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
+					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num3);
+					string text = (flag2 ? "銀河丸と接触！" : (flag ? "一般車と接触！" : "接触！"));
+					Raise(text + " 車両損傷 +" + num2.ToString("F0") + "%");
+				}
+			}
+		}
+
+		private void OnTriggerEnter(Collider other)
+		{
+			if (State == null || !ControlEnabled)
+			{
+				return;
+			}
+			if (other.GetComponent<MissZone>() != null)
+			{
+				MissedExit = true;
+				return;
+			}
+			BumpZone component = other.GetComponent<BumpZone>();
+			if (component == null || Time.time - component.lastHitTime < 1.5f)
+			{
+				return;
+			}
+			component.lastHitTime = Time.time;
+			float speedKmh = SpeedKmh;
+			bool flag = false;
+			if (Clearance < component.requiredClearance && speedKmh > component.lowCarSafeKmh)
+			{
+				float num = Mathf.Clamp((speedKmh - component.lowCarSafeKmh) * 0.25f, 1f, 20f);
+				State.damage = Mathf.Min(100f, State.damage + num);
+				Body.linearVelocity *= 0.8f;
+				Raise(component.label + "で底を擦った！ 車両損傷 +" + num.ToString("F0") + "%（車高が低い車は徐行）");
+				flag = true;
+			}
+			if (speedKmh > component.cargoSafeKmh)
+			{
+				float num2 = (speedKmh - component.cargoSafeKmh) * 0.4f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
+				CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num2);
+				if (!flag)
+				{
+					Raise(component.label + "で荷物が跳ねた！ 荷物 -" + num2.ToString("F0") + "%");
+				}
+			}
+			float num3 = component.kick * Mathf.Clamp01(speedKmh / 40f);
+			if (num3 > 0.01f)
+			{
+				Body.AddForce(Vector3.up * num3, ForceMode.VelocityChange);
+			}
+		}
+
+		private void OnTriggerStay(Collider other)
+		{
+			if (other.GetComponent<DeliveryZone>() != null)
+			{
+				LastDeliveryZoneTime = Time.time;
+			}
+		}
+
+		private void Raise(string message)
+		{
+			if (this.Incident != null)
+			{
+				this.Incident(message);
+			}
+		}
+	}
+}
+
