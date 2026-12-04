@@ -2240,7 +2240,7 @@ namespace DekotoraLegend
                 {
                     int i = cand[k].Value;
                     pool[k].transform.position = lampPos[i];
-                    pool[k].color = lampColor[i];
+                    pool[k].color = StreetLight.TintLight(lampColor[i]);   // 環境の街灯の色（ナトリウム灯・LED）を混ぜる
                     if (!pool[k].gameObject.activeSelf) pool[k].gameObject.SetActive(true);
                 }
                 else if (pool[k].gameObject.activeSelf) pool[k].gameObject.SetActive(false);

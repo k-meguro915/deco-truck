@@ -90,13 +90,14 @@ namespace DekotoraLegend
                 case 5: level = 0.6f; break;
             }
             level *= 1f - damage * 0.5f;
+            float partGlow = truck != null ? truck.DecoGlowLight : 1f;   // ライト・電飾のパーツの設定
             if (damage > 0.5f && Mathf.PerlinNoise(t * 9f, 3.1f) < (damage - 0.5f) * 0.9f) level *= 0.1f;
             for (int i = 0; i < lights.Length; i++)
             {
                 if (lights[i] == null) continue;
                 // 3番目は車体下のネオンの光。電球のパターンには合わせず、故障の影響だけ受ける
                 float lv = i == 2 ? 1f - damage * 0.5f : level;
-                lights[i].intensity = baseIntensity[i] * lv;
+                lights[i].intensity = baseIntensity[i] * lv * (i == 2 ? 1f : partGlow);
             }
         }
     }

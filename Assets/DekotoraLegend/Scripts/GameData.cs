@@ -1,9 +1,8 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
 {
-    public enum PartId { Aero = 0, Chrome = 1, Lights = 2, Side = 3 }
-
     public enum LoadBalance { Front = 0, Center = 1, Rear = 2 }
 
     /// <summary>届け先。下道の先にある3か所。</summary>
@@ -17,24 +16,37 @@ namespace DekotoraLegend
         public static string Place(Destination d) { return Places[(int)d]; }
     }
 
-    /// <summary>装飾パーツ。見た目（人気）と性能を同時に変える。</summary>
-    public class PartDef
+    /// <summary>
+    /// トラックのステータス。パーツ・ガレージの見た目・荷物から PlayerState.Stats() で計算する。
+    /// 走りへの反映は TruckController.ApplyLoadout で行う。
+    /// </summary>
+    public struct TruckStats
     {
-        public PartId id;
-        public string name;
-        public string merit;
-        public string demerit;
-        public int price;
-        public int popularity;
-        public float massKg;
-        public float clearanceDelta;   // 車高の変化 (m)。マイナスで低くなる
-        public float widthDelta;       // 車幅の変化 (m)
-        public int safetyCostPerJob;   // 保安コスト（1件ごと）
+        public float topSpeedKmh;   // 最高速度
+        public float powerMul;      // エンジン出力の倍率
+        public int handling;        // ハンドリング性能（0〜100。重いほど下がる）
+        public float handlingMul;   // ハンドル操作の効き（パーツだけで決まる倍率。重さは物理で効く）
+        public float massKg;        // 総重量（車体＋パーツ＋荷物）
+        public int looks;           // 見た目（かっこよさ）
+        public float tankLiters;    // 燃料タンクの容量
+        public float fuelUseMul;    // 燃料の減り方（パーツの倍率）
+        public int efficiency;      // 燃費（0〜100。重さも含めた目安）
+
+        /// <summary>0〜1 に直した値（画面のバー用）。</summary>
+        public float SpeedBar { get { return Mathf.InverseLerp(110f, 190f, topSpeedKmh); } }
+        public float MassBar { get { return Mathf.InverseLerp(6000f, 18000f, massKg); } }
+        public float LooksBar { get { return Mathf.Clamp01(looks / 130f); } }
+        public float TankBar { get { return Mathf.InverseLerp(0f, 80f, tankLiters); } }
     }
 
     /// <summary>配送案件。</summary>
+    /// <summary>
+    /// ゲーム中に受ける依頼1件（その夜の条件を入れたもの）。元のデータは JobData（Resources/Jobs のアセット）で、
+    /// JobGenerator が作る。走行・精算はこれを使う。
+    /// </summary>
     public class JobDef
     {
+        public string id;               // 元の JobData の ID（高速の便は区間から作る）
         public string name;
         public string cargoName;
         public string description;
@@ -53,6 +65,9 @@ namespace DekotoraLegend
         public string destLabel;        // 届け先の表示名
         public string destPlace;
         public float realKm;            // 実際の距離（km）
+
+        /// <summary>同じ中身の写し（雨の夜の条件などを入れるとき、元を変えないため）。</summary>
+        public JobDef Clone() { return (JobDef)MemberwiseClone(); }
     }
 
     /// <summary>調整用の数値はここにまとめてある。</summary>
@@ -62,7 +77,10 @@ namespace DekotoraLegend
         public const float BaseWidth = 2.5f;
         public const float BaseClearance = 0.30f;
 
-        public const float TankLiters = 40f;
+        public const float TankLiters = 40f;         // 標準の燃料タンク（パーツで増える。実際の容量は PlayerState.TankLiters）
+        public const float BaseTopSpeedKmh = 150f;   // 標準の最高速度
+        public const int BaseHandling = 60;          // 標準のハンドリング（空荷の素の車）
+        public const float HandlingKgPerPoint = 250f; // 8t を超えた分、この重さごとにハンドリング -1
         public const int FuelPricePerLiter = 180;
         public const int RepairPricePerPercent = 1500;
         public const int StrapPrice = 5000;
@@ -83,80 +101,6 @@ namespace DekotoraLegend
         public const int ChapterClearTrust = 15;
     }
 
-    public static class Catalog
-    {
-        public static readonly PartDef[] Parts =
-        {
-            new PartDef
-            {
-                id = PartId.Aero, name = "大型エアロ", price = 80000, popularity = 25,
-                massKg = 150f, clearanceDelta = -0.20f, widthDelta = 0f, safetyCostPerJob = 0,
-                merit = "人気・注目度が上がる",
-                demerit = "車高が下がり、段差や坂の入口で底を擦りやすい"
-            },
-            new PartDef
-            {
-                id = PartId.Chrome, name = "メッキパーツ", price = 60000, popularity = 20,
-                massKg = 600f, clearanceDelta = 0f, widthDelta = 0f, safetyCostPerJob = 0,
-                merit = "見栄えが上がる",
-                demerit = "重くなり、加速と燃費が悪くなる"
-            },
-            new PartDef
-            {
-                id = PartId.Lights, name = "大型ライト・電飾", price = 50000, popularity = 20,
-                massKg = 100f, clearanceDelta = 0f, widthDelta = 0f, safetyCostPerJob = 3000,
-                merit = "夜道で映える。前方も少し明るくなる",
-                demerit = "1件ごとに保安コストがかかる"
-            },
-            new PartDef
-            {
-                id = PartId.Side, name = "サイドパーツ", price = 70000, popularity = 20,
-                massKg = 250f, clearanceDelta = 0f, widthDelta = 0.40f, safetyCostPerJob = 0,
-                merit = "外観評価が上がる",
-                demerit = "車幅が広がり、工事の狭路で接触しやすい"
-            },
-        };
-
-        public static readonly JobDef[] Jobs =
-        {
-            new JobDef
-            {
-                name = "町の定期便", cargoName = "日用品", destination = Destination.Shotengai,
-                description = "夜街道を走って、商店街のまるかわ商店へ日用品を届けるいつもの便。納期に余裕があり、荷物も丈夫。",
-                reward = 30000, cargoKg = 2000f, fragility = 0.6f,
-                timeLimitSec = 320f, penalty = 10000, requiredPopularity = 0
-            },
-            new JobDef
-            {
-                name = "朝市の鮮魚便", cargoName = "鮮魚", destination = Destination.Port,
-                description = "漁港の朝市のセリに間に合わせる鮮魚の便。重く、納期が厳しい。",
-                reward = 55000, cargoKg = 3500f, fragility = 1.0f,
-                timeLimitSec = 255f, penalty = 30000, requiredPopularity = 0
-            },
-            new JobDef
-            {
-                name = "旅館の地酒便", cargoName = "地酒の一升瓶", destination = Destination.Onsen,
-                description = "温泉街の老舗旅館へ、宴会に出す地酒を届ける。瓶が割れやすいので丁寧に。",
-                reward = 65000, cargoKg = 1800f, fragility = 1.6f,
-                timeLimitSec = 330f, penalty = 40000, requiredPopularity = 10
-            },
-            new JobDef
-            {
-                name = "冷凍マグロの特急便", cargoName = "冷凍マグロ", destination = Destination.Port,
-                description = "初セリに出す大物。とても重いので、坂と合流は余裕をもって。",
-                reward = 85000, cargoKg = 6000f, fragility = 0.8f,
-                timeLimitSec = 270f, penalty = 50000, requiredPopularity = 25
-            },
-            new JobDef
-            {
-                name = "祭りの提灯とガラス細工", cargoName = "提灯・ガラス細工", destination = Destination.Onsen,
-                description = "温泉街の湯けむり祭りの実行委員会からの指名。看板になる車にだけ声がかかる。荷物はとても壊れやすい。",
-                reward = 90000, cargoKg = 1500f, fragility = 2.2f,
-                timeLimitSec = 345f, penalty = 60000, requiredPopularity = 40
-            },
-        };
-    }
-
     /// <summary>プレイヤーの進行状態（プレイ中のみ保持。セーブはまだない）。</summary>
     public class PlayerState
     {
@@ -173,7 +117,21 @@ namespace DekotoraLegend
         public int rivalWins = 0;
         public int rivalLosses = 0;
         public int rivalStreak = 0;          // いまの連勝数
-        public bool raining = false;         // 今夜の天気（案件選択に戻るたびに決まる）
+        public WeatherKind weather = WeatherKind.Clear;   // 今夜の天気（案件選択に戻るたびに決まる）
+        /// <summary>雨か雪が降っているか（報酬が上がり、路面が滑り、荷崩れしやすい）。</summary>
+        public bool raining { get { return Weather.Falls(weather); } }
+        /// <summary>天気の説明（「今夜の天気：雨」など。降る夜は報酬・滑りやすさも）。</summary>
+        public string WeatherLine
+        {
+            get
+            {
+                string name = Weather.NameOf(weather);
+                if (raining) return "<color=#8ec9ff>今夜の天気：" + name + "</color>　報酬は" + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
+                if (weather == WeatherKind.Fog) return "<color=#c8d0dc>今夜の天気：霧</color>　見通しが悪い。";
+                if (weather == WeatherKind.AfterRain) return "<color=#9fc4e8>今夜の天気：雨上がり</color>　路面はまだ濡れている。";
+                return "今夜の天気：" + name;
+            }
+        }
 
         /// <summary>勝ち星に応じた称号（なければ空）。</summary>
         public string RivalTitle
@@ -188,66 +146,104 @@ namespace DekotoraLegend
             }
         }
 
-        public readonly bool[] owned = new bool[4];
-        public readonly bool[] equipped = new bool[4];
+        // ---- カスタマイズパーツ（1カテゴリに1つ）----
+        readonly HashSet<string> owned = new HashSet<string>();
+        readonly Dictionary<PartCategory, CustomPart> equipped = new Dictionary<PartCategory, CustomPart>();
 
-        public bool IsEquipped(PartId id) { return equipped[(int)id]; }
+        /// <summary>内装の小物（シャンデリア・コサージュ）のかっこよさ。TruckLook.Coolness を GameManager が入れる。</summary>
+        public int lookPopularity = 0;
 
-        public int PartsPopularity
+        /// <summary>付けているパーツ（無ければ null）。</summary>
+        public CustomPart Equipped(PartCategory c)
+        {
+            CustomPart p;
+            return equipped.TryGetValue(c, out p) ? p : null;
+        }
+
+        /// <summary>付けているパーツを、その型で（例 Equipped&lt;LightPart&gt;(PartCategory.DecoLights)）。</summary>
+        public T Equipped<T>(PartCategory c) where T : CustomPart { return Equipped(c) as T; }
+
+        public bool IsEquipped(PartCategory c) { return Equipped(c) != null; }
+        public bool IsEquipped(CustomPart p) { return p != null && Equipped(p.category) == p; }
+
+        /// <summary>持っているか（値段 0 のパーツは最初から持っている）。</summary>
+        public bool Owns(CustomPart p) { return p != null && (p.IsFree || owned.Contains(p.Id)); }
+
+        public void MarkOwned(CustomPart p) { if (p != null) owned.Add(p.Id); }
+
+        /// <summary>付ける。同じカテゴリの前のパーツは外れる。</summary>
+        public void Equip(CustomPart p) { if (p != null) equipped[p.category] = p; }
+
+        public void Unequip(PartCategory c) { equipped.Remove(c); }
+
+        public IEnumerable<CustomPart> AllEquipped { get { return equipped.Values; } }
+
+        /// <summary>見た目（かっこよさ）：パーツ＋内装の小物。配送実績の評判（fame）は含まない。</summary>
+        public int Looks { get { return PartsPopularity + lookPopularity; } }
+
+        /// <summary>燃料タンクの容量（大型タンクで増える）。</summary>
+        public float TankLiters
         {
             get
             {
-                int p = 0;
-                for (int i = 0; i < Catalog.Parts.Length; i++)
-                    if (equipped[i]) p += Catalog.Parts[i].popularity;
-                return p;
+                float t = Tuning.TankLiters;
+                foreach (CustomPart p in equipped.Values) t += p.stats.tankLiters;
+                return Mathf.Max(5f, t);
             }
         }
 
-        public int Popularity { get { return PartsPopularity + fame; } }
+        /// <summary>いまの装備と荷物でのステータス。</summary>
+        public TruckStats Stats(float cargoKg)
+        {
+            TruckStats s = new TruckStats();
+            float speed = Tuning.BaseTopSpeedKmh, power = 1f, fuelMul = 1f;
+            int hand = 0;
+            foreach (CustomPart p in equipped.Values)
+            {
+                speed += p.stats.speedKmh;
+                power += p.stats.powerPercent / 100f;
+                hand += p.stats.handling;
+                fuelMul *= p.stats.FuelUseMul;
+            }
+            s.topSpeedKmh = Mathf.Max(40f, speed);
+            s.powerMul = Mathf.Max(0.3f, power);
+            s.massKg = Tuning.BaseMassKg + DecoMassKg + cargoKg;
+            s.handlingMul = Mathf.Max(0.5f, 1f + hand / 100f);
+            float overKg = Mathf.Max(0f, s.massKg - Tuning.BaseMassKg);
+            s.handling = Mathf.Clamp(Tuning.BaseHandling + hand - Mathf.RoundToInt(overKg / Tuning.HandlingKgPerPoint), 0, 100);
+            s.looks = Looks;
+            s.tankLiters = TankLiters;
+            s.fuelUseMul = fuelMul;
+            // 燃料の減りは重さに比例する（TruckController）。10t・倍率1 を 50 点とする
+            s.efficiency = Mathf.Clamp(Mathf.RoundToInt(50f * 10000f / (s.massKg * fuelMul)), 0, 100);
+            return s;
+        }
+
+        public int PartsPopularity
+        {
+            get { int v = 0; foreach (CustomPart p in equipped.Values) v += p.stats.looks; return v; }
+        }
+
+        public int Popularity { get { return Looks + fame; } }
 
         public float DecoMassKg
         {
-            get
-            {
-                float m = 0f;
-                for (int i = 0; i < Catalog.Parts.Length; i++)
-                    if (equipped[i]) m += Catalog.Parts[i].massKg;
-                return m;
-            }
+            get { float m = 0f; foreach (CustomPart p in equipped.Values) m += p.stats.massKg; return m; }
         }
 
         public float Width
         {
-            get
-            {
-                float w = Tuning.BaseWidth;
-                for (int i = 0; i < Catalog.Parts.Length; i++)
-                    if (equipped[i]) w += Catalog.Parts[i].widthDelta;
-                return w;
-            }
+            get { float w = Tuning.BaseWidth; foreach (CustomPart p in equipped.Values) w += p.stats.widthM; return w; }
         }
 
         public float Clearance
         {
-            get
-            {
-                float c = Tuning.BaseClearance;
-                for (int i = 0; i < Catalog.Parts.Length; i++)
-                    if (equipped[i]) c += Catalog.Parts[i].clearanceDelta;
-                return Mathf.Max(0.05f, c);
-            }
+            get { float c = Tuning.BaseClearance; foreach (CustomPart p in equipped.Values) c += p.stats.clearanceM; return Mathf.Max(0.05f, c); }
         }
 
         public int SafetyCost
         {
-            get
-            {
-                int c = 0;
-                for (int i = 0; i < Catalog.Parts.Length; i++)
-                    if (equipped[i]) c += Catalog.Parts[i].safetyCostPerJob;
-                return c;
-            }
+            get { int c = 0; foreach (CustomPart p in equipped.Values) c += p.stats.safetyCostPerJob; return c; }
         }
     }
 }

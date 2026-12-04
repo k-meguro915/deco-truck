@@ -6,7 +6,7 @@ namespace DekotoraLegend
 
     /// <summary>
     /// クラクション（ホーン）とウインカー。
-    /// ・H 長押しでホーン。屋根のヤンキーホーンの数で音が変わる（なし＝普通のエアホーン、2連・4連・6連＝和音）。
+    /// ・H 長押しでホーン。音は付けているヤンキーホーンのパーツ（HornPart）で決まる（なし＝普通のエアホーン）。
     /// ・Z 左ウインカー、X 右ウインカー、B ハザード。同じキーでもう一度押すと消える。
     /// ・曲がり終えてハンドルが戻ると自動で消える（車線変更くらいでは消えないので、自分で消す）。
     /// 音はプログラムで作っている。
@@ -25,6 +25,7 @@ namespace DekotoraLegend
         AudioClip tick, tock;
         int hornIndex;
         float hornVol, testHornUntil;
+        float hornVolume = 0.55f;
 
         Renderer[] leftLamps, rightLamps;
         Light lightL, lightR;
@@ -55,7 +56,7 @@ namespace DekotoraLegend
             tickSrc.volume = 0.5f;
             tick = MakeClick(2600f, 0.012f, "Tick");
             tock = MakeClick(1900f, 0.015f, "Tock");
-            SetHornCount(0);
+            SetHorn(null);
 
             lampOff = Prim.Mat(new Color(0.35f, 0.18f, 0.02f), 0.05f, 0f, 0.7f);
             lampOnMat = Prim.Mat(new Color(1f, 0.45f, 0.02f), 14f, 0f, 0.7f);
@@ -105,16 +106,27 @@ namespace DekotoraLegend
         // =====================================================================
         // 操作
         // =====================================================================
-        /// <summary>屋根のヤンキーホーンの数（0, 2, 4, 6）。</summary>
-        public void SetHornCount(int count)
+        /// <summary>
+        /// 付けているヤンキーホーンのパーツ（null なら普通のエアホーン）。
+        /// パーツに音（AudioClip）があればそれを、無ければラッパの数に合わせた和音をプログラムで作って鳴らす。
+        /// </summary>
+        public void SetHorn(HornPart part)
         {
+            int count = part != null ? part.trumpetCount : 0;
             int i = count <= 0 ? 0 : count <= 2 ? 1 : count <= 4 ? 2 : 3;
             hornIndex = i;
-            if (hornClips[i] == null) hornClips[i] = MakeHorn(i);
-            if (hornSrc.clip != hornClips[i])
+            hornVolume = part != null ? part.volume : 0.55f;
+            hornSrc.pitch = part != null ? part.pitch : 1f;
+            AudioClip clip = part != null && part.sound != null ? part.sound : null;
+            if (clip == null)
+            {
+                if (hornClips[i] == null) hornClips[i] = MakeHorn(i);
+                clip = hornClips[i];
+            }
+            if (hornSrc.clip != clip)
             {
                 bool playing = hornSrc.isPlaying;
-                hornSrc.clip = hornClips[i];
+                hornSrc.clip = clip;
                 if (playing) hornSrc.Play();
             }
         }
@@ -180,7 +192,7 @@ namespace DekotoraLegend
 
             // ---- ホーン：押している間だけ鳴る（立ち上がりと余韻を少し付ける）----
             HornHeld = (driving && GameInput.HornHeld) || Time.unscaledTime < testHornUntil;
-            float want = HornHeld ? (hornIndex == 0 ? 0.55f : 0.45f) : 0f;
+            float want = HornHeld ? hornVolume : 0f;
             hornVol = Mathf.MoveTowards(hornVol, want, Time.unscaledDeltaTime * (HornHeld ? 9f : 5f));
             if (hornVol > 0.001f)
             {

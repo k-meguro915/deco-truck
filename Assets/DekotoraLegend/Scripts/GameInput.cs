@@ -85,6 +85,7 @@ namespace DekotoraLegend
         public static bool CameraPressed { get { return Down(Key.C) || DriveDown(p => p.buttonNorth); } }                // X
         public static bool MusicPressed { get { return Down(Key.M) || DriveDown(p => p.dpad.right); } }
         public static bool GiveUpPressed { get { return Down(Key.Backspace); } }
+        public static bool PausePressed { get { return Down(Key.Escape); } }
         public static bool AutoPressed { get { return Down(Key.P) || DriveDown(p => p.selectButton); } }                  // −
         public static bool MirrorPressed { get { return Down(Key.V) || DriveDown(p => p.dpad.down); } }
         public static bool LookLeft { get { return Held(Key.Q); } }
@@ -154,6 +155,53 @@ namespace DekotoraLegend
             }
         }
 
+        // ---- 止めたトラックを見る画面（ショップなど）のビュー操作 ----
+        /// <summary>マウスの動き（度に近い量。スティックは入らない）。</summary>
+        public static Vector2 PointerDelta { get { Mouse m = Mouse.current; return m != null ? m.delta.ReadValue() * 0.12f : Vector2.zero; } }
+        public static bool LeftMouseDown { get { Mouse m = Mouse.current; return m != null && m.leftButton.wasPressedThisFrame; } }
+        public static bool RightMouseDown { get { Mouse m = Mouse.current; return m != null && m.rightButton.wasPressedThisFrame; } }
+        public static bool AnyMouseHeld { get { Mouse m = Mouse.current; return m != null && (m.leftButton.isPressed || m.rightButton.isPressed); } }
+        /// <summary>画面上のマウスの位置（ピクセル）。</summary>
+        public static Vector2 PointerPosition { get { Mouse m = Mouse.current; return m != null ? m.position.ReadValue() : Vector2.zero; } }
+        /// <summary>カメラを回す（右スティック、遊びを除いた -1〜1）。</summary>
+        public static Vector2 ViewStick
+        {
+            get { Vector2 rs = RightStick; return new Vector2(Dead(rs.x, 0.15f), Dead(rs.y, 0.15f)); }
+        }
+        /// <summary>寄る・引く（プラスで寄る）。ZR / ZL、キーの + / −。</summary>
+        public static float ViewZoomAxis
+        {
+            get
+            {
+                float v = 0f;
+                Gamepad g = Pad;
+                if (g != null) v += g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();
+                if (Held(Key.Equals) || Held(Key.NumpadPlus)) v += 1f;
+                if (Held(Key.Minus) || Held(Key.NumpadMinus)) v -= 1f;
+                return Mathf.Clamp(v, -1f, 1f);
+            }
+        }
+        /// <summary>UI を隠してトラックだけを見る・戻す（Tab、パッドの上のボタン）。</summary>
+        public static bool ViewTogglePressed { get { return Down(Key.Tab) || PadDown(p => p.buttonNorth); } }
+        /// <summary>見る向きを順に切り替える（V、右スティック押し込み）。</summary>
+        public static bool ViewCyclePressed { get { return Down(Key.V) || PadDown(p => p.rightStickButton); } }
+        /// <summary>見え方を元に戻す（R、左スティック押し込み）。</summary>
+        public static bool ViewResetPressed { get { return Down(Key.R) || PadDown(p => p.leftStickButton); } }
+        /// <summary>矢印キー・十字キーを押した向き（押した瞬間だけ。x：左右、y：上がプラス）。UI を隠しているときの切り替えに使う。</summary>
+        public static Vector2Int DirPressed
+        {
+            get
+            {
+                Vector2Int d = Vector2Int.zero;
+                Gamepad g = Pad;
+                if (Down(Key.LeftArrow) || (g != null && g.dpad.left.wasPressedThisFrame)) d.x -= 1;
+                if (Down(Key.RightArrow) || (g != null && g.dpad.right.wasPressedThisFrame)) d.x += 1;
+                if (Down(Key.UpArrow) || (g != null && g.dpad.up.wasPressedThisFrame)) d.y += 1;
+                if (Down(Key.DownArrow) || (g != null && g.dpad.down.wasPressedThisFrame)) d.y -= 1;
+                return d;
+            }
+        }
+
         /// <summary>ホイール（上に回すとプラス、1目盛りで 1）。撮影モードでは十字キーの上下でもズーム。</summary>
         public static float Scroll
         {
@@ -193,6 +241,7 @@ namespace DekotoraLegend
         public static bool CameraPressed { get { return Input.GetKeyDown(KeyCode.C); } }
         public static bool MusicPressed { get { return Input.GetKeyDown(KeyCode.M); } }
         public static bool GiveUpPressed { get { return Input.GetKeyDown(KeyCode.Backspace); } }
+        public static bool PausePressed { get { return Input.GetKeyDown(KeyCode.Escape); } }
         public static bool AutoPressed { get { return Input.GetKeyDown(KeyCode.P); } }
         public static bool MirrorPressed { get { return Input.GetKeyDown(KeyCode.V); } }
         public static bool LookLeft { get { return Input.GetKey(KeyCode.Q); } }
@@ -219,6 +268,37 @@ namespace DekotoraLegend
         public static bool MenuOkPressed { get { return false; } }
         public static bool MenuBackPressed { get { return false; } }
         public static Vector2 LookDelta { get { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2f; } }
+        public static Vector2 PointerDelta { get { return new Vector2(Input.GetAxisRaw("Mouse X"), Input.GetAxisRaw("Mouse Y")) * 2f; } }
+        public static bool LeftMouseDown { get { return Input.GetMouseButtonDown(0); } }
+        public static bool RightMouseDown { get { return Input.GetMouseButtonDown(1); } }
+        public static bool AnyMouseHeld { get { return Input.GetMouseButton(0) || Input.GetMouseButton(1); } }
+        public static Vector2 PointerPosition { get { return Input.mousePosition; } }
+        public static Vector2 ViewStick { get { return Vector2.zero; } }
+        public static float ViewZoomAxis
+        {
+            get
+            {
+                float v = 0f;
+                if (Input.GetKey(KeyCode.Equals) || Input.GetKey(KeyCode.KeypadPlus)) v += 1f;
+                if (Input.GetKey(KeyCode.Minus) || Input.GetKey(KeyCode.KeypadMinus)) v -= 1f;
+                return v;
+            }
+        }
+        public static bool ViewTogglePressed { get { return Input.GetKeyDown(KeyCode.Tab); } }
+        public static bool ViewCyclePressed { get { return Input.GetKeyDown(KeyCode.V); } }
+        public static bool ViewResetPressed { get { return Input.GetKeyDown(KeyCode.R); } }
+        public static Vector2Int DirPressed
+        {
+            get
+            {
+                Vector2Int d = Vector2Int.zero;
+                if (Input.GetKeyDown(KeyCode.LeftArrow)) d.x -= 1;
+                if (Input.GetKeyDown(KeyCode.RightArrow)) d.x += 1;
+                if (Input.GetKeyDown(KeyCode.UpArrow)) d.y += 1;
+                if (Input.GetKeyDown(KeyCode.DownArrow)) d.y -= 1;
+                return d;
+            }
+        }
         public static float Scroll { get { return Input.mouseScrollDelta.y; } }
 #endif
     }

@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38f8782d650974d48860075f59081a94, type: 3}
+  m_Name: Tires_HighGrip
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.TirePart
+  displayName: "\u30CF\u30A4\u30B0\u30EA\u30C3\u30D7\u30BF\u30A4\u30E4"
+  category: 5
+  price: 60000
+  sortOrder: 0
+  merit: "\u30CF\u30F3\u30C9\u30EB\u306E\u52B9\u304D\u304C\u826F\u304F\u306A\u308A\u3001\u9AD8\u901F\u306E\u30AB\u30FC\u30D6\u3067\u3082\u66F2\u304C\u308A\u3084\u3059\u3044"
+  demerit: "\u8EE2\u304C\u308A\u304C\u91CD\u304F\u3001\u71C3\u8CBB\u304C\u5C11\u3057\u60AA\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 15
+    massKg: 40
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: -5
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  grip: 1.15

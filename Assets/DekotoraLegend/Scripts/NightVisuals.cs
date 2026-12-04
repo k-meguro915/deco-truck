@@ -5,9 +5,9 @@ using UnityEngine.Rendering.Universal;
 namespace DekotoraLegend
 {
     /// <summary>
-    /// 夜の高速を実写っぽく見せる仕上げ。
-    ///  1. 画面の仕上げ：光のにじみ（ブルーム）・レンズの汚れ・映画風の色（ACES）・色調整・周辺減光・わずかな粒子とブレ
-    ///  2. 輪郭のギザギザを抑える（SMAA）
+    /// 走るシーンを実写っぽく見せる仕上げ。
+    ///  1. 画面の仕上げ：色・光のにじみなどは環境プリセット（SceneEnvironment）が受け持つ。ここは走る画面だけの「動きのブレ」を足す
+    ///  2. 輪郭のギザギザを抑える（TAA）
     ///  3. トラックの周りの景色を写し取る反射プローブ（メッキや塗装に本物の街明かりが映る）
     ///  4. 濡れた路面：路面を鏡にした映像を別カメラで作り、水たまりの模様と縦の光の筋を付けて重ねる
     /// </summary>
@@ -20,52 +20,38 @@ namespace DekotoraLegend
         static readonly Color Night = new Color(0.035f, 0.04f, 0.085f);
 
         static Material wetMaterial;
-        static Bloom sBloom;
-        static ColorAdjustments sCA;
-        static WhiteBalance sWB;
-        static ShadowsMidtonesHighlights sSMH;
-        static Vignette sVig;
         static ReflectionProbe sProbe;
 
+        static float wetDay = 0.18f;     // 晴れのときの路面の照り返し（昼は控えめ）
+        static float wetness;            // 0：ふだん、1：雨
+
         /// <summary>
-        /// 時間帯に合わせて画面の仕上げを変える（day：0 夜〜1 昼）。
-        /// 昼は露出を下げ、光のにじみを控えめにし、夜の青い色付けを外す。
+        /// 環境プリセットに合わせる（EnvironmentApplier から呼ぶ。day：0 夜〜1 昼）。
+        /// トラックの反射プローブの背景（空を使うか、塗りつぶしの色）と、濡れた路面の照り返しの強さ。
         /// </summary>
-        public static void SetDaylight(float day, Color sky)
+        public static void SetDaylight(float day, bool useSky, Color background)
         {
-            if (sBloom != null)
-            {
-                sBloom.threshold.Override(Mathf.Lerp(1.05f, 1.35f, day));
-                sBloom.intensity.Override(Mathf.Lerp(1.15f, 0.35f, day));
-                sBloom.dirtIntensity.Override(Mathf.Lerp(2.2f, 0.4f, day));
-            }
-            if (sCA != null)
-            {
-                sCA.postExposure.Override(Mathf.Lerp(0.45f, 0.15f, day));
-                sCA.contrast.Override(Mathf.Lerp(12f, 8f, day));
-                sCA.saturation.Override(Mathf.Lerp(12f, 4f, day));
-            }
-            if (sWB != null) { sWB.temperature.Override(Mathf.Lerp(-8f, 2f, day)); sWB.tint.Override(Mathf.Lerp(3f, 0f, day)); }
-            if (sSMH != null)
-            {
-                sSMH.shadows.Override(Vector4.Lerp(new Vector4(0.92f, 0.96f, 1.12f, 0f), new Vector4(1f, 1f, 1.03f, 0f), day));
-                sSMH.highlights.Override(Vector4.Lerp(new Vector4(1.06f, 1.0f, 0.94f, 0f), new Vector4(1.02f, 1.0f, 0.98f, 0f), day));
-            }
-            if (sVig != null) sVig.intensity.Override(Mathf.Lerp(0.3f, 0.18f, day));
             if (sProbe != null)
             {
-                sProbe.clearFlags = day > 0f ? ReflectionProbeClearFlags.Skybox : ReflectionProbeClearFlags.SolidColor;
-                sProbe.backgroundColor = day > 0f ? sky : Night;
+                sProbe.clearFlags = useSky ? ReflectionProbeClearFlags.Skybox : ReflectionProbeClearFlags.SolidColor;
+                sProbe.backgroundColor = background;
             }
-            if (wetMaterial != null) wetMaterial.SetFloat("_Strength", Mathf.Lerp(0.18f, 0.08f, day));
+            wetDay = Mathf.Lerp(0.18f, 0.08f, day);
+            UpdateWet();
         }
 
         /// <summary>雨の夜は路面の照り返しを強くする（0：ふだん、1：雨）。</summary>
         public static void SetWetness(float k)
         {
+            wetness = k;
+            UpdateWet();
+        }
+
+        static void UpdateWet()
+        {
             if (wetMaterial == null) return;
-            wetMaterial.SetFloat("_Strength", Mathf.Lerp(0.18f, 0.42f, k));
-            wetMaterial.SetFloat("_Streak", Mathf.Lerp(0.010f, 0.016f, k));
+            wetMaterial.SetFloat("_Strength", Mathf.Lerp(wetDay, 0.42f, wetness));
+            wetMaterial.SetFloat("_Streak", Mathf.Lerp(0.010f, 0.016f, wetness));
         }
 
         public static void Setup(Camera main, Transform truck, Transform courseRoot, Material[] roadMaterials)
@@ -75,11 +61,19 @@ namespace DekotoraLegend
             SetupWetRoad(main, courseRoot, roadMaterials);
         }
 
-        // =====================================================================
-        // 1・2. 画面の仕上げ
-        // =====================================================================
-        static void SetupPost(Camera main)
+        /// <summary>
+        /// 止めたトラックを見せる画面（ショップなど）用：トラックに付いて動く反射プローブだけを付ける（メッキに周りが映る）。
+        /// 画面の仕上げは SceneEnvironment（環境プリセット）が受け持つ。
+        /// </summary>
+        public static void AttachTruckProbe(Transform truck)
         {
+            if (truck != null) SetupProbe(truck);
+        }
+
+        /// <summary>カメラの画面の仕上げを有効にし、HDR と時間方向のアンチエイリアス（TAA）にする（走行シーンと同じ）。</summary>
+        public static void PrepareCamera(Camera main)
+        {
+            if (main == null) return;
             UniversalAdditionalCameraData data = main.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = true;
             // 細かい窓や白線が動くときのチラつきを抑えるため、時間方向のアンチエイリアス（TAA）にする
@@ -89,53 +83,24 @@ namespace DekotoraLegend
             data.taaSettings.baseBlendFactor = 0.88f;
             data.taaSettings.contrastAdaptiveSharpening = 0.35f;
             main.allowHDR = true;
+        }
 
-            // シーンに元からある Volume は止めて、ここで作る設定だけを使う
-            foreach (Volume v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None)) v.enabled = false;
+        // =====================================================================
+        // 1・2. 画面の仕上げ
+        // =====================================================================
+        static void SetupPost(Camera main)
+        {
+            PrepareCamera(main);
 
+            // シーンに元からある Volume は止める。ただし環境プリセットの画面の仕上げ（SceneEnvironment の下）は残す
+            foreach (Volume v in Object.FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                if (v.GetComponentInParent<SceneEnvironment>(true) == null) v.enabled = false;
+
+            // 走る画面だけに足すもの（プリセットの仕上げに重ねる。ほかの効果はプリセットの VolumeProfile にある）
             VolumeProfile p = ScriptableObject.CreateInstance<VolumeProfile>();
-
-            Bloom bloom = p.Add<Bloom>(true);
-            sBloom = bloom;
-            bloom.threshold.Override(1.05f);
-            bloom.intensity.Override(1.15f);
-            bloom.scatter.Override(0.72f);
-            bloom.highQualityFiltering.Override(true);
-            bloom.tint.Override(new Color(1f, 0.93f, 0.86f));
-            bloom.dirtTexture.Override(LensDirt());
-            bloom.dirtIntensity.Override(2.2f);
-
-            Tonemapping tm = p.Add<Tonemapping>(true);
-            tm.mode.Override(TonemappingMode.ACES);
-
-            ColorAdjustments ca = p.Add<ColorAdjustments>(true);
-            sCA = ca;
-            ca.postExposure.Override(0.45f);
-            ca.contrast.Override(12f);
-            ca.saturation.Override(12f);
-
-            WhiteBalance wb = p.Add<WhiteBalance>(true);
-            sWB = wb;
-            wb.temperature.Override(-8f);
-            wb.tint.Override(3f);
-
-            ShadowsMidtonesHighlights smh = p.Add<ShadowsMidtonesHighlights>(true);
-            sSMH = smh;
-            smh.shadows.Override(new Vector4(0.92f, 0.96f, 1.12f, 0f));      // 暗い所を少し青く
-            smh.highlights.Override(new Vector4(1.06f, 1.0f, 0.94f, 0f));    // 明るい所を少し暖かく
-
-            Vignette vg = p.Add<Vignette>(true);
-            sVig = vg;
-            vg.intensity.Override(0.3f);
-            vg.smoothness.Override(0.45f);
 
             ChromaticAberration chr = p.Add<ChromaticAberration>(true);
             chr.intensity.Override(0f);      // 色ずれは建物の縁で虹色にチラつくので使わない
-
-            FilmGrain fg = p.Add<FilmGrain>(true);
-            fg.type.Override(FilmGrainLookup.Thin1);
-            fg.intensity.Override(0.05f);
-            fg.response.Override(0.85f);
 
             MotionBlur mb = p.Add<MotionBlur>(true);
             mb.mode.Override(MotionBlurMode.CameraAndObjects);   // 車内やトラック自体はぶれず、流れる景色だけぶれる
@@ -143,15 +108,17 @@ namespace DekotoraLegend
             mb.intensity.Override(0.22f);
             mb.clamp.Override(0.04f);
 
-            GameObject go = new GameObject("NightPostProcess");
+            GameObject go = new GameObject("DrivePostProcess");
             go.transform.SetParent(main.transform.parent, false);
             Volume vol = go.AddComponent<Volume>();
             vol.isGlobal = true;
-            vol.priority = 100f;
+            vol.priority = 90f;
             vol.sharedProfile = p;
         }
 
-        /// <summary>レンズの汚れ（明るい光のまわりだけ、うっすら丸い汚れが浮かぶ）</summary>
+        /// <summary>レンズの汚れの絵を作る（明るい光のまわりだけ、うっすら丸い汚れが浮かぶ）（環境プリセットの画面の仕上げのアセットを作るときにも使う）。</summary>
+        public static Texture2D MakeLensDirt() { return LensDirt(); }
+
         static Texture2D LensDirt()
         {
             const int w = 512, h = 288;
@@ -239,6 +206,7 @@ namespace DekotoraLegend
             wetMaterial = wet;
             wet.SetFloat("_WetScale", 0.03f);
             wet.SetFloat("_Streak", 0.010f);
+            UpdateWet();
 
             int count = 0;
             foreach (MeshRenderer r in courseRoot.GetComponentsInChildren<MeshRenderer>(true))

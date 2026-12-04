@@ -6,6 +6,18 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Title.unity
+    guid: 0445caf79ee265344953f9957bbd4671
+  - enabled: 1
+    path: Assets/Scenes/Garage.unity
+    guid: 3a296505991908b438e3e23a5c3a06eb
+  - enabled: 1
+    path: Assets/Scenes/Shop.unity
+    guid: 28904cbd6b4fecc4f8e09b7b97b56889
+  - enabled: 1
+    path: Assets/Scenes/Drive_Town.unity
+    guid: cd67563f06238204e9202a3bf405db47
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:

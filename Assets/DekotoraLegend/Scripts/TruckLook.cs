@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
 {
     /// <summary>
-    /// ガレージで決める見た目（お金や性能には関わらない）。PlayerPrefs に保存して、次に遊ぶときも残す。
+    /// ガレージで決める見た目（走りには関わらない。追加パーツは Coolness で「かっこよさ」に入る）。PlayerPrefs に保存して、次に遊ぶときも残す。
     /// 数字は LookCatalog の選択肢の番号。
     /// </summary>
     [System.Serializable]
@@ -37,12 +38,10 @@ namespace DekotoraLegend
         public int domeLight = 0;
         public bool chandelier = true;
         public bool corsage = true;
-        // ---- パーツの形と数 ----
-        public int horns = 0;
-        public int visor = 0;
-        public int markerRows = 0;
-        public int spots = 0;
-        public int mudflap = 0;
+        // ---- ガレージで選んだパーツ（ヤンキーホーン・バイザーなど）。CustomPart の ID ----
+        public List<string> parts = new List<string>();
+        // 古い保存データ（パーツが番号だったころ）の読み込み用。読んだら parts に移す
+        public int horns = 0, visor = 0, markerRows = 0, spots = 0, mudflap = 0;
 
         const string Key = "DekotoraLegend.TruckLook";
 
@@ -64,6 +63,7 @@ namespace DekotoraLegend
                             l.panel = d.panel; l.floor = d.floor; l.wheel = d.wheel;
                             l.interiorVersion = d.interiorVersion;
                         }
+                        if (!json.Contains("\"parts\"")) l.MigrateOldParts();
                         l.Clamp();
                         return l;
                     }
@@ -80,6 +80,50 @@ namespace DekotoraLegend
         {
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(this));
             PlayerPrefs.Save();
+        }
+
+        /// <summary>
+        /// 内装の小物の「かっこよさ」（シャンデリア 2、コサージュ 1）。ガレージのパーツの分は各パーツのステータスに入っている。
+        /// 色や絵柄は好みなので点にしない。
+        /// </summary>
+        public int Coolness()
+        {
+            int c = 0;
+            if (chandelier) c += 2;
+            if (corsage) c += 1;
+            return c;
+        }
+
+        /// <summary>選んでいるパーツの ID（そのカテゴリに無ければ null）。</summary>
+        public string PartIn(PartCategory c)
+        {
+            foreach (string id in parts)
+            {
+                CustomPart p = PartCatalog.Get(id);
+                if (p != null && p.category == c) return id;
+            }
+            return null;
+        }
+
+        /// <summary>そのカテゴリのパーツを選ぶ（null で外す）。</summary>
+        public void SetPart(PartCategory c, CustomPart p)
+        {
+            parts.RemoveAll(id => { CustomPart q = PartCatalog.Get(id); return q == null || q.category == c; });
+            if (p != null) parts.Add(p.Id);
+        }
+
+        /// <summary>パーツが番号で保存されていたころのデータを、パーツの ID に直す。</summary>
+        void MigrateOldParts()
+        {
+            parts = new List<string>();
+            string[] hornIds = { null, "Horn_2", "Horn_4", "Horn_6" };
+            string[] visorIds = { null, "Visor_Chrome", "Visor_Body", "Visor_Long" };
+            string[] markerIds = { null, "Marker_1", "Marker_2" };
+            string[] spotIds = { null, "Spot_2", "Spot_4" };
+            string[] flapIds = { null, "Mudflap_Red", "Mudflap_White", "Mudflap_Kinkazan" };
+            void Add(string[] ids, int i) { if (i > 0 && i < ids.Length && PartCatalog.Get(ids[i]) != null) parts.Add(ids[i]); }
+            Add(hornIds, horns); Add(visorIds, visor); Add(markerIds, markerRows); Add(spotIds, spots); Add(flapIds, mudflap);
+            horns = visor = markerRows = spots = mudflap = 0;
         }
 
         public TruckLook Clone() { return JsonUtility.FromJson<TruckLook>(JsonUtility.ToJson(this)); }
@@ -106,11 +150,7 @@ namespace DekotoraLegend
             knob = C(knob, LookCatalog.KnobNames.Length);
             wheel = C(wheel, LookCatalog.WheelNames.Length);
             domeLight = C(domeLight, LookCatalog.DomeNames.Length);
-            horns = C(horns, LookCatalog.HornNames.Length);
-            visor = C(visor, LookCatalog.VisorNames.Length);
-            markerRows = C(markerRows, LookCatalog.MarkerNames.Length);
-            spots = C(spots, LookCatalog.SpotNames.Length);
-            mudflap = C(mudflap, LookCatalog.MudflapNames.Length);
+            if (parts == null) parts = new List<string>();
             if (andonText == null) andonText = "";
             if (muralText == null) muralText = "";
             if (rearText == null) rearText = "";
@@ -199,13 +239,5 @@ namespace DekotoraLegend
             new Color(1f, 0.8f, 0.64f), new Color(0.95f, 0.97f, 1f), new Color(1f, 0.55f, 0.75f),
             new Color(0.55f, 0.85f, 1f), new Color(0.7f, 0.45f, 1f)
         };
-
-        // ---- パーツの形と数 ----
-        public static readonly string[] HornNames = { "なし", "2連", "4連", "6連" };
-        public static readonly int[] HornCounts = { 0, 2, 4, 6 };
-        public static readonly string[] VisorNames = { "なし", "メッキ", "車体色", "ロング（電飾付き）" };
-        public static readonly string[] MarkerNames = { "標準", "+1段", "+2段" };
-        public static readonly string[] SpotNames = { "なし", "2灯", "4灯" };
-        public static readonly string[] MudflapNames = { "標準（黒）", "赤", "白", "金華山" };
     }
 }
