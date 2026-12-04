@@ -3,6 +3,7 @@
 // ・町（道・建物・車）とトラックは再生時に組み立てるので、ここでは置かない
 // ・月の材質は Assets/DekotoraLegend/Materials/Drive に保存する
 // ・すでにあるもの（DriveCanvas・Moonlight・Moon・材質）は作り直さない（手で直した内容を消さないため）
+// ・ただし計器盤（Meters）が無いか古い並びの画面には、計器盤だけ作り直す（文字の速度・燃料・ウインカー・納期・距離の行は隠す。消さない）
 using System;
 using DekotoraLegend;
 using UnityEditor;
@@ -17,6 +18,10 @@ public static class DriveSceneBuilder
 {
     const string CanvasName = "DriveCanvas";
     const string MaterialFolder = "Assets/DekotoraLegend/Materials/Drive";
+    const float InfoHeight = 170f;     // 左上の文字の計器（損傷・荷物・疲労の3行。納期・距離は計器盤の表示画面）
+    const float BannerY = 280f;        // 給油所などの案内（下の中央、計器盤の上）
+    const float MeterScale = 0.8f;     // 計器盤の縮尺（画面では 784×264）
+    static readonly Vector2 MetersSize = new Vector2(980f, 330f);   // 計器盤の大きさ（縮尺 1 のとき）。変えたら、メニューで古い計器盤が作り直される
     static readonly Color NightSky = new Color(0.035f, 0.04f, 0.085f);
 
     [MenuItem("デコトラ・レジェンド/走行（町）の UI を作る")]
@@ -62,7 +67,8 @@ public static class DriveSceneBuilder
         GameObject canvasGo = UiFactory.FindRoot(scene, CanvasName);
         if (canvasGo != null)
         {
-            Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
+            if (EnsureMeters(canvasGo, controller)) changed = true;
+            else Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
             Selection.activeGameObject = canvasGo;
         }
         else
@@ -166,19 +172,9 @@ public static class DriveSceneBuilder
 
         // ---- 計器（左上）----
         RectTransform info = UiFactory.Panel("InfoPanel", hud);
-        UiFactory.Anchor(info, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(470f, 420f));
+        UiFactory.Anchor(info, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -24f), new Vector2(470f, InfoHeight));
         info.GetComponent<UnityEngine.UI.VerticalLayoutGroup>().padding = new RectOffset(22, 22, 14, 14);
-        UiFactory.SetRef(so, "timeText", HudLine("TimeText", info, "納期まで　<b>0:00</b>"));
-        UiFactory.SetRef(so, "distanceText", HudLine("DistanceText", info, "配送先まで　0 m"));
-        RectTransform speedRow = UiFactory.Child("SpeedRow", info);
-        UiFactory.Height(speedRow, 58f);
-        Text speed = UiFactory.Label("SpeedText", speedRow, "速度　<size=42><b>0</b></size> km/h", UiFactory.HeadSize, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft);
-        UiFactory.Stretch(speed.rectTransform);
-        Text blinker = UiFactory.Label("BlinkerText", speedRow, "<size=40>◀　▶</size>", UiFactory.HeadSize, FontStyle.Bold, new Color(0.16f, 0.23f, 0.18f), TextAnchor.MiddleRight);
-        UiFactory.Stretch(blinker.rectTransform);
-        UiFactory.SetRef(so, "speedText", speed);
-        UiFactory.SetRef(so, "blinkerText", blinker);
-        UiFactory.SetRef(so, "fuelText", HudLine("FuelText", info, "燃料　0.0L"));
+        // 速度・燃料・ウインカー・納期・配送先までの距離は、下の中央の計器盤（BuildMeters）
         UiFactory.SetRef(so, "damageText", HudLine("DamageText", info, "車両損傷　0%"));
         UiFactory.SetRef(so, "cargoText", HudLine("CargoText", info, "荷物　100%"));
         UiFactory.SetRef(so, "fatigueText", HudLine("FatigueText", info, "疲労　0%"));
@@ -211,9 +207,12 @@ public static class DriveSceneBuilder
         UiFactory.SetRef(so, "rightMirrorFrame", rightFrame);
         UiFactory.SetRef(so, "rightMirror", right);
 
-        // ---- 給油所・休憩所・納品場所の案内（下の中央）----
+        // ---- 計器盤（下の中央）----
+        UiFactory.SetRef(so, "meters", BuildMeters(hud));
+
+        // ---- 給油所・休憩所・納品場所の案内（下の中央、計器盤の上）----
         RectTransform banner = UiFactory.Child("Banner", hud);
-        UiFactory.Anchor(banner, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 140f), new Vector2(860f, 60f));
+        UiFactory.Anchor(banner, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, BannerY), new Vector2(860f, 60f));
         UiFactory.Fill(banner, UiFactory.PanelColor, true);
         Text bannerText = UiFactory.Label("BannerText", banner, "<color=#66ff99>納品場所。停車すると納品完了</color>", UiFactory.HeadSize, FontStyle.Bold, Color.white);
         UiFactory.Stretch(bannerText.rectTransform);
@@ -287,6 +286,224 @@ public static class DriveSceneBuilder
         pause.gameObject.SetActive(false);
         result.gameObject.SetActive(false);
         Selection.activeGameObject = canvas.gameObject;
+    }
+
+    // =====================================================================
+    // 計器盤（メーターフード：タコメーター・速度計・小さい計器・警告灯・表示画面）
+    // =====================================================================
+
+    /// <summary>
+    /// 計器盤が無いか、古い置き方・並びの画面に、今の計器盤を作る（大きさ MetersSize が違えば古いとみなす）。
+    /// 文字の速度・燃料・ウインカー・納期・距離の行は隠し（消さない）、左上の文字の計器を縮め、案内（Banner）を計器盤の上に置く。作ったら true。
+    /// </summary>
+    static bool EnsureMeters(GameObject canvasGo, DriveScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("meters");
+        DriveMeters current = refProp != null ? refProp.objectReferenceValue as DriveMeters : null;
+        if (current != null)
+        {
+            if (((RectTransform)current.transform).sizeDelta == MetersSize) return false;   // 今の並び
+            Object.DestroyImmediate(current.gameObject);   // 古い並びは作り直す
+        }
+        Transform hud = canvasGo.transform.Find("HUD");
+        if (hud == null)
+        {
+            Debug.LogWarning("[DriveSceneBuilder] " + CanvasName + " に HUD が無いので、計器盤を足せませんでした。");
+            return false;
+        }
+        Transform old = hud.Find("Meters");
+        if (old != null) Object.DestroyImmediate(old.gameObject);   // 参照の切れた作りかけ
+
+        UiFactory.SetRef(so, "meters", BuildMeters(hud));
+        so.ApplyModifiedPropertiesWithoutUndo();
+
+        Transform info = hud.Find("InfoPanel");
+        if (info != null)
+        {
+            foreach (string n in new[] { "SpeedRow", "FuelText", "TimeText", "DistanceText" })
+            {
+                Transform t = info.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+            RectTransform rt = (RectTransform)info;
+            rt.sizeDelta = new Vector2(rt.sizeDelta.x, InfoHeight);
+        }
+        Transform banner = hud.Find("Banner");
+        if (banner != null)
+        {
+            RectTransform rt = (RectTransform)banner;
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, BannerY);
+        }
+        Debug.Log("[DriveSceneBuilder] 計器盤（タコメーター・速度計・燃料・水温・エアー圧・警告灯・表示画面）を下の中央に作りました。"
+            + "文字の速度・燃料・納期・距離の行は隠してあります。");
+        return true;
+    }
+
+    /// <summary>
+    /// 計器盤（下の中央）。国産の大型トラックによくある並びのメーターフード：
+    ///   左に大きいタコメーター、右に大きい速度計、間の上にウインカーと警告灯、その下に小さい計器（燃料・水温・エアー圧）、
+    ///   いちばん下に表示画面（配送先までの距離・納期までの残り）。
+    /// 中は縮尺 1 の大きさで組み、計器盤ごと MeterScale 倍にする（大きさは Meters の Scale で変えられる）。
+    /// 追従視点のカメラ（ChaseCamera）は、トラックが計器盤より上に映るように構えてある。
+    /// </summary>
+    static DriveMeters BuildMeters(Transform hud)
+    {
+        RectTransform root = UiFactory.Child("Meters", hud);
+        UiFactory.Anchor(root, BottomCenter, BottomCenter, BottomCenter, new Vector2(0f, 6f), MetersSize);
+        root.localScale = new Vector3(MeterScale, MeterScale, 1f);
+        DriveMeters meters = root.gameObject.AddComponent<DriveMeters>();
+        Color numeral = new Color(0.95f, 0.95f, 0.92f);
+
+        // ---- メーターフード（メッキの縁と、暗い盤）----
+        UiFactory.Fill(root, new Color(0.72f, 0.74f, 0.8f, 0.95f), true);
+        RectTransform face = UiFactory.Child("Face", root);
+        UiFactory.Stretch(face);
+        face.offsetMin = new Vector2(6f, 6f);
+        face.offsetMax = new Vector2(-6f, -6f);
+        UiFactory.Fill(face, new Color(0.025f, 0.03f, 0.045f, 0.9f), true);
+
+        // ---- タコメーター（左。0〜35 ×100 回転、500 ごとに数字、100 ごとに目盛り、2800 から赤）----
+        GaugeDial tachDial = Dial(root, "TachGauge", new Vector2(175f, 160f), 300f, -135f, 270f);
+        tachDial.majorCount = 8;
+        tachDial.minorPerMajor = 4;
+        tachDial.minorLength = 0.06f;
+        tachDial.zoneFrom = 2800f / DriveMeters.TachMax;
+        tachDial.zoneTo = 1f;
+        for (int i = 0; i <= 7; i++)
+            DialLabel(tachDial, "Num" + (i * 5), (i * 5).ToString(), tachDial.AngleAt(i / 7f), 0.66f, 22, numeral);
+        Text tachUnit = UiFactory.Label("Unit", tachDial.transform, "×100 r/min", 15, FontStyle.Normal, UiFactory.SmallColor);
+        UiFactory.Anchor(tachUnit.rectTransform, Center, Center, Center, new Vector2(0f, -72f), new Vector2(140f, 22f));
+        AnalogGauge tach = Needle(tachDial, 0f, DriveMeters.TachMax, 0.84f, 7f, 15f, 12f);
+
+        // ---- 速度計（右。0〜160km/h、20 ごとに数字、10 ごとに目盛り、100 から赤。下に数字でも）----
+        GaugeDial speedDial = Dial(root, "SpeedGauge", new Vector2(805f, 160f), 300f, -135f, 270f);
+        speedDial.majorCount = 9;
+        speedDial.minorPerMajor = 1;
+        speedDial.zoneFrom = 100f / DriveMeters.SpeedMax;
+        speedDial.zoneTo = 1f;
+        for (int i = 0; i <= 8; i++)
+            DialLabel(speedDial, "Num" + (i * 20), (i * 20).ToString(), speedDial.AngleAt(i / 8f), 0.66f, 22, numeral);
+        Text digits = UiFactory.Label("SpeedDigits", speedDial.transform, "0", 36, FontStyle.Bold, Color.white);
+        UiFactory.Anchor(digits.rectTransform, Center, Center, Center, new Vector2(0f, -58f), new Vector2(120f, 42f));
+        Text unit = UiFactory.Label("Unit", speedDial.transform, "km/h", 16, FontStyle.Normal, UiFactory.SmallColor);
+        UiFactory.Anchor(unit.rectTransform, Center, Center, Center, new Vector2(0f, -90f), new Vector2(120f, 22f));
+        AnalogGauge speed = Needle(speedDial, 0f, DriveMeters.SpeedMax, 0.84f, 7f, 15f, 10f);
+
+        // ---- 間の上：ウインカーと警告灯 ----
+        Text left = UiFactory.Label("LeftArrow", root, "◀", 38, FontStyle.Bold, meters.arrowOff);
+        UiFactory.Anchor(left.rectTransform, Vector2.zero, Vector2.zero, Center, new Vector2(362f, 292f), new Vector2(50f, 44f));
+        Text right = UiFactory.Label("RightArrow", root, "▶", 38, FontStyle.Bold, meters.arrowOff);
+        UiFactory.Anchor(right.rectTransform, Vector2.zero, Vector2.zero, Center, new Vector2(618f, 292f), new Vector2(50f, 44f));
+        Text fuelLamp = Lamp(root, "FuelLamp", "給油", new Vector2(430f, 292f), meters.lampOff);
+        Text parkLamp = Lamp(root, "ParkLamp", "駐車", new Vector2(490f, 292f), meters.lampOff);
+        Text exhaustLamp = Lamp(root, "ExhaustLamp", "排気", new Vector2(550f, 292f), meters.lampOff);
+
+        // ---- 間：小さい計器（燃料・水温・エアー圧。上半分の弧）----
+        AnalogGauge fuel = SmallGauge(root, "FuelGauge", new Vector2(385f, 195f), "燃料", "E", "F", 0f, 1f, 0f, 0.125f, 2f, numeral);
+        AnalogGauge water = SmallGauge(root, "WaterGauge", new Vector2(490f, 195f), "水温", "C", "H", 0f, 1f, 0.85f, 1f, 1.5f, numeral);
+        AnalogGauge air = SmallGauge(root, "AirGauge", new Vector2(595f, 195f), "エアー", "0", "10", 0f, DriveMeters.AirMax, 0f, 0.4f, 4f, numeral);
+
+        // ---- 間の下：表示画面（配送先までの距離・納期までの残り）----
+        RectTransform display = UiFactory.Child("Display", root);
+        UiFactory.Anchor(display, Vector2.zero, Vector2.zero, Center, new Vector2(490f, 68f), new Vector2(270f, 88f));
+        UiFactory.Fill(display, new Color(0.015f, 0.05f, 0.035f, 0.95f), true);
+        Text displayText = UiFactory.Label("Text", display, "配送先　0.0km\n納期まで　0:00", 21, FontStyle.Bold, new Color(0.55f, 1f, 0.7f));
+        displayText.lineSpacing = 1.1f;
+        UiFactory.Stretch(displayText.rectTransform);
+
+        SerializedObject so = new SerializedObject(meters);
+        UiFactory.SetRef(so, "tachGauge", tach);
+        UiFactory.SetRef(so, "speedGauge", speed);
+        UiFactory.SetRef(so, "speedDigits", digits);
+        UiFactory.SetRef(so, "fuelGauge", fuel);
+        UiFactory.SetRef(so, "waterGauge", water);
+        UiFactory.SetRef(so, "airGauge", air);
+        UiFactory.SetRef(so, "leftArrow", left);
+        UiFactory.SetRef(so, "rightArrow", right);
+        UiFactory.SetRef(so, "fuelLamp", fuelLamp);
+        UiFactory.SetRef(so, "parkLamp", parkLamp);
+        UiFactory.SetRef(so, "exhaustLamp", exhaustLamp);
+        UiFactory.SetRef(so, "displayText", displayText);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return meters;
+    }
+
+    static readonly Vector2 Center = new Vector2(0.5f, 0.5f);
+    static readonly Vector2 BottomCenter = new Vector2(0.5f, 0f);
+
+    /// <summary>丸い文字盤（計器盤の左下の隅から center の位置、直径 size）。</summary>
+    static GaugeDial Dial(RectTransform parent, string name, Vector2 center, float size, float startAngle, float sweep)
+    {
+        RectTransform rt = UiFactory.Child(name, parent);
+        UiFactory.Anchor(rt, Vector2.zero, Vector2.zero, Center, center, new Vector2(size, size));
+        GaugeDial dial = rt.gameObject.AddComponent<GaugeDial>();
+        dial.raycastTarget = false;
+        dial.startAngle = startAngle;
+        dial.sweep = sweep;
+        return dial;
+    }
+
+    /// <summary>小さい計器（直径 100、上半分の弧。両端に文字、下に名前。zoneFrom〜zoneTo は赤い帯）。</summary>
+    static AnalogGauge SmallGauge(RectTransform parent, string name, Vector2 center, string title, string minText, string maxText,
+        float min, float max, float zoneFrom, float zoneTo, float response, Color numeral)
+    {
+        GaugeDial d = Dial(parent, name, center, 100f, -60f, 120f);
+        d.shadowSize = 4f;
+        d.bezelWidth = 5f;
+        d.majorCount = 3;
+        d.minorPerMajor = 1;
+        d.majorWidth = 2.5f;
+        d.majorLength = 0.16f;
+        d.minorWidth = 1.5f;
+        d.minorLength = 0.09f;
+        d.zoneFrom = zoneFrom;
+        d.zoneTo = zoneTo;
+        d.zoneWidth = 0.1f;
+        DialLabel(d, "Min", minText, d.AngleAt(0f), 0.52f, 14, numeral);
+        DialLabel(d, "Max", maxText, d.AngleAt(1f), 0.52f, 14, numeral);
+        Text t = UiFactory.Label("Name", d.transform, title, 13, FontStyle.Normal, UiFactory.SmallColor);
+        UiFactory.Anchor(t.rectTransform, Center, Center, Center, new Vector2(0f, -20f), new Vector2(80f, 18f));
+        return Needle(d, min, max, 0.7f, 3.5f, 6f, response);
+    }
+
+    /// <summary>警告灯（暗い角丸の枠に文字。点くと DriveMeters が文字の色を変える）。</summary>
+    static Text Lamp(RectTransform parent, string name, string text, Vector2 center, Color off)
+    {
+        RectTransform box = UiFactory.Child(name, parent);
+        UiFactory.Anchor(box, Vector2.zero, Vector2.zero, Center, center, new Vector2(54f, 30f));
+        UiFactory.Fill(box, new Color(0f, 0f, 0f, 0.6f), true);
+        Text t = UiFactory.Label("Text", box, text, 16, FontStyle.Bold, off);
+        UiFactory.Stretch(t.rectTransform);
+        return t;
+    }
+
+    /// <summary>文字盤の数字（角度 deg、盤面の半径の frac 倍のところ）。</summary>
+    static void DialLabel(GaugeDial dial, string name, string text, float deg, float frac, int size, Color color)
+    {
+        Text t = UiFactory.Label(name, dial.transform, text, size, FontStyle.Bold, color);
+        UiFactory.Anchor(t.rectTransform, Center, Center, Center, dial.LabelPosition(deg, frac), new Vector2(64f, 32f));
+    }
+
+    /// <summary>針（文字盤いっぱいの大きさで中心で回す）と、値で針を回す AnalogGauge を付ける。数字より後ろに置くので上に描かれる。</summary>
+    static AnalogGauge Needle(GaugeDial dial, float min, float max, float length, float width, float hub, float response)
+    {
+        RectTransform rt = UiFactory.Child("Needle", dial.transform);
+        UiFactory.Stretch(rt);
+        GaugeNeedle n = rt.gameObject.AddComponent<GaugeNeedle>();
+        n.raycastTarget = false;
+        n.length = length;
+        n.width = width;
+        n.hubRadius = hub;
+        AnalogGauge g = dial.gameObject.AddComponent<AnalogGauge>();
+        g.needle = rt;
+        g.min = min;
+        g.max = max;
+        g.startAngle = dial.startAngle;
+        g.sweep = dial.sweep;
+        g.response = response;
+        rt.localRotation = Quaternion.Euler(0f, 0f, -dial.startAngle);   // エディタでは 0 を指しておく
+        return g;
     }
 
     /// <summary>計器の1行（太字・白）。</summary>

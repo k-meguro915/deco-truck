@@ -32,7 +32,12 @@ namespace DekotoraLegend
 
         const float BaseFov = 58f;
         const float MaxFovBoost = 24f;
-        static readonly Vector3 ChaseOffset = new Vector3(0f, 9f, -12.5f);   // 車の屋根越しに前方の路面が見える高さ
+        // 追従視点：トラックを画面の少し上に映し、画面の下（計器盤の場所）にはトラックの後ろの路面が来るようにする。
+        // 止まっているとき、トラックの後ろの下端は画面の下から約 25%、地平線は上から約 14% のところ（縦の画角 58 度）。
+        // 前の値（高さ 9・後ろ 12.5・16m 先を見る）ではトラックが画面の下の端から映っていた
+        static readonly Vector3 ChaseOffset = new Vector3(0f, 8f, -14f);   // 車の屋根越しに前方の路面が見える高さ（屋根で隠れるのは約 21m 先まで）
+        const float ChaseLookAhead = 2f;        // 見る点：トラックの位置から前へこの距離、高さ 1.5m（小さいほど見下ろして、トラックが画面の上に寄る）
+        const float ChaseLookAheadBoost = 7f;   // 速いときに見る点を前へ足す距離（速いほど遠くを見る）
 
         float orbitTime;
         float fov = BaseFov;
@@ -122,7 +127,7 @@ namespace DekotoraLegend
             if (mode == CameraMode.Chase)
             {
                 transform.position = target.TransformPoint(ChaseOffset);
-                transform.LookAt(target.position + Vector3.up * 1.5f + target.forward * 16f);
+                transform.LookAt(target.position + Vector3.up * 1.5f + target.forward * ChaseLookAhead);
             }
         }
 
@@ -371,7 +376,7 @@ namespace DekotoraLegend
                 Vector3 local = ChaseOffset + new Vector3(0f, 1.0f * speed01, -2.5f * speed01);
                 Vector3 want = target.TransformPoint(local);
                 transform.position = Vector3.Lerp(transform.position, want, 1f - Mathf.Exp(-6f * Time.deltaTime));
-                Vector3 look = target.position + Vector3.up * 1.5f + target.forward * (16f + 14f * speed01);
+                Vector3 look = target.position + Vector3.up * 1.5f + target.forward * (ChaseLookAhead + ChaseLookAheadBoost * speed01);
                 Quaternion rot = Quaternion.LookRotation(look - transform.position, Vector3.up);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rot, 1f - Mathf.Exp(-9f * Time.deltaTime));
                 wantFov = BaseFov + MaxFovBoost * speed01 * speed01;

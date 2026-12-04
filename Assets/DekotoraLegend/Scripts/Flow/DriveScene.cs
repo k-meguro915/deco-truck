@@ -32,6 +32,9 @@ namespace DekotoraLegend
         [SerializeField] UnityEngine.UI.Image fatigueOverlay;
 
         [Header("計器")]
+        [Tooltip("下の中央の計器盤（タコメーター・速度計・燃料・水温・エアー圧・警告灯・表示画面）。運転席の視点では隠す")]
+        [SerializeField] DriveMeters meters;
+        [Tooltip("文字の計器（計器盤のある画面では、速度・燃料・ウインカー・納期・距離の行は無いか隠してある）")]
         [SerializeField] Text timeText;
         [SerializeField] Text distanceText;
         [SerializeField] Text speedText;
@@ -119,7 +122,7 @@ namespace DekotoraLegend
             state = gm.State;
             job = gm.Job;
             if (sceneCamera == null) sceneCamera = Camera.main;
-            if (timeText == null)
+            if (timeText == null && meters == null)
                 Debug.LogWarning("[DriveScene] 走行の UI がありません。メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作ってください。");
 
             NaviMap.ClearMapData();
@@ -537,6 +540,26 @@ namespace DekotoraLegend
             SetText(damageText, Gauge("車両損傷", state.damage, state.damage >= 60f, "%"));
             SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"));
             SetText(fatigueText, Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"));
+            if (meters != null)
+            {
+                bool showMeters = driving && !cabin;   // 運転席の視点では車内の計器を見る
+                SetActive(meters.gameObject, showMeters);
+                if (showMeters)
+                    meters.Show(new MeterValues
+                    {
+                        kmh = truck.SpeedKmh,
+                        rpm = truck.EngineRpm,
+                        fuel = state.fuel,
+                        tank = state.TankLiters,
+                        damage = state.damage,
+                        pedal = truck.ControlEnabled ? GameInput.Vertical : 0f,
+                        handbrake = truck.ControlEnabled && GameInput.Handbrake,
+                        blinker = signals.Mode,
+                        blinkOn = signals.LampOn,
+                        distanceM = remainingDistance,
+                        timeLeftSec = remain,
+                    });
+            }
 
             // 給油所・休憩所・納品場所の案内
             string b = !driving ? null : serviceText != null ? serviceText

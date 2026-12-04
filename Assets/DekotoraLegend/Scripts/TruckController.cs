@@ -159,6 +159,9 @@ namespace DekotoraLegend
 
 		private float steer;
 
+		// 直進安定（DriveAssist）。ホイールベースは前輪（z 3.6）と後ろ2軸の真ん中（z -3.05）の間
+		private readonly HeadingHold headingHold = new HeadingHold(6.65f);
+
 		private Vector3 lastVelocity;
 
 		private bool hasLastVelocity;
@@ -214,6 +217,7 @@ namespace DekotoraLegend
 			obj.transform.SetParent(parent, worldPositionStays: false);
 			TruckController truckController = obj.AddComponent<TruckController>();
 			truckController.Build();
+			DriveAssistDebugKeys.AttachTo(obj);   // F9・F10 で操作アシストを確かめる（エディタ・開発用ビルドだけ）
 			return truckController;
 		}
 
@@ -1172,6 +1176,7 @@ namespace DekotoraLegend
 			Body.rotation = rotation;
 			Physics.SyncTransforms();
 			steer = 0f;
+			headingHold.Reset();
 			hasLastVelocity = false;
 			MissedExit = false;
 			Autopilot = false;
@@ -1199,7 +1204,8 @@ namespace DekotoraLegend
 			float steerIn = (ControlEnabled ? GameInput.Horizontal : 0f);
 			float pedal = (ControlEnabled ? GameInput.Vertical : 0f);
 			bool flag = !ControlEnabled || GameInput.Handbrake;
-			if (ControlEnabled && Autopilot && AutoRoute != null && AutoRoute.Length > 2)
+			bool auto = ControlEnabled && Autopilot && AutoRoute != null && AutoRoute.Length > 2;
+			if (auto)
 			{
 				AutoDrive(out steerIn, out pedal);
 				flag = false;
@@ -1217,12 +1223,18 @@ namespace DekotoraLegend
 				flag2 = State.fuel > 0f;
 			}
 			float num2 = Mathf.Lerp(4f, 1.4f, t) * handlingMul;
-			steer = Mathf.MoveTowards(steer, steerIn, num2 * fixedDeltaTime);
 			float forwardSpeed = ForwardSpeed;
+			// 速度でハンドルを鈍く（DriveAssist）：速いときは切り込む速さをゆっくりに（自動運転はそのまま）
+			float steerRate = auto ? num2 : DriveAssist.SteerRate(num2, steer, steerIn, forwardSpeed);
+			steer = Mathf.MoveTowards(steer, steerIn, steerRate * fixedDeltaTime);
 			// ハンドリング性能：速いときの切れ角が変わる（止まっているときの最大の切れ角は同じ）
 			float num3 = Mathf.Lerp(35f, 2.6f * handlingMul, Mathf.Pow(Mathf.InverseLerp(0f, 41.7f, Mathf.Abs(forwardSpeed)), 0.45f));
-			wheels[0].steerAngle = steer * num3;
-			wheels[1].steerAngle = steer * num3;
+			// 直進安定（DriveAssist）：ハンドルを戻している間、ふらつきを止めて向きを保つ切れ角を足す
+			bool holdUsable = ControlEnabled && !auto && !flag && pedal > -0.05f && wheels[0].isGrounded && wheels[1].isGrounded;
+			float holdAngle = headingHold.Step(base.transform, Body, steerIn, forwardSpeed, num3, holdUsable, fixedDeltaTime);
+			float steerAngle = Mathf.Clamp(steer * num3 + holdAngle, 0f - num3, num3);
+			wheels[0].steerAngle = steerAngle;
+			wheels[1].steerAngle = steerAngle;
 			float num4 = 0f;
 			float num5 = 0f;
 			ThrottleInput = 0f;
