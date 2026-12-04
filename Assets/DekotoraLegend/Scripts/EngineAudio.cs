@@ -71,6 +71,9 @@ namespace DekotoraLegend
             float throttle = driving ? truck.ThrottleInput : 0f;
             float wantPitch = 0.7f + speed01 * 1.3f + throttle * 0.25f;
             float wantVolume = driving ? 0.16f + throttle * 0.12f : 0.05f;
+            // エンジンのパーツ（チューンなど）で音の高さと大きさが変わる
+            EnginePart ep = truck.State != null ? truck.State.Equipped<EnginePart>(PartCategory.Engine) : null;
+            if (ep != null) { wantPitch *= ep.soundPitch; wantVolume *= ep.soundVolume; }
             engine.pitch = Mathf.Lerp(engine.pitch, wantPitch, 6f * Time.deltaTime);
             engine.volume = Mathf.Lerp(engine.volume, wantVolume, 4f * Time.deltaTime);
         }

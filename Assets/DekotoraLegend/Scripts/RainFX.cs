@@ -4,7 +4,8 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// 雨の夜。降る雨（カメラのまわりだけ）、フロントガラスの雨粒とワイパー、雨音、濡れて光る路面、
-    /// 滑りやすいタイヤ、少し深い霧。SetRain(true/false) で切り替える。
+    /// 滑りやすいタイヤ。SetWeather（晴れ・雨・雨上がり・霧・雪）で切り替える。雪は白い粒がゆっくり舞い、ガラスの雨粒と雨音は無い。
+    /// 霧・まわりの明るさ・路面の濡れは、シーンの SceneEnvironment の Weather に渡す（環境プリセットの値に重ねるので、かける順番に左右されない）。
     /// </summary>
     public class RainFX : MonoBehaviour
     {
@@ -14,11 +15,12 @@ namespace DekotoraLegend
         GameObject glass;
         Material glassMat;
         AudioSource rainSrc;
-        float baseFogStart, baseFogEnd;
-        Color baseAmbient;
-        bool saved;
 
+        /// <summary>雨か雪が降っているか。</summary>
         public bool Raining { get; private set; }
+        /// <summary>今の天気。</summary>
+        public WeatherKind Kind { get; private set; }
+        bool snowMode;
 
         // 雨の強さ（0〜1）。1 が以前の土砂降り。ふだんは「しとしと〜普通の雨」くらい
         public const float Strength = 0.4f;
@@ -133,37 +135,69 @@ namespace DekotoraLegend
             return m;
         }
 
-        /// <summary>時間帯などで霧・明るさの元の値が変わったとき、覚え直す。</summary>
-        public void Rebase()
+        /// <summary>雨か晴れにする（前の呼び方。SetWeather を使う）。</summary>
+        public void SetRain(bool on) { SetWeather(on ? WeatherKind.Rain : WeatherKind.Clear); }
+
+        public void SetWeather(WeatherKind kind)
         {
-            if (saved && Raining)
-            {
-                // いったん元へ戻してから覚え直す
-                RenderSettings.ambientLight = baseAmbient;
-            }
-            saved = false;
+            Kind = kind;
+            WeatherLook look = Weather.Look(kind);
+            bool falls = look.precipitation > 0f;
+            bool wetFall = falls && !look.snow;
+            Raining = falls;
+            if (falls && look.snow != snowMode) { rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); Configure(look.snow); }
+            if (falls) { if (!rain.isPlaying) rain.Play(); }
+            else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (glass != null) glass.SetActive(wetFall);
+            if (wetFall) { if (!rainSrc.isPlaying) rainSrc.Play(); }
+            else rainSrc.Stop();
+            // 霧・まわりの暗さ・路面の濡れは環境に重ねる（シーンに SceneEnvironment が無ければ、路面の濡れだけ）
+            if (SceneEnvironment.Active != null) SceneEnvironment.Active.Weather = look;
+            else NightVisuals.SetWetness(look.wet);
+            truck.SetGrip(Weather.Falls(kind) ? Tuning.RainGrip : 1f);
         }
 
-        public void SetRain(bool on)
+        /// <summary>降るものの見た目を、雨（速い光のすじ）か雪（ゆっくり舞う白い粒）にする。</summary>
+        void Configure(bool snow)
         {
-            if (!saved)
+            snowMode = snow;
+            var main = rain.main;
+            var vel = rain.velocityOverLifetime;
+            var em = rain.emission;
+            var sh = rain.shape;
+            ParticleSystemRenderer pr = rain.GetComponent<ParticleSystemRenderer>();
+            if (snow)
             {
-                saved = true;
-                baseFogStart = RenderSettings.fogStartDistance;
-                baseFogEnd = RenderSettings.fogEndDistance;
-                baseAmbient = RenderSettings.ambientLight;
+                main.startLifetime = 7f;
+                main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
+                main.startColor = new Color(0.95f, 0.97f, 1f, 0.55f);
+                vel.x = new ParticleSystem.MinMaxCurve(-0.7f, 0.5f);
+                vel.y = new ParticleSystem.MinMaxCurve(-2.4f, -1.4f);
+                vel.z = new ParticleSystem.MinMaxCurve(-0.4f, 0.6f);
+                em.rateOverTime = 1200f;
+                main.maxParticles = 9000;
+                sh.scale = new Vector3(40f, 1f, 40f);
+                pr.renderMode = ParticleSystemRenderMode.Billboard;
+                var noise = rain.noise;
+                noise.enabled = true;          // ふわふわ揺れながら落ちる
+                noise.strength = 0.6f;
+                noise.frequency = 0.35f;
             }
-            Raining = on;
-            if (on) { if (!rain.isPlaying) rain.Play(); }
-            else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            if (glass != null) glass.SetActive(on);
-            if (on) { if (!rainSrc.isPlaying) rainSrc.Play(); }
-            else rainSrc.Stop();
-            RenderSettings.fogStartDistance = on ? baseFogStart * 0.75f : baseFogStart;
-            RenderSettings.fogEndDistance = on ? baseFogEnd * 0.82f : baseFogEnd;
-            RenderSettings.ambientLight = on ? baseAmbient * 0.85f : baseAmbient;
-            NightVisuals.SetWetness(on ? 1f : 0f);
-            truck.SetGrip(on ? Tuning.RainGrip : 1f);
+            else
+            {
+                main.startLifetime = 1.1f;
+                main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.022f);
+                main.startColor = new Color(0.75f, 0.8f, 0.9f, 0.22f);
+                vel.x = new ParticleSystem.MinMaxCurve(-1.2f, -0.6f);
+                vel.y = new ParticleSystem.MinMaxCurve(-24f, -20f);
+                vel.z = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
+                em.rateOverTime = 7000f * Strength;
+                main.maxParticles = 4000;
+                sh.scale = new Vector3(46f, 1f, 46f);
+                pr.renderMode = ParticleSystemRenderMode.Stretch;
+                var noise = rain.noise;
+                noise.enabled = false;
+            }
         }
 
         void LateUpdate()

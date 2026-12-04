@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Tank_Large
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u5927\u578B\u71C3\u6599\u30BF\u30F3\u30AF"
+  category: 6
+  price: 50000
+  sortOrder: 0
+  merit: "\u71C3\u6599\u3092\u591A\u304F\u7A4D\u3081\u308B\u306E\u3067\u3001\u9577\u8DDD\u96E2\u4FBF\u3067\u7D66\u6CB9\u306E\u56DE\u6570\u304C\u6E1B\u308B"
+  demerit: "\u91CD\u304F\u306A\u308B\u3002\u5916\u3059\u3068\u5165\u308A\u304D\u3089\u306A\u3044\u71C3\u6599\u306F\u6368\u3066\u308B\u3053\u3068\u306B\u306A\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 200
+    looks: 0
+    tankLiters: 30
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0

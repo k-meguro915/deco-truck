@@ -1,0 +1,519 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using Text = UnityEngine.UI.Text;
+using Button = UnityEngine.UI.Button;
+using Toggle = UnityEngine.UI.Toggle;
+
+namespace DekotoraLegend
+{
+    /// <summary>
+    /// 車庫（Garage シーン）の進行役。ハブメニューから、依頼・カスタマイズ・ショップに行く。
+    ///   ハブ ─ 依頼（案件選択）→ 積み込み（重量配分・荷物の固定）→ 出発（Drive_Town へ）
+    ///       ├ カスタマイズ（持っているパーツの付け外し・修理・給油・休憩）→ ハブ
+    ///       └ パーツショップ（Shop シーン。パーツを買うのはここだけ）
+    /// 建物・照明・カメラ・画面（GarageCanvas）はシーンに置いたオブジェクト。トラックだけは装備に合わせて再生時に組み立てる。
+    /// トラックの組み立て・ステータス表示・パーツの1行は ShowroomUI（ショップと共通）。
+    /// 固定のボタンは OnClick からここの公開メソッドを呼ぶ。一覧（案件・パーツ）はプレハブを並べる。
+    /// シーンはメニュー「デコトラ・レジェンド → 車庫の UI を作る」で作れる。
+    /// カスタマイズの画面はショップと同じ配置：左に細いパーツ一覧（下に整備・補給）、右下にステータスの帯、右上の広いところにトラック。
+    /// 選んだ行（マウスを乗せた・パッドで選んだ）だけメリット・デメリットを出し、ステータスは「今の装備 → そのパーツを付けると」で比べる。
+    /// トラックの見え方は ShowroomViewControl（ドラッグで回す・ホイールで寄る・向きのボタン）、「UI を隠す」（Tab・X）でトラックだけを見せる。
+    /// 前の版の配置（右にステータスの大きいパネル）のシーンでも動く（比べ・ビュー操作は無し）。
+    /// 見た目の細かいカスタム（色・内装・小物）と絵柄エディタはまだ SampleScene だけ。
+    /// </summary>
+    public class GarageScene : MonoBehaviour
+    {
+        enum Step { Hub, Jobs, Customize, Loading }
+
+        [Header("シーン")]
+        [Tooltip("トラックを置く場所")]
+        [SerializeField] Transform truckSpot;
+        [SerializeField] Camera sceneCamera;
+
+        [Header("上の帯")]
+        [SerializeField] Text statusText;
+
+        [Header("ハブメニュー")]
+        [SerializeField] GameObject hubPanel;
+        [Tooltip("前回の配送の結果や、次にやることの案内")]
+        [SerializeField] Text hubNoteText;
+
+        [Header("依頼（案件選択）")]
+        [SerializeField] GameObject jobsPanel;
+        [SerializeField] Text weatherText;
+        [SerializeField] RectTransform jobList;
+        [SerializeField] JobItemView jobItemPrefab;
+
+        [Header("カスタマイズ")]
+        [SerializeField] GameObject prepPanel;
+        [SerializeField] RectTransform partList;
+        [SerializeField] PartItemView partItemPrefab;
+        [Tooltip("パーツ一覧のカテゴリ見出し")]
+        [SerializeField] Text sectionLabelPrefab;
+        [Tooltip("ステータスの帯（前の版はステータスのパネル）")]
+        [SerializeField] GameObject statusPanel;
+        [Tooltip("速度・ハンドリング・重量・かっこよさ・燃料・燃費 の順")]
+        [SerializeField] StatRowView[] statRows = new StatRowView[6];
+        [Tooltip("比べている内容（「選んだパーツを付けると」など）。空なら前の版の表示（比べない）")]
+        [SerializeField] Text compareText;
+        [SerializeField] Text loadText;
+        [SerializeField] Text sizeText;
+        [SerializeField] Button repairButton;
+        [SerializeField] Button fuelButton;
+        [SerializeField] Button restButton;
+
+        [Header("カスタマイズのビュー操作")]
+        [Tooltip("カスタマイズのときだけ出すもの（向きのボタンの列・操作の案内）")]
+        [SerializeField] GameObject[] customizeOnly;
+        [Tooltip("ここにマウスがあるときは、ドラッグ・ホイールでカメラを動かさない（一覧・帯など）")]
+        [SerializeField] RectTransform[] viewBlockers;
+        [Tooltip("「UI を隠す」で隠すもの")]
+        [SerializeField] GameObject[] hideInViewMode;
+        [Tooltip("UI を隠しているときだけ出す案内")]
+        [SerializeField] GameObject viewModeHint;
+        [Tooltip("カスタマイズのとき、トラックを画面の上へずらす角度（下のステータスの帯にかからないように）")]
+        [SerializeField] float cameraPitch = 4f;
+
+        [Header("積み込み")]
+        [SerializeField] GameObject loadingPanel;
+        [SerializeField] Text jobText;
+        [Tooltip("前寄り・中央・後ろ寄り の順")]
+        [SerializeField] Toggle[] balanceToggles = new Toggle[3];
+        [SerializeField] Text balanceNoteText;
+        [SerializeField] Toggle strapToggle;
+        [SerializeField] Text summaryText;
+        [SerializeField] Text fuelWarningText;
+        [SerializeField] Button departButton;
+
+        [Header("お知らせ")]
+        [SerializeField] GameObject toast;
+        [SerializeField] Text toastText;
+
+        MainGameManager gm;
+        PlayerState state;
+        TruckController truck;
+        ChaseCamera cam;
+        JobDef pending;                 // 選んだ案件（雨の夜の条件を入れたもの）
+        LoadBalance balance = LoadBalance.Center;
+        bool strapped;
+        float toastUntil;
+        Step step;
+        ShowroomViewControl view;
+        bool uiHidden;
+        GameObject selectedBeforeHide;
+        PartItemView focused;         // 選んでいる行（マウスを乗せた・パッドで選んだ）
+        GameObject lastSelected;
+        readonly List<KeyValuePair<PartItemView, CustomPart>> partItems = new List<KeyValuePair<PartItemView, CustomPart>>();
+
+        static readonly string[] BalanceNotes =
+        {
+            "前輪に荷重。ハンドルは効くが、駆動輪（後輪）が軽くなり坂で空転しやすい。",
+            "バランス型。迷ったらこれ。",
+            "後輪に荷重。坂に強いが、前輪が軽くなり曲がりにくい。",
+        };
+
+        void Awake()
+        {
+            gm = MainGameManager.Instance;
+            state = gm.State;
+            GameInput.MenuMode = true;
+
+            truck = ShowroomUI.BuildParkedTruck(transform, truckSpot, gm);
+            cam = ShowroomUI.SetupCamera(sceneCamera, truck, GarageView.Front);
+            if (compareText != null)
+            {
+                // 今の配置：カスタマイズのときだけ、ショップと同じビュー操作を使う
+                view = GetComponent<ShowroomViewControl>();
+                if (view == null) view = gameObject.AddComponent<ShowroomViewControl>();
+                view.cam = cam;
+                view.blockers = viewBlockers;
+                view.enabled = false;
+            }
+            if (toast != null) toast.SetActive(false);
+            if (viewModeHint != null) viewModeHint.SetActive(false);
+        }
+
+        void Start()
+        {
+            if (statusText == null)
+            {
+                Debug.LogWarning("[GarageScene] 車庫の UI がありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」で作ってください。");
+                return;
+            }
+            if (hubPanel == null)
+                Debug.LogWarning("[GarageScene] ハブメニューがありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」をもう一度実行すると足されます。");
+            ShowStep(hubPanel != null ? Step.Hub : Step.Jobs);
+        }
+
+        // =====================================================================
+        // トラックとカメラ
+        // =====================================================================
+        void Update()
+        {
+            if (step == Step.Customize && view != null)
+            {
+                // カメラを回す・寄るは ShowroomViewControl。ここは UI を隠す・戻すと、選んでいる行
+                if (GameInput.ViewTogglePressed || (uiHidden && (GameInput.PausePressed || GameInput.MenuBackPressed))) ToggleUi();
+                GameObject sel = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+                if (sel != lastSelected)
+                {
+                    lastSelected = sel;
+                    PartItemView row = sel != null ? sel.GetComponentInParent<PartItemView>() : null;
+                    if (row != null) Focus(row);
+                }
+            }
+            else ShowroomUI.OrbitCamera(cam);   // 右ドラッグで車のまわりを回る
+            if (toast != null && toast.activeSelf && Time.unscaledTime > toastUntil) toast.SetActive(false);
+        }
+
+        void Toast(string s)
+        {
+            if (toast == null) return;
+            toastText.text = s;
+            toast.SetActive(true);
+            toastUntil = Time.unscaledTime + 3f;
+        }
+
+        // =====================================================================
+        // 画面の切り替え
+        // =====================================================================
+        void ShowStep(Step s)
+        {
+            if (uiHidden) ToggleUi();
+            step = s;
+            SetCustomizeView(s == Step.Customize);
+            if (customizeOnly != null)
+                foreach (GameObject g in customizeOnly) Show(g, s == Step.Customize);
+            Show(hubPanel, s == Step.Hub);
+            Show(jobsPanel, s == Step.Jobs);
+            Show(prepPanel, s == Step.Customize);
+            Show(statusPanel, s == Step.Customize);
+            Show(loadingPanel, s == Step.Loading);
+            GameObject panel = null;
+            switch (s)
+            {
+                case Step.Hub: RefreshHub(); panel = hubPanel; break;
+                case Step.Jobs: BuildJobList(); panel = jobsPanel; break;
+                case Step.Customize: BuildPartList(); RefreshPrep(); panel = prepPanel; break;
+                case Step.Loading: RefreshLoading(); panel = loadingPanel; break;
+            }
+            RefreshStatusBar();
+            ShowroomUI.SelectFirst(panel);
+        }
+
+        static void Show(GameObject panel, bool on)
+        {
+            if (panel != null) panel.SetActive(on);
+        }
+
+        /// <summary>
+        /// カスタマイズのときはショップと同じ見せ方（横から、トラックを右上へ。ドラッグ・ホイールで動かせる）、
+        /// ほかの画面では前からの見せ方（右ドラッグで回る）にする。
+        /// </summary>
+        void SetCustomizeView(bool on)
+        {
+            if (view == null || cam == null) return;
+            if (on == view.enabled) return;
+            if (on)
+            {
+                view.enabled = true;
+                cam.garagePitch = cameraPitch;
+                view.SetView(GarageView.Side);
+            }
+            else
+            {
+                view.SetView(GarageView.Front);   // 回した分・寄った分も戻る
+                view.enabled = false;
+                cam.garagePitch = 0f;
+            }
+        }
+
+        // =====================================================================
+        // ハブメニュー
+        // =====================================================================
+        void RefreshHub()
+        {
+            if (hubNoteText == null) return;
+            JobSettlement last = gm.LastResult;
+            if (last == null)
+            {
+                hubNoteText.text = "依頼を受けて荷物を運ぼう。\nカスタマイズでは、持っているパーツの付け外しと、修理・給油・休憩ができる。新しいパーツはパーツショップで買える。";
+                return;
+            }
+            string head = last.delivered ? "<color=#66ff99>" + last.title + "</color>" : "<color=#ff6655>" + last.title + "</color>";
+            hubNoteText.text = "前回の配送：" + head + "　収益 " + (last.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(last.income))
+                + (last.chapterCleared ? "\n<color=#ffd24a>章1「町の定期便」クリア！</color>" : "")
+                + (state.damage >= 30f || state.fuel < 8f || state.fatigue >= 50f ? "\n<color=#ffe08a>カスタマイズで修理・給油・休憩をしておこう。</color>" : "");
+        }
+
+        void RefreshStatusBar()
+        {
+            statusText.text = "車庫　｜　所持金 " + FlowUI.Yen(state.money)
+                + "　｜　信頼 " + state.trust
+                + "　｜　人気 " + state.Popularity
+                + "　｜　配送 " + state.deliveries + "件"
+                + "　｜　燃料 " + state.fuel.ToString("F1") + " / " + state.TankLiters.ToString("F0") + "L"
+                + "　｜　損傷 " + state.damage.ToString("F0") + "%"
+                + "　｜　疲労 " + state.fatigue.ToString("F0") + "%"
+                + "　｜　" + (state.raining ? "<color=#8ec9ff>今夜は" + Weather.NameOf(state.weather) + "</color>" : "今夜は" + Weather.NameOf(state.weather));
+        }
+
+        // =====================================================================
+        // 依頼（案件選択）
+        // =====================================================================
+        void BuildJobList()
+        {
+            weatherText.text = state.WeatherLine;
+            ShowroomUI.Clear(jobList);
+            // 依頼は JobGenerator が作る（元のデータは Resources/Jobs の JobData アセット）
+            foreach (JobDef j in JobGenerator.Board(state))
+            {
+                bool locked = JobGenerator.IsLocked(j, state);
+                JobItemView v = Instantiate(jobItemPrefab, jobList);
+                v.titleText.text = j.name + "　<color=#ffe08a>" + FlowUI.Yen(j.reward) + "</color>";
+                v.detailText.text = "届け先：" + Destinations.Name(j.destination) + "（" + Destinations.Place(j.destination) + "）　"
+                    + "荷物：" + j.cargoName + " " + (j.cargoKg / 1000f).ToString("F1") + "t・" + FlowUI.Fragility(j.fragility)
+                    + "　納期：" + FlowUI.Time(j.timeLimitSec) + "　違約金：" + FlowUI.Yen(j.penalty);
+                v.descriptionText.text = j.description;
+                v.lockedText.gameObject.SetActive(locked);
+                v.lockedText.text = "人気 " + j.requiredPopularity + " 以上で受注できる（現在 " + state.Popularity + "）";
+                v.acceptButton.gameObject.SetActive(!locked);
+                v.acceptButton.onClick.AddListener(() => AcceptJob(j));
+            }
+        }
+
+        void AcceptJob(JobDef j)
+        {
+            pending = j;
+            ShowStep(Step.Loading);
+        }
+
+        // =====================================================================
+        // カスタマイズ（パーツ・整備・補給）
+        // =====================================================================
+        /// <summary>持っているパーツだけを並べる（買うのはパーツショップ）。</summary>
+        void BuildPartList()
+        {
+            ShowroomUI.Clear(partList);
+            partItems.Clear();
+            focused = null;
+            foreach (PartCategory c in ShowroomUI.ListedCategories())
+            {
+                List<CustomPart> list = PartCatalog.InCategory(c).FindAll(p => state.Owns(p));
+                if (list.Count == 0) continue;
+                ShowroomUI.AddSection(sectionLabelPrefab, partList, c);
+                foreach (CustomPart p in list)
+                {
+                    PartItemView v = Instantiate(partItemPrefab, partList);
+                    ShowroomUI.FillPartRow(v, p);
+                    if (v.subButton != null) v.subButton.gameObject.SetActive(false);
+                    CustomPart part = p;
+                    v.actionButton.onClick.AddListener(() => PartAction(part));
+                    v.Hovered += Focus;
+                    partItems.Add(new KeyValuePair<PartItemView, CustomPart>(v, p));
+                }
+            }
+            Text hint = Instantiate(sectionLabelPrefab, partList);
+            hint.text = "<color=#ffe08a>新しいパーツは、ハブの「パーツショップ」で買える（試着もできる）。</color>";
+            hint.fontSize = Mathf.Max(18, hint.fontSize - 6);
+            RefreshPartItems();
+        }
+
+        /// <summary>パーツの行の「装着中・所有」とボタンを今の状態に合わせる。</summary>
+        void RefreshPartItems()
+        {
+            foreach (KeyValuePair<PartItemView, CustomPart> kv in partItems)
+            {
+                CustomPart p = kv.Value;
+                bool on = state.IsEquipped(p);
+                kv.Key.nameText.text = p.displayName + "　" + (on ? "<color=#66ff99>装着中</color>" : "所有（未装着）");
+                ShowroomUI.SetButton(kv.Key.actionButton, on ? "外す" : "装着する", true);
+                if (compareText == null) continue;   // 前の版の配置：メリット・デメリットは全部の行に出す
+                bool isFocused = kv.Key == focused;
+                bool hasMerit = !string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit);
+                kv.Key.meritText.gameObject.SetActive(isFocused && hasMerit);
+                if (kv.Key.highlight != null) kv.Key.highlight.enabled = isFocused;
+            }
+        }
+
+        /// <summary>付け外し（持っているパーツだけ）。</summary>
+        void PartAction(CustomPart p)
+        {
+            if (!state.Owns(p)) return;
+            if (state.IsEquipped(p)) state.Unequip(p.category);
+            else state.Equip(p);
+            ShowroomUI.RefreshTruck(truck, state);
+            RefreshPartItems();
+            RefreshPrep();
+            RefreshStatusBar();
+        }
+
+        /// <summary>行を選ぶ：その行だけメリット・デメリットを出し、ステータスの比べにそのパーツを入れる。</summary>
+        void Focus(PartItemView v)
+        {
+            if (v == focused) return;
+            focused = v;
+            RefreshPartItems();
+            RefreshPrep();
+        }
+
+        CustomPart FocusedPart()
+        {
+            if (focused == null) return null;
+            foreach (KeyValuePair<PartItemView, CustomPart> kv in partItems)
+                if (kv.Key == focused) return kv.Value;
+            return null;
+        }
+
+        /// <summary>ステータス：今の装備と、選んだパーツを付けたとき（付けていなければ）を比べる。</summary>
+        void ShowStats(float cargoKg)
+        {
+            if (compareText == null) { ShowroomUI.ShowStats(statRows, state, cargoKg); return; }   // 前の版の配置
+            TruckStats now = state.Stats(cargoKg);
+            CustomPart f = FocusedPart();
+            bool preview = f != null && !state.IsEquipped(f);
+            TruckStats after = preview
+                ? ShowroomUI.StatsWith(state, new Dictionary<PartCategory, CustomPart> { { f.category, f } }, cargoKg)
+                : now;
+            ShowroomUI.ShowStatsCompare(statRows, state, now, after);
+            compareText.text = preview ? "ステータス　今の装備 → <color=#8ec9ff>「" + f.displayName + "」を付けると</color>" : "ステータス　今の装備";
+        }
+
+        void RefreshPrep()
+        {
+            // 依頼を受ける前は荷物なしで計る
+            float cargoKg = pending != null ? pending.cargoKg : 0f;
+            ShowStats(cargoKg);
+            loadText.text = (pending != null ? "荷物 " + (cargoKg / 1000f).ToString("F1") + " t 込み" : "荷物なし") + "　人気 " + state.Popularity
+                + "　保安コスト " + FlowUI.Yen(state.SafetyCost) + " / 件";
+            sizeText.text = ShowroomUI.SizeLine(state);
+
+            int repairCost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
+            ShowroomUI.SetButton(repairButton, "修理する（損傷 " + state.damage.ToString("F0") + "% → 0%　" + FlowUI.Yen(repairCost) + "）",
+                state.damage > 0.5f && state.money >= repairCost);
+            float add = Mathf.Min(10f, state.TankLiters - state.fuel);
+            int fuelCost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
+            ShowroomUI.SetButton(fuelButton, "給油 +" + add.ToString("F0") + "L（" + FlowUI.Yen(fuelCost) + "）　現在 " + state.fuel.ToString("F1") + "L",
+                add > 0.1f && state.money >= fuelCost);
+            ShowroomUI.SetButton(restButton, "仮眠と食事（疲労 " + state.fatigue.ToString("F0") + "% → 0%　" + FlowUI.Yen(Tuning.RestPrice) + "）",
+                state.fatigue > 1f && state.money >= Tuning.RestPrice);
+        }
+
+        void AfterService()
+        {
+            RefreshPrep();
+            RefreshPartItems();
+            RefreshStatusBar();
+        }
+
+        // =====================================================================
+        // 積み込み
+        // =====================================================================
+        void RefreshLoading()
+        {
+            jobText.text = pending.name + "　荷物：" + pending.cargoName + " " + (pending.cargoKg / 1000f).ToString("F1") + "t（"
+                + FlowUI.Fragility(pending.fragility) + "）";
+            for (int i = 0; i < balanceToggles.Length; i++)
+                if (balanceToggles[i] != null) balanceToggles[i].SetIsOnWithoutNotify(i == (int)balance);
+            balanceNoteText.text = BalanceNotes[(int)balance];
+            strapToggle.SetIsOnWithoutNotify(strapped);
+            Text strapLabel = strapToggle.GetComponentInChildren<Text>(true);
+            if (strapLabel != null)
+                strapLabel.text = strapped ? "固定ベルトあり（" + FlowUI.Yen(Tuning.StrapPrice) + "）　✔" : "固定ベルトを使う（" + FlowUI.Yen(Tuning.StrapPrice) + "）";
+            summaryText.text = "納期 " + FlowUI.Time(pending.timeLimitSec) + "　報酬 " + FlowUI.Yen(pending.reward)
+                + "　届け先 " + Destinations.Name(pending.destination);
+            fuelWarningText.gameObject.SetActive(state.fuel < 8f);
+            fuelWarningText.text = "燃料が少ない（" + state.fuel.ToString("F1") + "L）。ガス欠になると配送失敗。";
+            ShowroomUI.SetButton(departButton, "出発する", !strapped || state.money >= Tuning.StrapPrice);
+        }
+
+        void SetBalance(LoadBalance b, bool on)
+        {
+            if (!on) return;
+            balance = b;
+            RefreshLoading();
+        }
+
+        // =====================================================================
+        // ボタンから呼ぶ（OnClick / OnValueChanged に登録してある）
+        // =====================================================================
+        public void GoToTitle() { gm.GoTo(GameScenes.Title); }
+        public void ShowHub() { ShowStep(Step.Hub); }
+        public void ShowJobs() { ShowStep(Step.Jobs); }
+        public void ShowCustomize() { ShowStep(Step.Customize); }
+        public void GoToShop() { gm.GoTo(GameScenes.Shop); }
+
+        // ---- カスタマイズのビュー（向きのボタン・UI を隠す）----
+        public void ViewSide() { if (view != null) view.SetView(GarageView.Side); }
+        public void ViewFront() { if (view != null) view.SetView(GarageView.Front); }
+        public void ViewRear() { if (view != null) view.SetView(GarageView.Rear); }
+        public void ViewTop() { if (view != null) view.SetView(GarageView.Top); }
+        public void ResetView() { if (view != null) view.ResetAngles(); }
+
+        /// <summary>UI を隠してトラックを画面のまん中に見せる・戻す（カスタマイズのときだけ）。</summary>
+        public void ToggleUi()
+        {
+            if (!uiHidden && step != Step.Customize) return;
+            uiHidden = !uiHidden;
+            if (hideInViewMode != null)
+                foreach (GameObject g in hideInViewMode) if (g != null) g.SetActive(!uiHidden);
+            if (viewModeHint != null) viewModeHint.SetActive(uiHidden);
+            if (toast != null && uiHidden) toast.SetActive(false);
+            if (cam != null) cam.garageCentered = uiHidden;
+            if (EventSystem.current == null) return;
+            if (uiHidden)
+            {
+                selectedBeforeHide = EventSystem.current.currentSelectedGameObject;
+                EventSystem.current.SetSelectedGameObject(null);
+            }
+            else if (selectedBeforeHide != null && selectedBeforeHide.activeInHierarchy)
+                EventSystem.current.SetSelectedGameObject(selectedBeforeHide);
+            else ShowroomUI.SelectFirst(prepPanel);
+        }
+
+        public void Repair()
+        {
+            int cost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
+            if (state.damage <= 0.5f || state.money < cost) return;
+            state.money -= cost;
+            state.damage = 0f;
+            AfterService();
+        }
+
+        public void Refuel()
+        {
+            float add = Mathf.Min(10f, state.TankLiters - state.fuel);
+            int cost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
+            if (add <= 0.1f || state.money < cost) return;
+            state.money -= cost;
+            state.fuel = Mathf.Min(state.TankLiters, state.fuel + add);
+            AfterService();
+        }
+
+        public void Rest()
+        {
+            if (state.fatigue <= 1f || state.money < Tuning.RestPrice) return;
+            state.money -= Tuning.RestPrice;
+            state.fatigue = 0f;
+            AfterService();
+        }
+
+        public void SetBalanceFront(bool on) { SetBalance(LoadBalance.Front, on); }
+        public void SetBalanceCenter(bool on) { SetBalance(LoadBalance.Center, on); }
+        public void SetBalanceRear(bool on) { SetBalance(LoadBalance.Rear, on); }
+
+        public void SetStrapped(bool on)
+        {
+            strapped = on;
+            RefreshLoading();
+        }
+
+        public void Depart()
+        {
+            if (pending == null || (strapped && state.money < Tuning.StrapPrice)) return;
+            gm.AcceptJob(pending, balance, strapped);
+            gm.GoTo(GameScenes.DriveTown);
+        }
+    }
+}

@@ -21,6 +21,14 @@ namespace DekotoraLegend
         public CameraMode mode = CameraMode.Orbit;
         public GarageView garageView = GarageView.Front;
         public float garageYaw;               // ガレージで右ドラッグして回した分
+        [Tooltip("ガレージで車を画面の上へずらす角度（下に UI があるとき。0 で真ん中）")]
+        public float garagePitch;
+        [Tooltip("ガレージで見下ろす角度を足す（プラスで上から。ビュー操作で変える）")]
+        public float garageTilt;
+        [Tooltip("ガレージでの車までの距離の倍率（1 が標準。小さいほど寄る）")]
+        public float garageZoom = 1f;
+        [Tooltip("オンにすると、ガレージで車を画面のまん中に映す（UI を隠しているとき）")]
+        public bool garageCentered;
 
         const float BaseFov = 58f;
         const float MaxFovBoost = 24f;
@@ -324,13 +332,26 @@ namespace DekotoraLegend
                 {
                     Quaternion spin = Quaternion.Euler(0f, garageYaw, 0f);
                     pos = spin * pos;
+                    // 見下ろす角度と距離（注視点を中心に、高さの角度を足して、距離を倍にする）
+                    if (Mathf.Abs(garageTilt) > 0.01f || Mathf.Abs(garageZoom - 1f) > 0.001f)
+                    {
+                        Vector3 off = pos - look;
+                        Vector3 flat = new Vector3(off.x, 0f, off.z);
+                        float elev = Mathf.Atan2(off.y, flat.magnitude) * Mathf.Rad2Deg + garageTilt;
+                        elev = Mathf.Clamp(elev, -4f, 80f) * Mathf.Deg2Rad;
+                        float dist = off.magnitude * Mathf.Max(0.2f, garageZoom);
+                        Vector3 dir = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
+                        pos = look + (dir * Mathf.Cos(elev) + Vector3.up * Mathf.Sin(elev)) * dist;
+                        if (pos.y < 0.4f) pos.y = 0.4f;   // 床にもぐらない
+                    }
                 }
                 Vector3 wantPos = target.TransformPoint(pos);
                 Vector3 lookW = target.TransformPoint(look);
                 float k = 1f - Mathf.Exp(-5f * Time.deltaTime);
                 transform.position = Vector3.Lerp(transform.position, wantPos, k);
                 Quaternion rotG = Quaternion.LookRotation(lookW - transform.position, Vector3.up);
-                if (garageView != GarageView.Interior) rotG = rotG * Quaternion.Euler(0f, garageView == GarageView.Side ? -14f : -11f, 0f);
+                if (garageView != GarageView.Interior && !garageCentered)
+                    rotG = rotG * Quaternion.Euler(garagePitch, garageView == GarageView.Side ? -14f : -11f, 0f);
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotG, k);
                 wantFov = fovG;
             }

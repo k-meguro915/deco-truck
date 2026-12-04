@@ -69,6 +69,24 @@ namespace DekotoraLegend
 		/// <summary>燃料の減り方の倍率（実在の高速道路の長距離便では、縮めた距離に合わせて少なくする）</summary>
 		public static float FuelScale = 1f;
 
+		// ステータス（ApplyLoadout で PlayerState.Stats から入る）
+		public TruckStats Stats;
+
+		private float topSpeed = 41.7f;
+
+		private float powerMul = 1f;
+
+		private float handlingMul = 1f;
+
+		private float fuelUseMul = 1f;
+
+		private float tireGrip = 1f;
+
+		private float weatherGrip = 1f;
+
+		/// <summary>電飾がまわりを照らす光の強さの倍率（LightPart の設定。DecoLightShow が使う）。</summary>
+		public float DecoGlowLight { get; private set; } = 1f;
+
 		public float[] AutoSpeed;
 
 		public int[] AutoStopIndex;
@@ -165,9 +183,11 @@ namespace DekotoraLegend
 
 		public Transform VisualRoot => visualRoot;
 
-		/// <summary>タイヤのグリップの倍率（雨の夜は滑りやすくする）。1 がふだん。</summary>
+		/// <summary>タイヤのグリップの倍率（雨の夜は滑りやすくする）。1 がふだん。付けているタイヤのパーツの倍率もかかる。</summary>
 		public void SetGrip(float mul)
 		{
+			weatherGrip = mul;
+			mul *= tireGrip;
 			foreach (WheelCollider w in wheels)
 			{
 				if (w == null) continue;
@@ -997,7 +1017,7 @@ namespace DekotoraLegend
 			{
 				tachPivot.localRotation = Quaternion.AngleAxis(-135f + 270f * Mathf.Clamp01(shownRpm / 3500f), Vector3.back);
 			}
-			float b3 = ((State != null) ? Mathf.Clamp01(State.fuel / 40f) : 0.5f);
+			float b3 = ((State != null) ? Mathf.Clamp01(State.fuel / State.TankLiters) : 0.5f);
 			shownFuel = Mathf.Lerp(shownFuel, b3, 1f - Mathf.Exp(-2f * dt));
 			if (fuelPivot != null)
 			{
@@ -1042,12 +1062,15 @@ namespace DekotoraLegend
 		public void ApplyLoadout(PlayerState state, JobDef job, LoadBalance balance, bool strapped)
 		{
 			State = state;
-			for (int i = 0; i < partRoots.Length; i++)
-			{
-				partRoots[i].SetActive(state.equipped[i]);
-			}
+			ShowBodyParts(false);
 			float num = job?.cargoKg ?? 0f;
-			Body.mass = 8000f + state.DecoMassKg + num;
+			Stats = state.Stats(num);
+			Body.mass = Stats.massKg;
+			topSpeed = Stats.topSpeedKmh / 3.6f;
+			powerMul = Stats.powerMul;
+			handlingMul = Stats.handlingMul;
+			fuelUseMul = Stats.fuelUseMul;
+			state.fuel = Mathf.Min(state.fuel, Stats.tankLiters);
 			SetBodyWidth(state.Width);
 			Clearance = state.Clearance;
 			float num2 = 0f;
@@ -1069,9 +1092,14 @@ namespace DekotoraLegend
 			CargoIntegrity = 100f;
 			CargoFragility = job?.fragility ?? 1f;
 			CargoStrapped = strapped;
-			bool flag = state.IsEquipped(PartId.Lights);
-			float range = (flag ? 110f : 80f);
-			float intensity = (flag ? 90f : 60f);
+			LightPart lightPart = state.Equipped<LightPart>(PartCategory.DecoLights);
+			bool flag = state.IsEquipped(PartCategory.DecoLights);
+			float range = (lightPart != null ? lightPart.headlightRange : (flag ? 110f : 80f));
+			float intensity = (lightPart != null ? lightPart.headlightIntensity : (flag ? 90f : 60f));
+			DecoGlowLight = (lightPart != null ? lightPart.glowLight : 1f);
+			TirePart tirePart = state.Equipped<TirePart>(PartCategory.Tires);
+			tireGrip = (tirePart != null ? tirePart.grip : 1f);
+			SetGrip(weatherGrip);
 			headL.range = range;
 			headR.range = range;
 			headL.intensity = intensity;
@@ -1086,13 +1114,23 @@ namespace DekotoraLegend
 		{
 			if (State != null)
 			{
-				for (int i = 0; i < partRoots.Length; i++)
-				{
-					partRoots[i].SetActive(on || State.equipped[i]);
-				}
+				ShowBodyParts(on);
 				if (decoLights != null)
 				{
-					decoLights.SetActive(on || State.IsEquipped(PartId.Lights));
+					decoLights.SetActive(on || State.IsEquipped(PartCategory.DecoLights));
+				}
+			}
+		}
+
+		/// <summary>車体モデルに付いている部品（エアロ・メッキ・電飾・サイド）を、付けているパーツに合わせて出し入れする。</summary>
+		private void ShowBodyParts(bool all)
+		{
+			foreach (PartCategory c in PartCategories.All)
+			{
+				int i = PartCategories.BodyPartIndex(c);
+				if (i >= 0 && i < partRoots.Length && partRoots[i] != null)
+				{
+					partRoots[i].SetActive(all || (State != null && State.IsEquipped(c)));
 				}
 			}
 		}
@@ -1117,9 +1155,9 @@ namespace DekotoraLegend
 			}
 		}
 
-		public static float EstimateAcceleration(float massKg)
+		public static float EstimateAcceleration(float massKg, float power = 1f)
 		{
-			return 46000f / massKg;
+			return 46000f * power / massKg;
 		}
 
 		public void Place(Vector3 position, Quaternion rotation)
@@ -1178,10 +1216,11 @@ namespace DekotoraLegend
 				}
 				flag2 = State.fuel > 0f;
 			}
-			float num2 = Mathf.Lerp(4f, 1.4f, t);
+			float num2 = Mathf.Lerp(4f, 1.4f, t) * handlingMul;
 			steer = Mathf.MoveTowards(steer, steerIn, num2 * fixedDeltaTime);
 			float forwardSpeed = ForwardSpeed;
-			float num3 = Mathf.Lerp(35f, 2.6f, Mathf.Pow(Mathf.InverseLerp(0f, 41.7f, Mathf.Abs(forwardSpeed)), 0.45f));
+			// ハンドリング性能：速いときの切れ角が変わる（止まっているときの最大の切れ角は同じ）
+			float num3 = Mathf.Lerp(35f, 2.6f * handlingMul, Mathf.Pow(Mathf.InverseLerp(0f, 41.7f, Mathf.Abs(forwardSpeed)), 0.45f));
 			wheels[0].steerAngle = steer * num3;
 			wheels[1].steerAngle = steer * num3;
 			float num4 = 0f;
@@ -1192,7 +1231,7 @@ namespace DekotoraLegend
 				if (forwardSpeed > -0.5f)
 				{
 					ThrottleInput = pedal;
-					float num6 = Mathf.Clamp01(forwardSpeed / 41.7f);
+					float num6 = Mathf.Clamp01(forwardSpeed / topSpeed);
 					float num7 = num6 * num6;
 					num4 = pedal * (1f - num7 * num7);
 				}
@@ -1222,7 +1261,7 @@ namespace DekotoraLegend
 				num4 = 0f;
 				ThrottleInput = 0f;
 			}
-			float num8 = 5750f * num4 * num;
+			float num8 = 5750f * num4 * num * (num4 > 0f ? powerMul : 1f);
 			for (int i = 0; i < wheels.Length; i++)
 			{
 				bool flag3 = i >= 2;
@@ -1239,7 +1278,7 @@ namespace DekotoraLegend
 				return;
 			}
 			float num10 = 0.01f + ThrottleInput * 0.065f * (Body.mass / 10000f);
-			State.fuel = Mathf.Max(0f, State.fuel - num10 * FuelScale * fixedDeltaTime);
+			State.fuel = Mathf.Max(0f, State.fuel - num10 * FuelScale * fuelUseMul * fixedDeltaTime);
 			Vector3 linearVelocity = Body.linearVelocity;
 			if (hasLastVelocity)
 			{

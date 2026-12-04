@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7072c127b4edb439be0ec7fc12410e, type: 3}
+  m_Name: Engine_Tune
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.EnginePart
+  displayName: "\u30A8\u30F3\u30B8\u30F3\u30C1\u30E5\u30FC\u30F3"
+  category: 4
+  price: 120000
+  sortOrder: 0
+  merit: "\u6700\u9AD8\u901F\u5EA6\u3068\u52A0\u901F\u304C\u4E0A\u304C\u308B\u3002\u91CD\u3044\u8377\u7269\u3067\u3082\u5742\u3084\u5408\u6D41\u304C\u697D"
+  demerit: "\u71C3\u6599\u306E\u6E1B\u308A\u304C\u65E9\u304F\u306A\u308B"
+  stats:
+    speedKmh: 15
+    powerPercent: 25
+    handling: 0
+    massKg: 80
+    looks: 5
+    tankLiters: 0
+    fuelEconomyPercent: -17
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  soundPitch: 1.1
+  soundVolume: 1.25

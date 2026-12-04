@@ -23,6 +23,8 @@ namespace DekotoraLegend
         TruckController truck;
         Light mainLight;            // 夜は月明かり、昼は太陽
         GameObject moonObj;
+        SceneEnvironment environment;   // 時間帯の環境プリセットをかける（再生時に作る）
+        CityLights cityLights;          // 街の明かり（時間帯が移り変わる途中も、環境に合わせて明るさを変える）
         float domeBase = -1f;
         bool lastCabin;
         float cabinSince;
@@ -104,7 +106,7 @@ namespace DekotoraLegend
             {
                 ServiceZone z = ServiceZone.Current;
                 bool done = z != null && truck.SpeedKmh < 2f &&
-                    (z.kind == ServiceZone.Kind.Fuel ? state.fuel >= Tuning.TankLiters - 0.05f : state.fatigue <= 0.5f);
+                    (z.kind == ServiceZone.Kind.Fuel ? state.fuel >= state.TankLiters - 0.05f : state.fatigue <= 0.5f);
                 if (done)
                 {
                     autoRestDone = true;
@@ -125,7 +127,7 @@ namespace DekotoraLegend
             if (z.kind == ServiceZone.Kind.Fuel)
             {
                 if (!stopped) { serviceText = "<color=#9fe8ff>給油所：停まると給油（1L " + Tuning.FuelPricePerLiter + "円）</color>"; return; }
-                float room = Tuning.TankLiters - state.fuel;
+                float room = state.TankLiters - state.fuel;
                 if (room <= 0.01f) { serviceText = "<color=#66ff99>満タン！（" + serviceFuelBought.ToString("F1") + "L・" + Yen(serviceYen) + "）</color>"; return; }
                 float add = Mathf.Min(room, 5f * Time.deltaTime);
                 state.fuel += add;
@@ -133,7 +135,7 @@ namespace DekotoraLegend
                 int pay = Mathf.CeilToInt(serviceFuelBought * Tuning.FuelPricePerLiter) - serviceYen;
                 state.money -= pay;
                 serviceYen += pay;
-                serviceText = "<color=#9fe8ff>給油中… " + state.fuel.ToString("F1") + " / " + Tuning.TankLiters.ToString("F0") + "L（" + Yen(serviceYen) + "）</color>";
+                serviceText = "<color=#9fe8ff>給油中… " + state.fuel.ToString("F1") + " / " + state.TankLiters.ToString("F0") + "L（" + Yen(serviceYen) + "）</color>";
             }
             else
             {
@@ -175,6 +177,8 @@ namespace DekotoraLegend
         static void Boot()
         {
             if (instance != null) return;
+            // この全部入りの GameManager は動作確認用の SampleScene だけで動く（本番のシーンは MainGameManager が進める）
+            if (SceneManager.GetActiveScene().name != GameScenes.TestScene) return;
 
             // 開いているシーンの既存オブジェクトは休ませる（ポストプロセス用の Volume だけ残す）
             Scene scene = SceneManager.GetActiveScene();
@@ -218,7 +222,7 @@ namespace DekotoraLegend
             radio.Hidden = () => photo.Active || phase != Phase.Driving;
             rainFx = RainFX.Attach(gameObject, truck, cam.cam);
             signals = TruckSignals.Attach(truck);
-            signals.SetHornCount(LookCatalog.HornCounts[look.horns]);
+            signals.SetHorn(PartCatalog.Get(look.PartIn(PartCategory.Horn)) as HornPart);
             navi = NaviMap.Create(transform, course, truck.transform);
             ShowNaviInCab();
             if (course.rivalRoute != null)
@@ -234,7 +238,10 @@ namespace DekotoraLegend
             audioCtl.truck = truck;
 
             state = new PlayerState();
-            TimeOfDay.Current = (TimeOfDay.Mode)Mathf.Clamp(PlayerPrefs.GetInt("TimeOfDay", (int)TimeOfDay.Mode.Night), 0, 3);
+            SyncGarageParts();
+            TimeOfDay.Load();
+            environment = SceneEnvironment.FindOrCreate(cam.cam, mainLight, moonObj);
+            environment.Changed += p => { if (cityLights != null) cityLights.SetLevel(p.cityLights); };
             RefreshAtmosphere();
             EnterMenu(Phase.JobSelect);
         }
@@ -242,31 +249,21 @@ namespace DekotoraLegend
         /// <summary>時間帯（空・太陽・霧・街の明かり）と雨を、今の設定に合わせ直す。</summary>
         void RefreshAtmosphere()
         {
-            if (cam == null) return;
-            TimeOfDay.Apply(cam.cam, mainLight, moonObj);
+            if (cam == null || environment == null) return;
+            // 時間帯の環境プリセット・雨・街の明かりをかけ直す（高速道路では遠くまで描くので、遠くの霧の値になる。街は調べ直す）
+            EnvironmentPreset preset = TimeOfDay.Preset;
+            environment.Apply(preset);
             if (rainFx != null)
             {
-                rainFx.Rebase();
-                rainFx.SetRain(state != null && state.raining);
+                rainFx.SetWeather(state != null ? state.weather : WeatherKind.Clear);
             }
-            TimeOfDay.ApplyCityLights(transform, truck != null ? truck.transform : null, rival != null ? rival.transform : null);
+            cityLights = CityLights.Apply(transform, preset != null ? preset.cityLights : 1f,
+                truck != null ? truck.transform : null, rival != null ? rival.transform : null);
         }
 
         void SetupEnvironment()
         {
-            Color night = new Color(0.02f, 0.03f, 0.07f);
-            RenderSettings.skybox = null;
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.105f, 0.11f, 0.15f);   // 夜の環境光：青みと明るさを抑え、建物の壁が浮かないように
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.035f, 0.04f, 0.085f);
-            RenderSettings.fogStartDistance = 120f;
-            RenderSettings.fogEndDistance = 900f;
-            // メッキや塗装に街明かりが映り込むようにする
-            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-            RenderSettings.customReflectionTexture = MeshGen.NightReflection();
-            RenderSettings.reflectionIntensity = 1f;
+            // 空・まわりの明るさ・霧・映り込みは、時間帯の環境プリセットが受け持つ（RefreshAtmosphere）
 
             GameObject moon = new GameObject("Moonlight");
             moon.transform.SetParent(transform, false);
@@ -329,8 +326,8 @@ namespace DekotoraLegend
             if (next == Phase.JobSelect && state != null && rainFx != null)
             {
                 // 今夜の天気を決める（雨の夜は報酬が上がるが、路面が滑り、荷崩れしやすい）
-                state.raining = UnityEngine.Random.value < Tuning.RainChance;
-                rainFx.SetRain(state.raining);
+                state.weather = Weather.Roll();
+                rainFx.SetWeather(state.weather);
             }
             foreach (TrafficCar car in course.traffic) car.running = false;
             truck.SetParked(true);
@@ -510,7 +507,7 @@ namespace DekotoraLegend
                 else if (late <= 30f) trustDelta = -5;
                 else trustDelta = -10;
 
-                int fameDelta = showcase ? Mathf.RoundToInt(state.PartsPopularity / 10f) : 0;
+                int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
                 if (rivalLost) fameDelta += 5;
                 if (rivalPenalty > 0) trustDelta -= 2;
 
@@ -611,6 +608,7 @@ namespace DekotoraLegend
                 float y = Mathf.Max(0f, navFocusY - 260f);
                 jobScroll.y = y;
                 garageScroll.y = y;
+                prepScroll.y = y;
             }
         }
 
@@ -706,20 +704,8 @@ namespace DekotoraLegend
 
         static string Pick(string[] lines) { return lines[UnityEngine.Random.Range(0, lines.Length)]; }
 
-        /// <summary>雨の夜の条件を入れた案件（報酬が上がり、荷物が崩れやすい）。</summary>
-        JobDef Weathered(JobDef j)
-        {
-            if (!state.raining) return j;
-            return new JobDef
-            {
-                name = j.name, cargoName = j.cargoName, description = j.description, destination = j.destination,
-                reward = Mathf.RoundToInt(j.reward * Tuning.RainRewardRate / 1000f) * 1000,
-                cargoKg = j.cargoKg, fragility = j.fragility * Tuning.RainFragility,
-                timeLimitSec = j.timeLimitSec, penalty = j.penalty, requiredPopularity = j.requiredPopularity,
-                highway = j.highway, highwayRoute = j.highwayRoute, fromJoint = j.fromJoint, toJoint = j.toJoint,
-                destLabel = j.destLabel, destPlace = j.destPlace, realKm = j.realKm
-            };
-        }
+        /// <summary>雨の夜の条件を入れた案件（中身は JobGenerator）。</summary>
+        JobDef Weathered(JobDef j) { return JobGenerator.Weathered(j, state.raining); }
 
         /// <summary>道なりで、銀河丸と自分のどちらが前か（抜いた・抜かれたを無線と表示で知らせる）。</summary>
         void UpdateRace()
@@ -836,45 +822,8 @@ namespace DekotoraLegend
                 + "出口を通り過ぎると配送失敗。青い案内標識が見えたら" + side + "車線へ。" + (b.OutSide(dir) > 0 ? "（首都高には右側の出口もある）" : "");
         }
 
-        /// <summary>区間を走るのにかかる目安の秒数（首都高は 60km/h、東名・名神は約 77km/h。ランプの分も足す）。</summary>
-        static float HighwayDriveSec(HighwayRoute r, float s0, float s1)
-        {
-            float lo = Mathf.Min(s0, s1), hi = Mathf.Max(s0, s1);
-            float sh = Mathf.Max(0f, Mathf.Min(hi, r.ShutoEnd) - Mathf.Max(lo, 0f));
-            float rest = (hi - lo) - sh;
-            return sh / 14.5f + rest / 21.5f + 700f / 18f;
-        }
-
-        /// <summary>選んだ区間の長距離便を作る。</summary>
-        JobDef MakeHighwayJob(HighwayRoute r, int from, int to)
-        {
-            HighwayRoute.Joint a = r.Joints[from], b = r.Joints[to];
-            float dir = b.s >= a.s ? 1f : -1f;
-            float km = r.RealKmBetween(a.InS(dir), b.OutS(dir));
-            float gameLen = Mathf.Abs(b.OutS(dir) - a.InS(dir)) + 700f;
-            string[] cargo = { "精密機械", "冷凍食品", "家電製品", "自動車部品", "飲料", "雑貨", "地方の銘菓" };
-            int ci = Mathf.Abs((a.name + b.name).GetHashCode()) % cargo.Length;
-            int reward = Mathf.RoundToInt((25000f + km * 420f) / 1000f) * 1000;
-            return new JobDef
-            {
-                name = a.Place + "→" + b.Place + " 長距離便",
-                cargoName = cargo[ci],
-                description = r.Name + "を " + a.Label + " から " + b.Label + " まで走る長距離便。実在の道のり・IC・トンネルを夜通し走る。",
-                reward = reward,
-                cargoKg = 2500f + (ci * 700f) % 3500f,
-                fragility = 0.7f + (ci % 3) * 0.35f,
-                timeLimitSec = Mathf.Round(HighwayDriveSec(r, a.InS(dir), b.OutS(dir)) * 1.22f + 50f),
-                penalty = reward / 2,
-                requiredPopularity = 0,
-                highway = true,
-                highwayRoute = HighwayResource,
-                fromJoint = from,
-                toJoint = to,
-                destLabel = b.Label,
-                destPlace = b.Place + "物流センター",
-                realKm = km
-            };
-        }
+        /// <summary>選んだ区間の長距離便を作る（中身は JobGenerator）。</summary>
+        JobDef MakeHighwayJob(HighwayRoute r, int from, int to) { return JobGenerator.Highway(r, HighwayResource, from, to); }
 
         void EnterHighway(JobDef j)
         {
@@ -1227,7 +1176,7 @@ namespace DekotoraLegend
                 + "　｜　信頼 " + state.trust
                 + "　｜　人気 " + state.Popularity
                 + "　｜　配送 " + state.deliveries + "件"
-                + "　｜　燃料 " + state.fuel.ToString("F1") + "L"
+                + "　｜　燃料 " + state.fuel.ToString("F1") + " / " + state.TankLiters.ToString("F0") + "L"
                 + "　｜　損傷 " + state.damage.ToString("F0") + "%"
                 + "　｜　疲労 " + state.fatigue.ToString("F0") + "%";
             GUI.Label(new Rect(24f, 16f, w - 48f, 40f), text, sSmall);
@@ -1240,9 +1189,7 @@ namespace DekotoraLegend
         {
             BeginPanel(new Rect(40f, 90f, 860f, h - 130f));
             GUILayout.Label("案件選択", sTitle);
-            GUILayout.Label(state.raining
-                ? "<color=#8ec9ff>今夜の天気：雨</color>　報酬は" + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。"
-                : (TimeOfDay.IsDay ? "天気：晴れ" : "今夜の天気：晴れ"), sSmall);
+            GUILayout.Label(TimeOfDay.IsDay ? state.WeatherLine.Replace("今夜の", "") : state.WeatherLine, sSmall);
             string rec = "銀河丸との勝負　" + state.rivalWins + "勝" + state.rivalLosses + "敗"
                 + (state.rivalStreak >= 2 ? "（" + state.rivalStreak + "連勝中）" : "");
             if (state.RivalTitle.Length > 0) rec += "　称号「<color=#ffd24a>" + state.RivalTitle + "</color>」";
@@ -1260,19 +1207,30 @@ namespace DekotoraLegend
                 bool cur = (int)TimeOfDay.Current == i;
                 if (Btn(cur ? "<color=#ffd24a>● " + TimeOfDay.Names[i] + "</color>" : TimeOfDay.Names[i], sButton, GUILayout.Height(34f)) && !cur)
                 {
-                    TimeOfDay.Current = (TimeOfDay.Mode)i;
-                    PlayerPrefs.SetInt("TimeOfDay", i);
-                    RefreshAtmosphere();
+                    TimeOfDay.Save((TimeOfDay.Mode)i);
+                    if (environment != null) environment.TransitionTo(TimeOfDay.Preset);   // 空・光・街の明かりがなめらかに移る
+                }
+            }
+            GUILayout.EndHorizontal();
+            // 天気（確かめ用。ふだんは案件選択に戻るたびに決まる）
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("天気", sLabel, GUILayout.Width(90f));
+            for (int i = 0; i < Weather.Names.Length; i++)
+            {
+                bool cur = (int)state.weather == i;
+                if (Btn(cur ? "<color=#ffd24a>● " + Weather.Names[i] + "</color>" : Weather.Names[i], sButton, GUILayout.Height(34f)) && !cur)
+                {
+                    state.weather = (WeatherKind)i;
+                    if (rainFx != null) rainFx.SetWeather(state.weather);
                 }
             }
             GUILayout.EndHorizontal();
             GUILayout.Space(6f);
 
             jobScroll = GUILayout.BeginScrollView(jobScroll);
-            for (int i = 0; i < Catalog.Jobs.Length; i++)
+            foreach (JobDef j in JobGenerator.Board(state))
             {
-                JobDef j = Weathered(Catalog.Jobs[i]);
-                bool locked = state.Popularity < j.requiredPopularity;
+                bool locked = JobGenerator.IsLocked(j, state);
                 GUILayout.Label(j.name + "　<color=#ffd24a>" + Yen(j.reward) + "</color>　<color=#9fd8ff>→ " + DestName(j) + "</color>", sHead);
                 GUILayout.Label("荷物：" + j.cargoName + "（" + (j.cargoKg / 1000f).ToString("F1") + "t・" + FragilityText(j.fragility)
                     + "）　納期：" + FormatTime(j.timeLimitSec), sLabel);
@@ -1325,52 +1283,143 @@ namespace DekotoraLegend
         }
 
         // ---- ③ 車両準備 ----
+        Vector2 prepScroll;
+
+        /// <summary>ガレージの見た目で選んでいるパーツを、PlayerState の装備に入れる（持っていないものは外す）。</summary>
+        void SyncGarageParts()
+        {
+            foreach (PartCategory c in PartCategories.All)
+            {
+                if (!PartCategories.InGarage(c)) continue;
+                CustomPart p = PartCatalog.Get(look.PartIn(c));
+                if (p != null && !state.Owns(p)) { look.SetPart(c, null); p = null; }
+                if (p != null) state.Equip(p); else state.Unequip(c);
+            }
+            state.lookPopularity = look.Coolness();
+            signals.SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+        }
+
+        /// <summary>ガレージで選んだパーツのうち、まだ持っていないものの値段の合計。</summary>
+        int GarageCost(TruckLook l)
+        {
+            int cost = 0;
+            foreach (PartCategory c in PartCategories.All)
+            {
+                CustomPart p = PartCatalog.Get(l.PartIn(c));
+                if (p != null && !state.Owns(p)) cost += p.price;
+            }
+            return cost;
+        }
+
+        /// <summary>ガレージの「パーツ」タブの1行：「なし」＋そのカテゴリのパーツから1つ選ぶ。</summary>
+        void GaragePartRow(TruckLook e, PartCategory c)
+        {
+            List<CustomPart> list = PartCatalog.InCategory(c);
+            if (list.Count == 0) return;
+            string[] names = new string[list.Count + 1];
+            names[0] = "なし";
+            int cur = 0;
+            string id = e.PartIn(c);
+            for (int i = 0; i < list.Count; i++)
+            {
+                CustomPart p = list[i];
+                names[i + 1] = state.Owns(p) ? p.displayName : p.displayName + "（" + Yen(p.price) + "）";
+                if (p.Id == id) cur = i + 1;
+            }
+            int v = Row(PartCategories.Name(c), cur, names, Mathf.Min(4, names.Length));
+            if (v != cur) e.SetPart(c, v == 0 ? null : list[v - 1]);
+        }
+
+        /// <summary>ステータス1行：名前・バー・数字。</summary>
+        void StatRow(string name, float value01, string valueText, Color color)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(name, sLabel, GUILayout.Width(170f));
+            Rect r = GUILayoutUtility.GetRect(220f, 36f, GUILayout.Width(220f), GUILayout.Height(36f));
+            if (Event.current.type == EventType.Repaint)
+            {
+                Rect bar = new Rect(r.x, r.y + 11f, r.width, 16f);
+                Color c = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, 0.15f);
+                GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                GUI.color = color;
+                GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * Mathf.Clamp01(value01), bar.height), Texture2D.whiteTexture);
+                GUI.color = c;
+            }
+            GUILayout.Space(10f);
+            GUILayout.Label(valueText, sSmall);
+            GUILayout.EndHorizontal();
+        }
+
         void DrawVehiclePrep(float w, float h)
         {
             bool changed = false;
 
             BeginPanel(new Rect(40f, 90f, 860f, h - 130f));
             GUILayout.Label("車両準備：カスタム", sTitle);
-            GUILayout.Label("派手に飾るほど人気は上がるが、走りは難しくなる。", sSmall);
+            GUILayout.Label("派手に飾るほど人気は上がるが、走りは難しくなる。性能パーツで走りを補える。", sSmall);
             GUILayout.Space(6f);
-            for (int i = 0; i < Catalog.Parts.Length; i++)
+            prepScroll = GUILayout.BeginScrollView(prepScroll);
+            foreach (PartCategory c in PartCategories.All)
             {
-                PartDef p = Catalog.Parts[i];
-                string status = state.equipped[i] ? "<color=#66ff99>装着中</color>" : (state.owned[i] ? "所有（未装着）" : Yen(p.price));
-                GUILayout.Label((i + 1) + ". " + p.name + "　人気+" + p.popularity + "　" + status, sHead);
-                GUILayout.Label("▲ " + p.merit + "\n<color=#ff8866>▼ " + p.demerit + "</color>", sSmall);
-                if (!state.owned[i])
+                if (PartCategories.InGarage(c)) continue;
+                List<CustomPart> list = PartCatalog.InCategory(c);
+                if (list.Count == 0) continue;
+                if (c == PartCategory.Engine)
                 {
-                    GUI.enabled = state.money >= p.price;
-                    if (Btn("購入して装着（" + Yen(p.price) + "）", sButton, GUILayout.Height(46f)))
+                    GUILayout.Space(6f);
+                    GUILayout.Label("<color=#9fe8ff>― 性能パーツ（見た目は変わらない）―</color>", sHead);
+                }
+                GUILayout.Label("<color=#c8c8d0>【" + PartCategories.Name(c) + "】</color>", sSmall);
+                foreach (CustomPart p in list)
+                {
+                    bool on = state.IsEquipped(p);
+                    bool own = state.Owns(p);
+                    string status = on ? "<color=#66ff99>装着中</color>" : (own ? "所有（未装着）" : Yen(p.price));
+                    GUILayout.Label(p.displayName + "　" + status, sHead);
+                    string fx = p.EffectText;
+                    if (fx.Length > 0) GUILayout.Label("<color=#ffe08a>" + fx + "</color>", sSmall);
+                    if (!string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit))
+                        GUILayout.Label("▲ " + p.merit + "\n<color=#ff8866>▼ " + p.demerit + "</color>", sSmall);
+                    if (!own)
                     {
-                        state.money -= p.price;
-                        state.owned[i] = true;
-                        state.equipped[i] = true;
+                        GUI.enabled = state.money >= p.price;
+                        if (Btn("購入して装着（" + Yen(p.price) + "）", sButton, GUILayout.Height(46f)))
+                        {
+                            state.money -= p.price;
+                            state.MarkOwned(p);
+                            state.Equip(p);
+                            changed = true;
+                        }
+                        GUI.enabled = true;
+                    }
+                    else if (Btn(on ? "外す" : "装着する", sButton, GUILayout.Height(46f)))
+                    {
+                        if (on) state.Unequip(c); else state.Equip(p);
                         changed = true;
                     }
-                    GUI.enabled = true;
+                    GUILayout.Space(8f);
                 }
-                else if (Btn(state.equipped[i] ? "外す" : "装着する", sButton, GUILayout.Height(46f)))
-                {
-                    state.equipped[i] = !state.equipped[i];
-                    changed = true;
-                }
-                GUILayout.Space(8f);
             }
+            GUILayout.EndScrollView();
             EndPanel();
 
             BeginPanel(new Rect(w - 700f, 90f, 660f, h - 130f));
-            GUILayout.Label("車両スペック", sTitle);
-            float total = Tuning.BaseMassKg + state.DecoMassKg + job.cargoKg;
-            GUILayout.Label("人気・注目度　" + state.Popularity, sLabel);
-            GUILayout.Label("総重量　" + (total / 1000f).ToString("F2") + " t（荷物 " + (job.cargoKg / 1000f).ToString("F1") + "t 込み）", sLabel);
-            GUILayout.Label("加速の目安　" + TruckController.EstimateAcceleration(total).ToString("F2") + " m/s²", sLabel);
-            string clr = state.Clearance < 0.25f ? "　<color=#ff8866>低い：段差・坂は徐行</color>" : "";
-            GUILayout.Label("車高　" + (state.Clearance * 100f).ToString("F0") + " cm" + clr, sLabel);
-            string wid = state.Width > Tuning.BaseWidth + 0.01f ? "　<color=#ff8866>広い：工事の狭路に注意（幅3.9m）</color>" : "";
-            GUILayout.Label("車幅　" + state.Width.ToString("F1") + " m" + wid, sLabel);
-            GUILayout.Label("保安コスト　" + Yen(state.SafetyCost) + " / 件", sLabel);
+            GUILayout.Label("車両ステータス", sTitle);
+            TruckStats st = state.Stats(job.cargoKg);
+            StatRow("速度", st.SpeedBar, "最高 " + st.topSpeedKmh.ToString("F0") + " km/h", new Color(1f, 0.45f, 0.3f));
+            StatRow("ハンドリング", st.handling / 100f, st.handling + " / 100", new Color(0.35f, 0.85f, 1f));
+            StatRow("重量", st.MassBar, (st.massKg / 1000f).ToString("F2") + " t", new Color(0.75f, 0.75f, 0.8f));
+            StatRow("かっこよさ", st.LooksBar, st.looks.ToString(), new Color(1f, 0.4f, 0.85f));
+            StatRow("燃料", st.TankBar, state.fuel.ToString("F1") + " / " + st.tankLiters.ToString("F0") + " L", new Color(1f, 0.8f, 0.25f));
+            StatRow("燃費", st.efficiency / 100f, st.efficiency + " / 100", new Color(0.4f, 1f, 0.5f));
+            GUILayout.Label("加速 " + TruckController.EstimateAcceleration(st.massKg, st.powerMul).ToString("F1") + " m/s²　荷物 " + (job.cargoKg / 1000f).ToString("F1") + " t 込み（重いほど曲がりにくく、燃費も悪い）", sSmall);
+            GUILayout.Label("かっこよさ ＝ パーツ " + state.PartsPopularity + " ＋ 内装の小物 " + state.lookPopularity, sSmall);
+            GUILayout.Space(4f);
+            GUILayout.Label("人気 " + state.Popularity + "（かっこよさ＋評判 " + state.fame + "）　保安コスト " + Yen(state.SafetyCost) + " / 件", sSmall);
+            string clr = state.Clearance < 0.25f ? "<color=#ff8866>（低い：段差・坂は徐行）</color>" : "";
+            string wid = state.Width > Tuning.BaseWidth + 0.01f ? "<color=#ff8866>（広い：工事の狭路に注意）</color>" : "";
+            GUILayout.Label("車高 " + (state.Clearance * 100f).ToString("F0") + " cm" + clr + "　車幅 " + state.Width.ToString("F1") + " m" + wid, sSmall);
 
             GUILayout.Space(16f);
             GUILayout.Label("整備・補給", sHead);
@@ -1385,14 +1434,14 @@ namespace DekotoraLegend
             GUI.enabled = true;
             if (state.damage >= 60f) GUILayout.Label("<color=#ff6655>損傷60%以上：エンジン出力が落ちている</color>", sSmall);
 
-            float room = Tuning.TankLiters - state.fuel;
+            float room = state.TankLiters - state.fuel;
             float add = Mathf.Min(10f, room);
             int fuelCost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
             GUI.enabled = add > 0.1f && state.money >= fuelCost;
             if (Btn("給油 +" + add.ToString("F0") + "L（" + Yen(fuelCost) + "）　現在 " + state.fuel.ToString("F1") + "L", sButton, GUILayout.Height(46f)))
             {
                 state.money -= fuelCost;
-                state.fuel = Mathf.Min(Tuning.TankLiters, state.fuel + add);
+                state.fuel = Mathf.Min(state.TankLiters, state.fuel + add);
             }
             GUI.enabled = true;
             GUILayout.Label("1件あたりの消費は 8〜12L ほど。重いほど減りが早い。", sSmall);
@@ -1443,12 +1492,25 @@ namespace DekotoraLegend
         {
             if (keep)
             {
+                // まだ持っていないパーツ（値段のあるもの）を選んでいたら、ここで買う
+                int cost = GarageCost(garageEdit);
+                if (cost > state.money)
+                {
+                    ShowToast("お金が足りない（パーツ代 " + Yen(cost) + "）");
+                    return;
+                }
+                foreach (PartCategory c in PartCategories.All)
+                {
+                    CustomPart p = PartCatalog.Get(garageEdit.PartIn(c));
+                    if (p != null && !state.Owns(p)) { state.money -= p.price; state.MarkOwned(p); }
+                }
                 look = garageEdit.Clone();
                 look.Save();
-                ShowToast("見た目を保存した");
+                ShowToast(cost > 0 ? "見た目を保存した（パーツ代 " + Yen(cost) + "）" : "見た目を保存した");
             }
             styler.Apply(look);
-            signals.SetHornCount(LookCatalog.HornCounts[look.horns]);
+            SyncGarageParts();
+            truck.ApplyLoadout(state, null, LoadBalance.Center, false);
             truck.PreviewAllParts(false);
             Input.imeCompositionMode = IMECompositionMode.Auto;
             cam.mode = CameraMode.Orbit;
@@ -1464,7 +1526,7 @@ namespace DekotoraLegend
             {
                 garageApplyAt = -1f;
                 styler.Apply(garageEdit);
-                signals.SetHornCount(LookCatalog.HornCounts[garageEdit.horns]);
+                signals.SetHorn(PartCatalog.Get(garageEdit.PartIn(PartCategory.Horn)) as HornPart);
                 garageApplied = garageEdit.Clone();
             }
         }
@@ -1543,17 +1605,22 @@ namespace DekotoraLegend
                     e.corsage = Row("花のコサージュ", e.corsage ? 0 : 1, OnOff, 2) == 0;
                     break;
                 default:
-                    e.horns = Row("ヤンキーホーン（屋根）", e.horns, LookCatalog.HornNames, 4);
-                    if (Btn("♪ ホーンを鳴らしてみる（走行中は H キー）", sOption, GUILayout.Height(46f)))
+                    foreach (PartCategory c in PartCategories.All)
                     {
-                        signals.SetHornCount(LookCatalog.HornCounts[e.horns]);
-                        signals.TestHorn(0.9f);
+                        if (!PartCategories.InGarage(c)) continue;
+                        GaragePartRow(e, c);
+                        if (c == PartCategory.Horn)
+                        {
+                            if (Btn("♪ ホーンを鳴らしてみる（走行中は H キー）", sOption, GUILayout.Height(46f)))
+                            {
+                                signals.SetHorn(PartCatalog.Get(e.PartIn(PartCategory.Horn)) as HornPart);
+                                signals.TestHorn(0.9f);
+                            }
+                            GUILayout.Space(10f);
+                        }
                     }
-                    GUILayout.Space(10f);
-                    e.visor = Row("バイザー（フロントガラスの上）", e.visor, LookCatalog.VisorNames, 4);
-                    e.spots = Row("スポットライト（行灯の上）", e.spots, LookCatalog.SpotNames, 3);
-                    e.markerRows = Row("マーカーランプの段（荷台）", e.markerRows, LookCatalog.MarkerNames, 3);
-                    e.mudflap = Row("泥除け（後輪）", e.mudflap, LookCatalog.MudflapNames, 4);
+                    int cost = GarageCost(e);
+                    if (cost > 0) GUILayout.Label("<color=#ffe08a>決定すると、まだ持っていないパーツを買う（" + Yen(cost) + "）</color>", sSmall);
                     GUILayout.Label("※バンパー・メッキ・電飾・サイドの大きなパーツは、前の画面（車両準備）で装着する", sSmall);
                     break;
             }

@@ -70,6 +70,7 @@ namespace DekotoraLegend
             c.allowMSAA = true;
             c.depth = -10f;
             c.enabled = false;
+            go.AddComponent<EnvironmentSkyCamera>();   // 背景（夜空・昼の空）を環境プリセットに合わせる
 
             // URP の場合は影とポストプロセスを切って軽くする（URP が無くても動くようリフレクションで行う）
             try

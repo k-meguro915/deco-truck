@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// ガレージで決めた見た目（TruckLook）をトラックに反映する。
     /// 材質の差し替え、電飾・ネオン・室内灯の色、行灯と荷台の文字（SignPainter）、
-    /// 見た目だけの追加パーツ（ヤンキーホーン・バイザー・マーカーの段・スポットライト・泥除け）。
+    /// ガレージで選ぶパーツ（ヤンキーホーン・バイザー・マーカーの段・スポットライト・泥除け。形は各パーツのアセットの設定から作る）。
     /// </summary>
     public class TruckStyler : MonoBehaviour
     {
@@ -94,10 +94,12 @@ namespace DekotoraLegend
         bool painted;
 
         Transform spotGroup;
+        float shownGlow = -1f;
 
         void Update()
         {
-            if (look.bulbs == LookCatalog.BulbRainbow) SetBulbColors(Time.time);
+            // 虹色は毎フレーム、ライトのパーツを付け替えたら光る強さを合わせ直す
+            if (look.bulbs == LookCatalog.BulbRainbow || !Mathf.Approximately(shownGlow, 7f * BulbGlow)) SetBulbColors(Time.time);
             if (spotGroup != null && truck != null)
             {
                 bool on = truck.PartActive(2);
@@ -247,9 +249,11 @@ namespace DekotoraLegend
                 b = Color.HSVToRGB(Mathf.Repeat(t * 0.25f + 0.66f, 1f), 0.9f, 1f);
             }
             else a = r = b = LookCatalog.BulbSolid[look.bulbs];
-            SetEmission(bulbAmber, a, 7f);
-            SetEmission(bulbRed, r, 7f);
-            SetEmission(bulbBlue, b, 7f);
+            float glow = 7f * BulbGlow;
+            shownGlow = glow;
+            SetEmission(bulbAmber, a, glow);
+            SetEmission(bulbRed, r, glow);
+            SetEmission(bulbBlue, b, glow);
             Light l0 = DecoLight(0), l1 = DecoLight(1), l3 = DecoLight(3);
             if (l0 != null) l0.color = a;
             if (l1 != null) l1.color = a;
@@ -271,10 +275,12 @@ namespace DekotoraLegend
             if (partsRoot != null) Destroy(partsRoot.gameObject);
             partsRoot = new GameObject("LookParts").transform;
             partsRoot.SetParent(truck.VisualRoot, false);
+            spotGroup = null;
             Material cab = Cached("cab" + look.cabColor, () => Prim.Mat(LookCatalog.PaintColors[look.cabColor], 0f, 0.5f, 0.88f));
 
             // ---- ヤンキーホーン（屋根の上、行灯の後ろ）----
-            int horns = LookCatalog.HornCounts[look.horns];
+            HornPart horn = LookPart<HornPart>(PartCategory.Horn);
+            int horns = horn != null ? Mathf.Max(1, horn.trumpetCount) : 0;
             if (horns > 0)
             {
                 Prim.Box("HornBase", partsRoot, new Vector3(0f, 3.1f, 4.2f), new Vector3(0.36f * horns, 0.06f, 0.12f), chrome);
@@ -288,16 +294,16 @@ namespace DekotoraLegend
             }
 
             // ---- バイザー（フロントガラスの上）----
-            if (look.visor > 0)
+            VisorPart visor = LookPart<VisorPart>(PartCategory.Visor);
+            if (visor != null)
             {
-                bool longV = look.visor == 3;
-                Material vm = look.visor == 2 ? cab : chrome;
-                float depth = longV ? 0.62f : 0.36f;
+                Material vm = visor.finish == VisorPart.Finish.BodyColor ? cab : chrome;
+                float depth = visor.depth;
                 Quaternion tilt = Quaternion.Euler(9f, 0f, 0f);
                 Vector3 c = new Vector3(0f, 3.0f, 4.95f + depth * 0.5f);
                 Prim.Box("Visor", partsRoot, c, tilt, new Vector3(2.34f, 0.04f, depth), vm);
                 Prim.Box("VisorEdge", partsRoot, c + tilt * new Vector3(0f, 0f, depth * 0.5f), tilt, new Vector3(2.38f, 0.07f, 0.04f), chrome);
-                if (longV)
+                if (visor.bulbs)
                 {
                     List<Matrix4x4> bulbs = new List<Matrix4x4>();
                     // 電球はバイザーの上側の先端に並べる（下に吊るすと運転席からフロントガラス越しに見えて前が見にくい）
@@ -308,29 +314,33 @@ namespace DekotoraLegend
             }
 
             // ---- マーカーランプの段を足す（荷台の下と上）----
-            if (look.markerRows > 0)
+            MarkerPart marker = LookPart<MarkerPart>(PartCategory.Marker);
+            if (marker != null)
             {
                 List<Matrix4x4> m = new List<Matrix4x4>();
-                float[] ys = look.markerRows == 1 ? new[] { 1.72f } : new[] { 1.72f, 3.72f };
+                float[] ys = marker.rows <= 1 ? new[] { 1.72f } : new[] { 1.72f, 3.72f };
+                float step = Mathf.Max(0.15f, marker.spacing);
                 foreach (float y in ys)
-                    for (float z = -4.85f; z <= 2.951f; z += 0.3f)
+                    for (float z = -4.85f; z <= 2.951f; z += step)
                         for (int sx = -1; sx <= 1; sx += 2)
                             m.Add(Matrix4x4.TRS(new Vector3(sx * 1.29f, y, z), Quaternion.identity, Vector3.one * 0.095f));
-                Combined("ExtraMarkers", m, y0Amber());
+                Material bm = marker.color == MarkerPart.BulbColor.Red ? bulbRed : marker.color == MarkerPart.BulbColor.Blue ? bulbBlue : bulbAmber;
+                Combined("ExtraMarkers", m, bm);
             }
 
             // ---- スポットライト（行灯の上のバー）----
-            int spots = look.spots == 0 ? 0 : (look.spots == 1 ? 2 : 4);
-            if (spots > 0)
+            SpotlightPart spot = LookPart<SpotlightPart>(PartCategory.Spotlight);
+            if (spot != null)
             {
                 // 行灯の上に載る飾りなので、行灯（ライト・電飾の部品）が無いときは隠す（Update で切り替え）
                 spotGroup = new GameObject("SpotGroup").transform;
                 spotGroup.SetParent(partsRoot, false);
                 Prim.Box("SpotBar", spotGroup, new Vector3(0f, 3.86f, 5.1f), new Vector3(2.0f, 0.04f, 0.04f), chrome);
-                Material lens = Prim.Mat(new Color(1f, 0.95f, 0.8f), 4f);
-                float[] xs = spots == 2 ? new[] { -0.82f, 0.82f } : new[] { -0.82f, -0.4f, 0.4f, 0.82f };
-                foreach (float x in xs)
+                Material lens = Prim.Mat(spot.lensColor, spot.lensGlow);
+                int n = Mathf.Max(1, spot.lampCount);
+                for (int i = 0; i < n; i++)
                 {
+                    float x = n == 1 ? 0f : Mathf.Lerp(-0.82f, 0.82f, i / (float)(n - 1));
                     GameObject hsg = MeshObject("Spot", Can(0.11f, 0.14f), chrome);
                     hsg.transform.SetParent(spotGroup, false);
                     hsg.transform.localPosition = new Vector3(x, 3.98f, 5.06f);
@@ -341,11 +351,11 @@ namespace DekotoraLegend
             }
 
             // ---- 泥除け（後輪の後ろ）----
-            if (look.mudflap > 0)
+            MudflapPart flap = LookPart<MudflapPart>(PartCategory.Mudflap);
+            if (flap != null)
             {
-                Material fm = look.mudflap == 1 ? Cached("flapRed", () => Prim.Mat(new Color(0.6f, 0.03f, 0.03f), 0f, 0f, 0.5f))
-                            : look.mudflap == 2 ? Cached("flapWhite", () => Prim.Mat(new Color(0.9f, 0.9f, 0.88f), 0f, 0f, 0.5f))
-                            : FabricMat(LookCatalog.Fab.KinRed);
+                Material fm = flap.kinkazan ? FabricMat(LookCatalog.Fab.KinRed)
+                            : Cached("flap" + ColorUtility.ToHtmlStringRGB(flap.color), () => Prim.Mat(flap.color, 0f, 0f, 0.5f));
                 for (int sx = -1; sx <= 1; sx += 2)
                 {
                     Prim.Box("Mudflap", partsRoot, new Vector3(sx * 1.03f, 0.6f, -4.452f), new Vector3(0.64f, 0.72f, 0.02f), fm);
@@ -353,6 +363,19 @@ namespace DekotoraLegend
                 }
             }
             foreach (Renderer r in partsRoot.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = truck.gameObject.layer;
+        }
+
+        /// <summary>見た目（TruckLook）で選んでいる、そのカテゴリのパーツ。</summary>
+        T LookPart<T>(PartCategory c) where T : CustomPart { return PartCatalog.Get(look.PartIn(c)) as T; }
+
+        /// <summary>電飾の球の光る強さ（付けている LightPart の設定）。</summary>
+        float BulbGlow
+        {
+            get
+            {
+                LightPart lp = truck != null && truck.State != null ? truck.State.Equipped<LightPart>(PartCategory.DecoLights) : null;
+                return lp != null ? lp.bulbGlow : 1f;
+            }
         }
 
         Material y0Amber() { return bulbAmber; }

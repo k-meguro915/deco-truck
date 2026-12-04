@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a1299d50bf64d4097308e40825c861, type: 3}
+  m_Name: Spot_4
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.SpotlightPart
+  displayName: "4\u706F"
+  category: 10
+  price: 0
+  sortOrder: 1
+  merit: 
+  demerit: 
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 0
+    looks: 6
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  lampCount: 4
+  lensColor: {r: 1, g: 0.95, b: 0.8, a: 1}
+  lensGlow: 4
