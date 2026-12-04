@@ -257,7 +257,7 @@ namespace DekotoraLegend
             Color night = new Color(0.02f, 0.03f, 0.07f);
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.16f, 0.18f, 0.27f);
+            RenderSettings.ambientLight = new Color(0.105f, 0.11f, 0.15f);   // 夜の環境光：青みと明るさを抑え、建物の壁が浮かないように
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.035f, 0.04f, 0.085f);

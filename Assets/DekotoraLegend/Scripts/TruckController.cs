@@ -521,6 +521,23 @@ namespace DekotoraLegend
 			}
 		}
 
+		static readonly Dictionary<string, Material> surfCache = new Dictionary<string, Material>();
+
+		/// <summary>外装用の材質：細かい凹凸（法線）と、うっすらした汚れ。tile = 1m あたりの繰り返し数（形の UV は 1 = 1m）。</summary>
+		private static Material Surf(Color c, float metallic, float smoothness, InteriorSurfaces.Kind kind, float bump, float tile, float grime)
+		{
+			string key = c.ToString("F3") + metallic + smoothness + kind + bump + tile + grime;
+			Material m;
+			if (surfCache.TryGetValue(key, out m) && m != null) return m;
+			m = new Material(Prim.Mat(c, 0f, metallic, smoothness));
+			InteriorSurfaces.Apply(m, kind, bump);
+			m.mainTextureScale = new Vector2(tile, tile);
+			if (grime > 0f) InteriorSurfaces.ApplyGrime(m, 0.3f / Mathf.Max(0.01f, 1f) );
+			if (grime > 0f && m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", grime);
+			surfCache[key] = m;
+			return m;
+		}
+
 		private static void ApplyModelMaterials(GameObject model, List<MatSlot> capture = null)
 		{
 			Texture2D texture2D = Resources.Load<Texture2D>("DekotoraMural");
@@ -573,19 +590,19 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Chassis"))
 					{
-						material = Prim.Mat(new Color(0.03f, 0.03f, 0.035f), 0f, 0.2f, 0.4f);
+						material = Surf(new Color(0.035f, 0.035f, 0.04f), 0.15f, 0.42f, InteriorSurfaces.Kind.Plastic, 0.3f, 3f, 0.5f);
 					}
 					else if (text.StartsWith("DT_CabPaint"))
 					{
-						material = (rivalPaint ? Prim.Mat(new Color(0.03f, 0.1f, 0.42f), 0f, 0.6f, 0.9f) : Prim.Mat(new Color(0.5f, 0.02f, 0.04f), 0f, 0.5f, 0.88f));
+						material = (rivalPaint ? Prim.MatPaint(new Color(0.03f, 0.1f, 0.42f), 0.5f, 0.65f, 0.97f) : Prim.MatPaint(new Color(0.5f, 0.02f, 0.04f), 0.35f, 0.62f, 0.97f));
 					}
 					else if (text.StartsWith("DT_Cargo"))
 					{
-						material = Prim.Mat(new Color(0.62f, 0.64f, 0.68f), 0f, 0.75f, 0.7f);
+						material = Surf(new Color(0.66f, 0.68f, 0.71f), 0.85f, 0.68f, InteriorSurfaces.Kind.Brushed, 0.18f, 2f, 0.3f);
 					}
 					else if (text.StartsWith("DT_Aluminum"))
 					{
-						material = Prim.Mat(new Color(0.5f, 0.52f, 0.55f), 0f, 0.85f, 0.65f);
+						material = Surf(new Color(0.58f, 0.6f, 0.63f), 0.9f, 0.62f, InteriorSurfaces.Kind.Brushed, 0.25f, 4f, 0.5f);
 					}
 					else if (text.StartsWith("DT_GlassCab"))
 					{
@@ -632,7 +649,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Rubber"))
 					{
-						material = Prim.Mat(new Color(0.03f, 0.03f, 0.03f), 0f, 0f, 0.15f);
+						material = Surf(new Color(0.035f, 0.035f, 0.035f), 0f, 0.25f, InteriorSurfaces.Kind.Rubber, 0.4f, 8f, 0f);
 					}
 					else if (text.StartsWith("DT_Leather"))
 					{
@@ -796,7 +813,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Tire"))
 					{
-						material = Prim.Mat(new Color(0.02f, 0.02f, 0.02f), 0f, 0f, 0.25f);
+						material = Surf(new Color(0.045f, 0.045f, 0.048f), 0f, 0.32f, InteriorSurfaces.Kind.Rubber, 0.6f, 8f, 1f);
 					}
 					if (material != null)
 					{

@@ -43,8 +43,8 @@ namespace DekotoraLegend
             EnsureBase();
 
             // 塗装：クリアを吹いたような強い艶と、ゆず肌・メタリックの粒のごく細かい凹凸
-            Paint("DT_CabPaint", Cached("cab" + look.cabColor, () => { Material m = Prim.Mat(LookCatalog.PaintColors[look.cabColor], 0f, 0.45f, 0.94f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.08f); return m; }));
-            Paint("DT_SidePaint", Cached("side" + look.sideColor, () => { Material m = Prim.Mat(LookCatalog.PaintColors[look.sideColor] * 1.1f, 0f, 0.75f, 0.93f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); return m; }));
+            Paint("DT_CabPaint", Cached("cab" + look.cabColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.cabColor], 0.35f, 0.62f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); m.mainTextureScale = new Vector2(2f, 2f); return m; }));
+            Paint("DT_SidePaint", Cached("side" + look.sideColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.sideColor] * 1.1f, 0.6f, 0.7f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.12f); m.mainTextureScale = new Vector2(2f, 2f); return m; }));
             Material chrome = ChromeMat(look.chrome);
             PaintExcept("DT_Chrome", "SteeringWheel", chrome);
 

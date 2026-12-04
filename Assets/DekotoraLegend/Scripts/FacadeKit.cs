@@ -16,7 +16,13 @@ namespace DekotoraLegend
         public static Material Make(int style, int seed)
         {
             Texture2D nrm, em;
-            Texture2D alb = Build(style, seed, out nrm, out em);
+            // Blender で立体を作って描いた外壁（Resources/Facades）があれば、それを使う
+            string bn = "Facades/facade_" + Mathf.Clamp(style, 0, 4) + "_" + (((seed % 3) + 3) % 3);
+            Texture2D alb = Resources.Load<Texture2D>(bn);
+            nrm = Resources.Load<Texture2D>(bn + "_n");
+            em = Resources.Load<Texture2D>(bn + "_e");
+            if (alb == null || nrm == null || em == null) alb = Build(style, seed, out nrm, out em);
+            else { alb.anisoLevel = 8; nrm.anisoLevel = 8; }
             Material m = Prim.MatTex(alb, Color.white, 1.4f, style == 2 ? 0.35f : 0.05f, 1f, em);
             if (m.HasProperty("_BumpMap"))
             {

@@ -9,7 +9,7 @@ namespace DekotoraLegend
     /// </summary>
     public static class InteriorSurfaces
     {
-        public enum Kind { Kinkazan, Brocade, Velour, Crepe, Suede, Carpet, Leather, Plastic, Paint }
+        public enum Kind { Kinkazan, Brocade, Velour, Crepe, Suede, Carpet, Leather, Plastic, Paint, Brushed, Rubber }
 
         const int N = 256;
 
@@ -24,6 +24,42 @@ namespace DekotoraLegend
             m.SetTexture("_BumpMap", nm);
             if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", strength);
             m.EnableKeyword("_NORMALMAP");
+        }
+
+        static Texture2D grime;
+
+        /// <summary>うっすらした汚れ（水あか・すす）。灰色 0.5 が「変化なし」、暗いところが汚れ（URP の detail ×2）。</summary>
+        public static Texture2D Grime()
+        {
+            if (grime != null) return grime;
+            grime = new Texture2D(N, N, TextureFormat.RGBA32, true, true);
+            grime.wrapMode = TextureWrapMode.Repeat;
+            grime.name = "Grime";
+            Color32[] px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = (float)x / N, v = (float)y / N;
+                    float blot = Fbm(u, v, 4, 4, 61);
+                    float streak = Fbm(u * 1f, v, 32, 2, 63) * Fbm(0.5f, v, 8, 2, 65);
+                    float dirt = Mathf.Clamp01((blot - 0.45f) * 2.2f) * 0.7f + streak * 0.3f;
+                    float g = 0.5f * (1f - 0.32f * dirt);
+                    byte b = (byte)Mathf.RoundToInt(g * 255f);
+                    px[y * N + x] = new Color32(b, b, (byte)Mathf.RoundToInt(g * 0.97f * 255f), 255);
+                }
+            grime.SetPixels32(px);
+            grime.Apply(true);
+            return grime;
+        }
+
+        /// <summary>材質に汚れを重ねる（tile = 1m あたりの繰り返し数）。</summary>
+        public static void ApplyGrime(Material m, float tile)
+        {
+            if (m == null || !m.HasProperty("_DetailAlbedoMap")) return;
+            m.SetTexture("_DetailAlbedoMap", Grime());
+            m.SetTextureScale("_DetailAlbedoMap", new Vector2(tile, tile));
+            if (m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", 1f);
+            m.EnableKeyword("_DETAIL_MULX2");
         }
 
         public static Texture2D Normal(Kind kind)
@@ -83,6 +119,12 @@ namespace DekotoraLegend
                             break;
                         case Kind.Paint:       // 車体の塗装：ゆず肌（ごく浅いうねり）＋メタリックの粒
                             val = Fbm(u, v, 48, 3, 43) * 0.7f + Fbm(u, v, 128, 1, 47) * 0.3f;
+                            break;
+                        case Kind.Brushed:     // アルミのヘアライン：一方向の細い筋
+                            val = Fbm(0.37f, v, 256, 2, 51) * 0.75f + Fbm(u, v, 24, 2, 53) * 0.25f;
+                            break;
+                        case Kind.Rubber:      // タイヤのゴム：細かいざらつき
+                            val = Fbm(u, v, 128, 2, 57) * 0.6f + Cellular(u, v, 48, 59) * 0.4f;
                             break;
                         default:               // 樹脂：細かいシボ加工
                             val = Cellular(u, v, 72, 37) * 0.6f + Fbm(u, v, 96, 2, 39) * 0.4f;

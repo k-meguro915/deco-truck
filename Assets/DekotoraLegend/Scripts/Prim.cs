@@ -54,6 +54,26 @@ namespace DekotoraLegend
             return m;
         }
 
+        /// <summary>車の塗装：下地（色・メタリック）の上に、透明なクリア層の強い艶を重ねる（URP の Complex Lit）。
+        /// Complex Lit が無いときは普通の Lit で近い見た目にする。</summary>
+        public static Material MatPaint(Color color, float metallic, float smoothness, float coatSmoothness)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Complex Lit");
+            Material m = sh != null ? new Material(sh) : new Material(Template);
+            m.color = color;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", sh != null ? smoothness : coatSmoothness);
+            if (sh != null && m.HasProperty("_ClearCoatMask"))
+            {
+                m.SetFloat("_ClearCoat", 1f);
+                m.SetFloat("_ClearCoatMask", 1f);
+                m.SetFloat("_ClearCoatSmoothness", coatSmoothness);
+                m.EnableKeyword("_CLEARCOAT");
+            }
+            return m;
+        }
+
         /// <summary>半透明のガラス。color の a が不透明度。URP の Lit を半透明モードにする。</summary>
         public static Material MatGlass(Color color, float smoothness = 0.95f)
         {

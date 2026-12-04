@@ -414,6 +414,10 @@ namespace DekotoraLegend
             Material[] winMats = ShutoMats.Windows();
             Material roofMat = Prim.Mat(new Color(0.13f, 0.13f, 0.14f), 0f, 0f, 0.15f);
             Material carHead = Prim.Mat(new Color(1f, 0.95f, 0.85f), 4f), carTail = Prim.Mat(new Color(1f, 0.08f, 0.05f), 4f);
+            CityKit.SetMaterial("Kit_Concrete", concrete);
+            CityKit.SetMaterial("Kit_ConcreteDark", deck);
+            CityKit.SetMaterial("Kit_Steel", steel);
+            CityKit.SetMaterial("Kit_Lamp", lampHead);
             if (signFont == null)
                 signFont = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo UI", "Meiryo", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP" }, 64);
 
@@ -851,10 +855,14 @@ namespace DekotoraLegend
                     if (!want) continue;
                     Quaternion rot = M.Rotation(s);
                     Vector3 basePos = M.Point(s, rightEdge(s) + 0.3f, 0f);
-                    Prim.Box("LampPole", ch, basePos + Vector3.up * 5.5f, rot, new Vector3(0.22f, 11f, 0.22f), steel);
-                    Prim.Box("LampArm", ch, basePos + Vector3.up * 11f, rot, new Vector3(7.4f, 0.14f, 0.14f), steel);
-                    Prim.Box("LampHead", ch, basePos + rot * new Vector3(-3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), lampHead);
-                    Prim.Box("LampHead", ch, basePos + rot * new Vector3(3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), lampHead);
+                    if (CityKit.Ready) CityKit.Place("KitLampDouble", ch, basePos, rot, Vector3.one);
+                    else
+                    {
+                        Prim.Box("LampPole", ch, basePos + Vector3.up * 5.5f, rot, new Vector3(0.22f, 11f, 0.22f), steel);
+                        Prim.Box("LampArm", ch, basePos + Vector3.up * 11f, rot, new Vector3(7.4f, 0.14f, 0.14f), steel);
+                        Prim.Box("LampHead", ch, basePos + rot * new Vector3(-3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), lampHead);
+                        Prim.Box("LampHead", ch, basePos + rot * new Vector3(3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), lampHead);
+                    }
                     streamer.AddLamp(basePos + rot * new Vector3(-3.4f, 10.7f, 0f), new Color(1f, 0.87f, 0.66f));
                 }
 
@@ -896,8 +904,17 @@ namespace DekotoraLegend
                         float hh = top.y - 1.4f - gg;
                         if (hh > 1f)
                         {
-                            Prim.Box("PierT", ch, new Vector3(top.x, gg + hh * 0.5f, top.z), M.Rotation(s), new Vector3(3.2f, hh, 2.6f), deck);
-                            Prim.Box("PierBeam", ch, top + Vector3.down * 0.7f, M.Rotation(s), new Vector3(half(s) * 4f + 1.6f, 1.6f, 2.4f), deck);
+                            if (CityKit.Ready)
+                            {
+                                // Blender の部品：面取りした柱と、両端が細くなる梁
+                                CityKit.Place("KitPierColumn", ch, new Vector3(top.x, gg, top.z), M.Rotation(s), new Vector3(1f, top.y - 1.6f - gg, 1f));
+                                CityKit.Place("KitPierCap", ch, top + Vector3.up * 0.1f, M.Rotation(s), new Vector3(half(s) * 4f + 1.6f, 1f, 1f));
+                            }
+                            else
+                            {
+                                Prim.Box("PierT", ch, new Vector3(top.x, gg + hh * 0.5f, top.z), M.Rotation(s), new Vector3(3.2f, hh, 2.6f), deck);
+                                Prim.Box("PierBeam", ch, top + Vector3.down * 0.7f, M.Rotation(s), new Vector3(half(s) * 4f + 1.6f, 1.6f, 2.4f), deck);
+                            }
                         }
                         continue;
                     }
@@ -908,13 +925,62 @@ namespace DekotoraLegend
                         float g = Mathf.Min(groundAt(s, lat), ry - 2f) - 1f;
                         float h = top.y - g;
                         if (h < 1f) continue;
-                        Prim.Box("Pier", ch, new Vector3(top.x, g + h * 0.5f, top.z), M.Rotation(s), new Vector3(2.4f, h, 2.4f), deck);
+                        if (CityKit.Ready) CityKit.Place("KitPier", ch, new Vector3(top.x, g, top.z), M.Rotation(s), new Vector3(1f, h, 1f));
+                        else Prim.Box("Pier", ch, new Vector3(top.x, g + h * 0.5f, top.z), M.Rotation(s), new Vector3(2.4f, h, 2.4f), deck);
                     }
                 }
 
                 // 地形
-                BuildTerrain(ch, M, c0, c1, terrainY, TimeOfDay.IsDay ? ((shutoAt(c0) || shutoAt((c0 + c1) * 0.5f) || shutoAt(c1) || shutoAt(c0 + 400f)) ? ShutoMats.CityGround() : ShutoMats.Grass()) : terrain,
+                BuildTerrain(ch, M, c0, c1, terrainY, (shutoAt(c0) || shutoAt((c0 + c1) * 0.5f) || shutoAt(c1) || shutoAt(c0 + 400f)) ? ShutoMats.CityGround(Mathf.FloorToInt(c0 / 400f)) : (TimeOfDay.IsDay ? ShutoMats.Grass() : terrain),
                     s => shutoAt(s) && bridgeAt(s) && groundAt(s, 6f) < roadY(s) - 3f);
+
+                // 首都高の高架の脇：電柱と電線（建物を置かない帯の中。ランプ・分岐の近くは置かない）
+                if (CityKit.Ready)
+                {
+                    List<Vector3> wv = new List<Vector3>();
+                    List<int> wt = new List<int>();
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Vector3 prev = Vector3.zero;
+                        bool hasPrev = false;
+                        for (float s = Mathf.Ceil(c0 / 34f) * 34f + side * 17f; s < c1; s += 34f)
+                        {
+                            bool ok = shutoAt(s) && bridgeAt(s) && !inTunnel(s) && !R.CoverAt(Dat(s)) && !icZone(s)
+                                      && !(s > eStart - 160f && s < sA + 60f) && !(s > sB - 60f && s < sB + 560f)
+                                      && roadY(s) - groundAt(s, 0f) > 7f;
+                            if (ok) foreach (HighwayRoute.Joint j in R.Joints) if (Mathf.Abs(Loc(j.s) - s) < 260f) { ok = false; break; }
+                            if (!ok) { hasPrev = false; continue; }
+                            float lat = side == 0 ? leftEdge(s) - 3.2f : oppOuter(s) + 3.2f;
+                            Vector3 p = M.Point(s, lat, 0f);
+                            p.y = terrainY(s, lat);
+                            Quaternion rot = M.Rotation(s);
+                            CityKit.Place("KitDenchu", ch, p, rot, Vector3.one);
+                            if (hasPrev && Vector3.Distance(prev, p) < 45f) CityKit.Wires(ch, prev, p, rot * Vector3.right, null, wv, wt);
+                            prev = p; hasPrev = true;
+                            // 電柱の間に街路樹
+                            float ts = s + 17f;
+                            if (ts < c1 && ((int)(s / 34f)) % 2 == 0)
+                            {
+                                float tl = side == 0 ? leftEdge(ts) - 3.4f : oppOuter(ts) + 3.4f;
+                                Vector3 tp = M.Point(ts, tl, 0f);
+                                tp.y = terrainY(ts, tl);
+                                CityKit.Place("KitTree", ch, tp, M.Rotation(ts) * Quaternion.Euler(0f, (ts * 53f) % 360f, 0f), Vector3.one * (0.8f + ((ts * 7f) % 5f) / 12f));
+                            }
+                        }
+                    }
+                    if (wv.Count > 0)
+                    {
+                        Mesh wm = new Mesh();
+                        wm.name = "Wires";
+                        if (wv.Count > 65000) wm.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                        wm.SetVertices(wv);
+                        wm.SetTriangles(wt, 0);
+                        wm.RecalculateNormals();
+                        wm.RecalculateBounds();
+                        GameObject wg = Make("Wires", ch, wm, Prim.Mat(new Color(0.05f, 0.05f, 0.055f), 0f, 0f, 0.3f), false);
+                        wg.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
+                }
 
                 // 街明かり・建物
                 List<Vector3> dots = new List<Vector3>();
@@ -1406,8 +1472,18 @@ namespace DekotoraLegend
                 {
                     float lat = mid(s) + side * 15.8f;
                     Vector3 b = M.Point(s, lat, dy(s));
-                    Prim.Box("StreetLampPole", ch, b + Vector3.up * 4f, rot, new Vector3(0.18f, 8f, 0.18f), steel);
-                    Prim.Box("StreetLampHead", ch, b + Vector3.up * 8f + rot * new Vector3(-side * 1.2f, 0f, 0f), rot, new Vector3(1.6f, 0.15f, 0.4f), lampHead);
+                    if (CityKit.Ready)
+                    {
+                        CityKit.Place("KitStreetLamp", ch, b, side < 0 ? rot * Quaternion.Euler(0f, 180f, 0f) : rot, Vector3.one);
+                        // 歩道の街路樹（街灯の間）
+                        Quaternion tr = rot * Quaternion.Euler(0f, (s * 37f) % 360f, 0f);
+                        CityKit.Place("KitTree", ch, M.Point(s + 20f, mid(s + 20f) + side * 18.5f, dy(s + 20f) + 0.18f), tr, Vector3.one * (0.85f + ((s * 13f) % 7f) / 20f));
+                    }
+                    else
+                    {
+                        Prim.Box("StreetLampPole", ch, b + Vector3.up * 4f, rot, new Vector3(0.18f, 8f, 0.18f), steel);
+                        Prim.Box("StreetLampHead", ch, b + Vector3.up * 8f + rot * new Vector3(-side * 1.2f, 0f, 0f), rot, new Vector3(1.6f, 0.15f, 0.4f), lampHead);
+                    }
                 }
                 if (Mathf.RoundToInt(s / 40f) % 3 == 0) streamer.AddLamp(M.Point(s, mid(s), dy(s) + 7.5f), new Color(1f, 0.85f, 0.65f));
             }
@@ -2376,6 +2452,36 @@ namespace DekotoraLegend
         }
 
         /// <summary>昼の街の地面（コンクリート・アスファルト・植え込み）。</summary>
+        static readonly Material[] cityGrounds = new Material[3];
+
+        /// <summary>Blender で作った下道の地面（Resources/Ground、96m 四方。道路・歩道・交差点・区画）。v = 0〜2 の模様違い。
+        /// 無いときは今までの地面。</summary>
+        public static Material CityGround(int v)
+        {
+            v = ((v % 3) + 3) % 3;
+            if (cityGrounds[v] != null) return cityGrounds[v];
+            Texture2D tex = Resources.Load<Texture2D>("Ground/ground_" + v);
+            Texture2D nrm = Resources.Load<Texture2D>("Ground/ground_" + v + "_n");
+            if (tex == null || nrm == null) return cityGrounds[v] = CityGround();
+            tex.anisoLevel = 16;
+            Material m = Prim.MatTex(tex, Color.white, 0f, 0f, 0.2f);
+            if (m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", nrm);
+                m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            if (m.HasProperty("_SmoothnessTextureChannel"))
+            {
+                m.SetFloat("_SmoothnessTextureChannel", 1f);
+                m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            }
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 1f);
+            m.mainTextureScale = new Vector2(0.25f, 0.25f);      // 地形の UV は 24m ごと → 96m で 1 枚
+            cityGrounds[v] = m;
+            return m;
+        }
+
         public static Material CityGround()
         {
             if (cityGround != null) return cityGround;

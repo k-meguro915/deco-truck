@@ -49,10 +49,13 @@ namespace DekotoraLegend
             }
         }
 
+        int enterFrame = -1;
+
         public void Enter()
         {
             if (Active || Time.frameCount == exitFrame) return;
             Active = true;
+            enterFrame = Time.frameCount;
             savedTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             chase.enabled = false;              // 追従カメラを止め、ここで動かす
@@ -79,7 +82,8 @@ namespace DekotoraLegend
         void Update()
         {
             if (!Active) return;
-            if (GameInput.PhotoPressed || GameInput.EscapePressed) { Exit(); return; }
+            // 入った同じフレームの F で、すぐ抜けてしまわないようにする
+            if (Time.frameCount != enterFrame && (GameInput.PhotoPressed || GameInput.EscapePressed)) { Exit(); return; }
             float dt = Time.unscaledDeltaTime;
 
             // 向き：マウスのボタン（左右どちらでも）を押しながら動かす
