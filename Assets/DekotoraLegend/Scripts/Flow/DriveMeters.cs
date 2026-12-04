@@ -15,16 +15,14 @@ namespace DekotoraLegend
         public bool handbrake;       // サイドブレーキ
         public Blinker blinker;
         public bool blinkOn;         // ウインカーの点滅の、点いている側か
-        public float distanceM;      // 配送先までの距離（m）
-        public float timeLeftSec;    // 納期までの残り（秒。マイナスは超過）
     }
 
     /// <summary>
     /// 走行中の計器盤（画面の下の中央、メーターフードに入れる）。国産の大型トラックによくある並び：
     ///   ・左に大きいタコメーター（0〜3500 回転、2800 から赤）、右に大きい速度計（0〜160km/h、100 から赤。下に数字も）
     ///   ・間に小さい計器：燃料（E〜F）、水温（C〜H。車両損傷が大きいと上がる）、エアー圧（0〜10。ブレーキを使うと下がり、離すと戻る）
-    ///   ・上の端に、ウインカーの矢印と警告灯（給油・駐車・排気）
-    ///   ・真ん中の下に、表示画面（配送先までの距離・納期までの残り）
+    ///   ・上の端に、ウインカーの矢印と警告灯（給油・駐車・排気・エンジン）
+    ///   ・メーターフードは真ん中を低くして、トラックの後ろの路面を見せる（配送先・納期はナビの帯 NaviArrivalBar）
     /// 水温・エアー圧は見た目だけ（遊びには効かない）。運転席の視点では車内の計器を見るので、DriveScene が隠す。
     /// 組み立てはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」（DriveSceneBuilder.BuildMeters）。
     /// </summary>
@@ -35,6 +33,8 @@ namespace DekotoraLegend
         public const float TachMax = 3500f;
         public const float SpeedMax = 160f;
         public const float AirMax = 10f;
+        /// <summary>この損傷からエンジンの力が落ちる（TruckController と同じ値）。エンジン警告灯を点ける。</summary>
+        public const float EngineWarnDamage = 60f;
 
         [Header("大きい計器")]
         [SerializeField] AnalogGauge tachGauge;
@@ -52,9 +52,7 @@ namespace DekotoraLegend
         [SerializeField] Graphic fuelLamp;
         [SerializeField] Graphic parkLamp;
         [SerializeField] Graphic exhaustLamp;
-
-        [Header("表示画面")]
-        [SerializeField] Text displayText;
+        [SerializeField] Graphic engineLamp;
 
         [Header("ランプの色")]
         public Color arrowOn = new Color(0.25f, 1f, 0.42f, 1f);
@@ -81,7 +79,6 @@ namespace DekotoraLegend
         float water = -1f, air = -1f;
         bool wasBraking;
         int shownKmh = -1;
-        int shownDist = -1, shownSec = int.MinValue;
 
         /// <summary>計器に今の値を出す。</summary>
         public void Show(MeterValues v)
@@ -119,26 +116,12 @@ namespace DekotoraLegend
 
             // ---- 警告灯 ----
             SetLamp(parkLamp, v.handbrake, redOn);
+            SetLamp(engineLamp, v.damage >= EngineWarnDamage, amberOn);   // 損傷が大きく、エンジンの力が落ちている
             SetLamp(exhaustLamp, v.pedal <= 0.05f && v.kmh > 20f, greenOn);   // アクセルを離して走っている間は排気ブレーキが効く（見た目だけ）
             bool l = v.blinkOn && (v.blinker == Blinker.Left || v.blinker == Blinker.Hazard);
             bool r = v.blinkOn && (v.blinker == Blinker.Right || v.blinker == Blinker.Hazard);
             if (leftArrow != null) leftArrow.color = l ? arrowOn : arrowOff;
             if (rightArrow != null) rightArrow.color = r ? arrowOn : arrowOff;
-
-            // ---- 表示画面（変わったときだけ書き直す）----
-            if (displayText != null)
-            {
-                int dist = Mathf.RoundToInt(v.distanceM / 100f);   // 0.1km 刻み
-                int sec = Mathf.FloorToInt(v.timeLeftSec);
-                if (dist != shownDist || sec != shownSec)
-                {
-                    shownDist = dist;
-                    shownSec = sec;
-                    string d = "配送先　" + (dist / 10f).ToString("F1") + "km";
-                    string t = sec >= 0 ? "納期まで　" + FlowUI.Time(sec) : "<color=#ff6655>納期超過　" + FlowUI.Time(-sec) + "</color>";
-                    displayText.text = d + "\n" + t;
-                }
-            }
         }
 
         void SetLamp(Graphic g, bool on, Color onColor)

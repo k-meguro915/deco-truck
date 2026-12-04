@@ -32,8 +32,10 @@ namespace DekotoraLegend
         [SerializeField] UnityEngine.UI.Image fatigueOverlay;
 
         [Header("計器")]
-        [Tooltip("下の中央の計器盤（タコメーター・速度計・燃料・水温・エアー圧・警告灯・表示画面）。運転席の視点では隠す")]
+        [Tooltip("下の中央の計器盤（タコメーター・速度計・燃料・水温・エアー圧・警告灯）。運転席の視点では隠す")]
         [SerializeField] DriveMeters meters;
+        [Tooltip("左上のデジタコ（荷物・損傷・疲労・急な操作の警告）")]
+        [SerializeField] DigitacoPanel digitaco;
         [Tooltip("文字の計器（計器盤のある画面では、速度・燃料・ウインカー・納期・距離の行は無いか隠してある）")]
         [SerializeField] Text timeText;
         [SerializeField] Text distanceText;
@@ -48,6 +50,8 @@ namespace DekotoraLegend
         [Tooltip("右上の地図の枠（運転席の視点では隠す）")]
         [SerializeField] GameObject naviFrame;
         [SerializeField] UnityEngine.UI.RawImage naviMap;
+        [Tooltip("地図の下の到着情報の帯（配送先までの距離・納期までの残り）")]
+        [SerializeField] NaviArrivalBar naviArrival;
         [SerializeField] GameObject cuePanel;
         [SerializeField] Text cueArrowText;
         [SerializeField] Text cueText;
@@ -122,7 +126,7 @@ namespace DekotoraLegend
             state = gm.State;
             job = gm.Job;
             if (sceneCamera == null) sceneCamera = Camera.main;
-            if (timeText == null && meters == null)
+            if (timeText == null && meters == null && digitaco == null)
                 Debug.LogWarning("[DriveScene] 走行の UI がありません。メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作ってください。");
 
             NaviMap.ClearMapData();
@@ -540,6 +544,27 @@ namespace DekotoraLegend
             SetText(damageText, Gauge("車両損傷", state.damage, state.damage >= 60f, "%"));
             SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"));
             SetText(fatigueText, Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"));
+            if (digitaco != null)
+            {
+                SetActive(digitaco.gameObject, driving);
+                if (driving)
+                {
+                    ServiceZone zone = ServiceZone.Current;
+                    digitaco.Show(new DigitacoValues
+                    {
+                        cargo = truck.CargoIntegrity,
+                        strapped = truck.CargoStrapped,
+                        damage = state.damage,
+                        fatigue = state.fatigue,
+                        fatigueWarn = Tuning.FatigueEffectStart,
+                        velocity = truck.Body.linearVelocity,
+                        forward = truck.transform.forward,
+                        right = truck.transform.right,
+                        moving = truck.SpeedKmh > 1f,
+                        resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
+                    });
+                }
+            }
             if (meters != null)
             {
                 bool showMeters = driving && !cabin;   // 運転席の視点では車内の計器を見る
@@ -556,8 +581,6 @@ namespace DekotoraLegend
                         handbrake = truck.ControlEnabled && GameInput.Handbrake,
                         blinker = signals.Mode,
                         blinkOn = signals.LampOn,
-                        distanceM = remainingDistance,
-                        timeLeftSec = remain,
                     });
             }
 
@@ -574,6 +597,7 @@ namespace DekotoraLegend
 
             // ナビ（右上の地図は追従視点のときだけ。運転席視点では車内のナビ画面を見る）
             SetActive(naviFrame, driving && !cabin);
+            if (naviArrival != null && driving && !cabin) naviArrival.Show(remainingDistance, remain);
             UpdateCue(driving);
 
             // 操作説明：運転席の視点では、前が見えるよう切り替えてから数秒だけ出す

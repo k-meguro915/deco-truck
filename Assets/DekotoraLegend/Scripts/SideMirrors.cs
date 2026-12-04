@@ -10,7 +10,10 @@ namespace DekotoraLegend
     /// </summary>
     public class SideMirrors : MonoBehaviour
     {
-        const int TexWidth = 720, TexHeight = 480;   // 表示枠と同じ 3:2
+        // 実際のトラックのミラーと同じ縦長（5:9）。画面の枠（200×360）とキャブ横の鏡面（0.24×0.44）の両方に合う
+        const int TexWidth = 400, TexHeight = 720;
+        const float MirrorFov = 54f;                 // 縦の画角（縦長なので、横はおよそ 33 度）
+        const float MirrorPitch = 5f;                // 下を向ける角度（下の方に車体の横と路面が映る）
         const float OutwardYaw = 14f;                // 外側へ向ける角度（車体の側面が内側の端に少し映る）
 
         public RenderTexture LeftTexture { get; private set; }
@@ -56,12 +59,12 @@ namespace DekotoraLegend
             // キャブ横のミラー（鏡面のすぐ後ろ）から後ろを映す
             go.transform.localPosition = new Vector3(side * MirrorX, MirrorY, MirrorZ - 0.06f);
             // 真後ろ (yaw 180) から外側へ少し振り、わずかに下を向ける
-            go.transform.localRotation = Quaternion.Euler(3f, 180f - side * OutwardYaw, 0f);
+            go.transform.localRotation = Quaternion.Euler(MirrorPitch, 180f - side * OutwardYaw, 0f);
 
             Camera c = go.AddComponent<Camera>();
             c.targetTexture = rt;
             c.cullingMask = ~((1 << NightVisuals.WetLayer) | (1 << NaviMap.NaviLayer));   // 濡れた路面の重ね描きは本カメラ専用
-            c.fieldOfView = 36f;
+            c.fieldOfView = MirrorFov;
             c.nearClipPlane = 0.3f;
             c.farClipPlane = 320f;
             c.clearFlags = CameraClearFlags.SolidColor;

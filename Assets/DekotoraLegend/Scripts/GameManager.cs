@@ -1780,8 +1780,8 @@ namespace DekotoraLegend
             bool cabin = cam != null && cam.mode == CameraMode.Cabin;
             if (mirrorsOn && mirrors != null && !cabin)
             {
-                const float mw = 360f, mh = 240f;
-                float my = cabin ? 470f : h - mh - 110f;
+                const float mw = 200f, mh = 360f;   // 実際のトラックのミラーと同じ縦長（SideMirrors の映像も 5:9）
+                float my = cabin ? 470f : h - mh - 24f;
                 DrawMirror(new Rect(28f, my, mw, mh), mirrors.LeftTexture, "左ミラー");
                 DrawMirror(new Rect(w - mw - 28f, my, mw, mh), mirrors.RightTexture, "右ミラー");
             }
