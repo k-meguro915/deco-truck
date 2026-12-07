@@ -1,4 +1,4 @@
-// シーンに置く UI（uGUI）を作るときの共通の部品（エディタ専用）
+﻿// シーンに置く UI（uGUI）を作るときの共通の部品（エディタ専用）
 // タイトル・車庫などのシーンを作るスクリプトが同じ見た目・同じ作り方になるよう、ここにまとめる。
 // 文字は標準の Text（Unity の標準フォント。日本語は OS のフォントで代わりに表示される）。
 using System.IO;
@@ -262,7 +262,7 @@ public static class UiFactory
         return t;
     }
 
-    static UnityEngine.UI.ColorBlock ButtonColors(UnityEngine.UI.ColorBlock cb)
+    public static UnityEngine.UI.ColorBlock ButtonColors(UnityEngine.UI.ColorBlock cb)
     {
         cb.normalColor = new Color(0.14f, 0.15f, 0.22f);
         cb.highlightedColor = new Color(0.78f, 0.2f, 0.15f);

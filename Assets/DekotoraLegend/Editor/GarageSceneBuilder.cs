@@ -1,4 +1,4 @@
-// 車庫（Garage シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
+﻿// 車庫（Garage シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
 // ・メニュー「デコトラ・レジェンド → 車庫の UI を作る」で Garage.unity を開いて作り、保存する
 // ・一覧の1行（案件・パーツ・見出し・ステータス）は Assets/DekotoraLegend/UI/Garage のプレハブ
 // ・建物の材質は Assets/DekotoraLegend/Materials/Garage に保存する
@@ -24,7 +24,8 @@ public static class GarageSceneBuilder
     const string BuildingName = "GarageBuilding";
     const string PrefabFolder = "Assets/DekotoraLegend/UI/Garage";
     const string MaterialFolder = "Assets/DekotoraLegend/Materials/Garage";
-    const string CustomizeNote = "持っているパーツの付け外し、修理・給油・休憩";
+    const string CustomizeNote = "持っているパーツの付け外し、修理・給油";
+    const string OldCustomizeNote = "持っているパーツの付け外し、修理・給油・休憩";
 
     internal static readonly Color[] StatColors =
     {
@@ -95,8 +96,17 @@ public static class GarageSceneBuilder
         }
         if (EnsureCustomize(canvasGo.transform, controller, rebuildCustomize)) changed = true;
         if (AddHub(canvasGo.transform, controller)) changed = true;
+        if (EnsureStatusCard(canvasGo.transform, controller)) changed = true;
+        if (EnsureRestOnHub(canvasGo.transform)) changed = true;
+        if (EnsureJobDetail(canvasGo.transform, controller)) changed = true;
+        if (EnsureLoadingGui(canvasGo.transform, controller)) changed = true;
+        if (TidyLoading(canvasGo.transform, controller)) changed = true;
 
         SerializedObject so = new SerializedObject(controller);
+        // 依頼の一覧の1件（前の版のプレハブなら作り直すので、つなぎ直す）
+        JobItemView jobItem = JobItemPrefab();
+        if (so.FindProperty("jobItemPrefab").objectReferenceValue != jobItem) changed = true;
+        UiFactory.SetRef(so, "jobItemPrefab", jobItem);
         UiFactory.SetRef(so, "truckSpot", spot);
         UiFactory.SetRef(so, "sceneCamera", cam);
         so.ApplyModifiedPropertiesWithoutUndo();
@@ -265,51 +275,7 @@ public static class GarageSceneBuilder
         // ---- ② カスタマイズ（ショップと同じ配置。Build の EnsureCustomize が置く）----
 
         // ---- ③ 積み込み ----
-        RectTransform loading = LeftPanel("LoadingPanel", canvas);
-        UiFactory.Para("HeaderText", loading, "積み込み", UiFactory.TitleSize, Color.white, true);
-        Text jobText = UiFactory.Para("JobText", loading, "案件名　荷物：-", UiFactory.BodySize, Color.white);
-        UiFactory.Para("BalanceHeader", loading, "重量配分", UiFactory.HeadSize, Color.white, true);
-        RectTransform balanceRow = UiFactory.Child("BalanceRow", loading);
-        UiFactory.Height(balanceRow, 56f);
-        UnityEngine.UI.HorizontalLayoutGroup h = balanceRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-        h.spacing = 10f;
-        h.childControlWidth = true;
-        h.childControlHeight = true;
-        h.childForceExpandWidth = true;
-        h.childForceExpandHeight = true;
-        UnityEngine.UI.ToggleGroup group = balanceRow.gameObject.AddComponent<UnityEngine.UI.ToggleGroup>();
-        group.allowSwitchOff = false;
-        string[] balanceNames = { "前寄り", "中央", "後ろ寄り" };
-        UnityEngine.UI.Toggle[] balance = new UnityEngine.UI.Toggle[3];
-        for (int i = 0; i < 3; i++)
-        {
-            balance[i] = UiFactory.Toggle("Balance" + (LoadBalance)i, balanceRow, balanceNames[i], 52f, 26, i == (int)LoadBalance.Center);
-            balance[i].group = group;
-        }
-        UnityEventTools.AddPersistentListener(balance[0].onValueChanged, controller.SetBalanceFront);
-        UnityEventTools.AddPersistentListener(balance[1].onValueChanged, controller.SetBalanceCenter);
-        UnityEventTools.AddPersistentListener(balance[2].onValueChanged, controller.SetBalanceRear);
-        Text balanceNote = UiFactory.Para("BalanceNoteText", loading, "バランス型。迷ったらこれ。", UiFactory.SmallSize, UiFactory.SmallColor);
-        UiFactory.Para("StrapHeader", loading, "荷崩れ対策", UiFactory.HeadSize, Color.white, true);
-        UnityEngine.UI.Toggle strap = UiFactory.Toggle("StrapToggle", loading, "固定ベルトを使う", 52f, 26, false);
-        UnityEventTools.AddPersistentListener(strap.onValueChanged, controller.SetStrapped);
-        UiFactory.Para("StrapNoteText", loading, "荷物へのダメージを半分にする。壊れやすい荷物ほど効果が大きい。", UiFactory.SmallSize, UiFactory.SmallColor);
-        Text summary = UiFactory.Para("SummaryText", loading, "納期 -　報酬 -　届け先 -", UiFactory.BodySize, Color.white);
-        UiFactory.Spacer(loading, 12f);
-        Text fuelWarning = UiFactory.Para("FuelWarningText", loading, "燃料が少ない。ガス欠になると配送失敗。", UiFactory.BodySize, UiFactory.Warn);
-        UnityEngine.UI.Button depart = UiFactory.Button("DepartButton", loading, "出発する", 64f, 34);
-        UiFactory.Para("ControlsText", loading,
-            "操作：W/S または ↑/↓ = アクセル・ブレーキ（停止中のSで後退）　A/D または ←/→ = ハンドル\nSpace = サイドブレーキ　C = 視点切替　M = BGM　F = 撮影　Esc = 一時停止",
-            UiFactory.SmallSize, UiFactory.SmallColor);
-        UnityEventTools.AddPersistentListener(depart.onClick, controller.Depart);
-        UiFactory.SetRef(so, "loadingPanel", loading.gameObject);
-        UiFactory.SetRef(so, "jobText", jobText);
-        UiFactory.SetRefs(so, "balanceToggles", balance);
-        UiFactory.SetRef(so, "balanceNoteText", balanceNote);
-        UiFactory.SetRef(so, "strapToggle", strap);
-        UiFactory.SetRef(so, "summaryText", summary);
-        UiFactory.SetRef(so, "fuelWarningText", fuelWarning);
-        UiFactory.SetRef(so, "departButton", depart);
+        BuildLoadingPanel(canvas, controller, so);
 
         // ---- お知らせ（上のほう。カスタマイズのビュー操作を置くとき、案内の下へずらす）----
         RectTransform toast = UiFactory.Child("Toast", canvas);
@@ -548,7 +514,9 @@ public static class GarageSceneBuilder
 
         // ---- 積み込み：依頼一覧へ戻る ----
         Transform loading = canvas.Find("LoadingPanel");
-        if (loading != null && Rewire(loading, "BackToJobsButton", "BackToPrepButton", "依頼一覧に戻る", controller.ShowJobs)) added = true;
+        // （今の積み込みの画面は、下のボタンの列に「依頼一覧に戻る」を持っているので足さない）
+        if (loading != null && loading.GetComponent<LoadingView>() == null
+            && Rewire(loading, "BackToJobsButton", "BackToPrepButton", "依頼一覧に戻る", controller.ShowJobs)) added = true;
 
         so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -592,6 +560,282 @@ public static class GarageSceneBuilder
         return true;
     }
 
+    // =====================================================================
+    // 依頼の一覧の上の「出発前の確認」カード（所持金・天気・燃料・損傷・疲労と、会社の成績の1行）
+    // =====================================================================
+
+    /// <summary>
+    /// ハブメニューにカードが無ければ、見出しのすぐ下に置く（前の版で依頼の一覧の上に作ったカードは、ハブへ移す）。
+    /// カードが入るように、ハブのパネルを依頼の一覧と同じ幅に広げ、ボタンの高さと間を少し詰める。置いたら true。
+    /// </summary>
+    static bool EnsureStatusCard(Transform canvas, GarageScene controller)
+    {
+        Transform hub = canvas.Find("HubPanel");
+        if (hub == null) return false;
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("statusCard");
+        GarageStatusCard card = refProp != null ? refProp.objectReferenceValue as GarageStatusCard : null;
+        if (card != null && card.transform.parent == hub) return false;
+
+        Transform jobs = canvas.Find("JobsPanel");
+        if (card == null && jobs != null)
+        {
+            Transform old = jobs.Find("StatusCard");
+            if (old != null) card = old.GetComponent<GarageStatusCard>();
+        }
+        bool moved = card != null;
+        if (card != null) card.transform.SetParent(hub, false);
+        else card = BuildStatusCard(hub);
+        Transform header = hub.Find("HeaderText");
+        card.transform.SetSiblingIndex(header != null ? header.GetSiblingIndex() + 1 : 0);
+
+        // 依頼の一覧には、前の文字の天気の行を戻す
+        Transform weather = jobs != null ? jobs.Find("WeatherText") : null;
+        if (weather != null) weather.gameObject.SetActive(true);
+
+        // ハブを広げ、縦に収まるように詰める
+        RectTransform hubRt = (RectTransform)hub;
+        if (hubRt.offsetMax.x < 900f) hubRt.offsetMax = new Vector2(900f, hubRt.offsetMax.y);
+        UnityEngine.UI.VerticalLayoutGroup v = hub.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        if (v != null && v.spacing > 12f) v.spacing = 12f;
+        foreach (string name in new[] { "JobsButton", "CustomizeButton", "ShopButton" })
+        {
+            Transform b = hub.Find(name);
+            UnityEngine.UI.LayoutElement le = b != null ? b.GetComponent<UnityEngine.UI.LayoutElement>() : null;
+            if (le != null && le.preferredHeight > 72f) UiFactory.Height(le, 72f);
+        }
+
+        UiFactory.SetRef(so, "statusCard", card);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[GarageSceneBuilder] 「出発前の確認」カードをハブメニューの見出しの下に" + (moved ? "移しました（依頼の一覧からは外しました）。" : "作りました。"));
+        return true;
+    }
+
+    /// <summary>
+    /// 「仮眠と食事」のボタンを、カスタマイズの整備・補給からハブの確認カードのすぐ下へ移す（つなぎ先はそのまま）。
+    /// ハブに収まるように、ボタンの高さと間をもう少し詰める。移したら true。
+    /// </summary>
+    static bool EnsureRestOnHub(Transform canvas)
+    {
+        Transform hub = canvas.Find("HubPanel");
+        Transform prep = canvas.Find("PrepPanel");
+        Transform rest = prep != null ? prep.Find("RestButton") : null;
+        if (hub == null || rest == null) return false;   // もう移してある（カスタマイズを作り直したときは、また移す）
+        Transform oldOnHub = hub.Find("RestButton");
+        if (oldOnHub != null) Object.DestroyImmediate(oldOnHub.gameObject);
+
+        rest.SetParent(hub, false);
+        Transform after = hub.Find("StatusCard");
+        if (after == null) after = hub.Find("HeaderText");
+        rest.SetSiblingIndex(after != null ? after.GetSiblingIndex() + 1 : 0);
+        UiFactory.Height(rest, 52f);
+        Text label = rest.GetComponentInChildren<Text>(true);
+        if (label != null) label.fontSize = 22;
+
+        UnityEngine.UI.VerticalLayoutGroup v = hub.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        if (v != null && v.spacing > 10f) v.spacing = 10f;
+        foreach (string name in new[] { "JobsButton", "CustomizeButton", "ShopButton" })
+        {
+            Transform b = hub.Find(name);
+            UnityEngine.UI.LayoutElement le = b != null ? b.GetComponent<UnityEngine.UI.LayoutElement>() : null;
+            if (le != null && le.preferredHeight > 64f) UiFactory.Height(le, 64f);
+        }
+        Transform note = hub.Find("CustomizeNoteText");
+        Text noteText = note != null ? note.GetComponent<Text>() : null;
+        if (noteText != null && noteText.text == OldCustomizeNote) noteText.text = CustomizeNote;
+        Debug.Log("[GarageSceneBuilder] 「仮眠と食事」のボタンを、カスタマイズからハブ（確認カードの下）へ移しました。");
+        return true;
+    }
+
+    const float CardHeight = 248f;
+    static readonly Color CardBack = new Color(0.07f, 0.08f, 0.12f, 1f);
+    static readonly Color CardLine = new Color(0.25f, 0.27f, 0.34f, 1f);
+
+    /// <summary>カード（幅はパネルいっぱい。中は左上の隅から測って置く。幅 804 を目安に組む）。</summary>
+    static GarageStatusCard BuildStatusCard(Transform parent)
+    {
+        RectTransform root = UiFactory.Child("StatusCard", parent);
+        UiFactory.Height(root, CardHeight);
+        UiFactory.Fill(root, CardBack, true);
+        GarageStatusCard card = root.gameObject.AddComponent<GarageStatusCard>();
+        Color small = UiFactory.SmallColor;
+
+        Txt(root, "CardTitle", "出発前の確認", 16f, 6f, 200f, 22f, 16, FontStyle.Normal, new Color(0.55f, 0.58f, 0.66f));
+
+        // ---- 1段目：所持金（左）・天気（右）----
+        Box(root, "Coin", 16f, 42f, 54f, 54f, new Color(1f, 0.78f, 0.25f), true);
+        Box(root, "CoinInner", 21f, 47f, 44f, 44f, new Color(0.93f, 0.66f, 0.15f), true);
+        Txt(root, "CoinMark", "¥", 16f, 42f, 54f, 54f, 30, FontStyle.Bold, new Color(0.45f, 0.28f, 0.02f), TextAnchor.MiddleCenter);
+        Txt(root, "MoneyName", "所持金", 84f, 32f, 120f, 22f, 17, FontStyle.Normal, small);
+        Text money = Txt(root, "MoneyText", "¥0", 84f, 52f, 330f, 54f, 44, FontStyle.Bold, new Color(1f, 0.85f, 0.35f));
+        Box(root, "LineV", 424f, 36f, 2f, 72f, CardLine);
+
+        GameObject[] icons = WeatherIcons(root, 442f, 38f);
+        Txt(root, "WeatherName", "今夜の天気", 528f, 32f, 140f, 22f, 17, FontStyle.Normal, small);
+        Text weatherName = Txt(root, "WeatherText", "晴れ", 528f, 54f, 120f, 46f, 34, FontStyle.Bold, Color.white);
+        Text weatherNote = Txt(root, "WeatherNote", "走りやすい夜", 650f, 40f, 150f, 64f, 17, FontStyle.Normal, small);
+        weatherNote.alignment = TextAnchor.MiddleLeft;
+
+        Box(root, "Line1", 16f, 118f, 772f, 2f, CardLine);
+
+        // ---- 2段目：燃料・損傷・疲労 ----
+        const float cellY = 126f, artY = 158f;
+        float x = 16f;
+        Txt(root, "FuelName", "燃料", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
+        Text fuelText = Txt(root, "FuelText", "40/40L", x + 60f, cellY - 2f, 180f, 30f, 26, FontStyle.Bold, Color.white, TextAnchor.MiddleRight);
+        Txt(root, "FuelE", "E", x, artY, 16f, 26f, 18, FontStyle.Bold, small, TextAnchor.MiddleCenter);
+        UnityEngine.UI.Image[] segs = new UnityEngine.UI.Image[10];
+        for (int i = 0; i < segs.Length; i++)
+            segs[i] = Box(root, "FuelSeg" + (i + 1), x + 22f + i * 19f, artY + 1f, 15f, 24f, new Color(0.29f, 0.89f, 0.48f), true);
+        Txt(root, "FuelF", "F", x + 210f, artY, 16f, 26f, 18, FontStyle.Bold, small, TextAnchor.MiddleCenter);
+        Box(root, "LineV2", 264f, 128f, 2f, 64f, CardLine);
+
+        x = 284f;
+        Txt(root, "DamageName", "損傷", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
+        Color g = new Color(0.29f, 0.89f, 0.48f);
+        UnityEngine.UI.Image[] parts =
+        {
+            Box(root, "TruckCab", x + 2f, artY + 4f, 26f, 24f, g, true),
+            Box(root, "TruckBox", x + 30f, artY - 4f, 64f, 32f, g),
+            Box(root, "TruckWheel1", x + 7f, artY + 24f, 12f, 12f, g, true),
+            Box(root, "TruckWheel2", x + 52f, artY + 24f, 12f, 12f, g, true),
+            Box(root, "TruckWheel3", x + 74f, artY + 24f, 12f, 12f, g, true),
+        };
+        Text damageText = Txt(root, "DamageText", "0%", x + 110f, artY - 10f, 120f, 46f, 34, FontStyle.Bold, Color.white);
+        Box(root, "LineV3", 524f, 128f, 2f, 64f, CardLine);
+
+        x = 544f;
+        Txt(root, "FatigueName", "疲労", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
+        UnityEngine.UI.Image[] cups = new UnityEngine.UI.Image[10];   // 本体と取っ手の組
+        Color cupColor = new Color(0.91f, 0.69f, 0.29f);
+        for (int i = 0; i < 5; i++)
+        {
+            float cx = x + i * 27f;
+            cups[i * 2] = Box(root, "Cup" + (i + 1), cx, artY + 4f, 16f, 22f, cupColor, true);
+            cups[i * 2 + 1] = Box(root, "CupHandle" + (i + 1), cx + 16f, artY + 9f, 6f, 10f, cupColor, true);
+        }
+        Text fatigueText = Txt(root, "FatigueText", "0%", x + 146f, artY - 10f, 100f, 46f, 34, FontStyle.Bold, Color.white);
+
+        Box(root, "Line2", 16f, 204f, 772f, 2f, CardLine);
+
+        // ---- 3段目：会社の成績（1行）----
+        const float rowY = 210f;
+        Txt(root, "TrustName", "信頼", 16f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
+        Text stars = Txt(root, "TrustStars", "★★★★★", 64f, rowY, 130f, 32f, 22, FontStyle.Normal, Color.white);
+        Text trustText = Txt(root, "TrustText", "0", 196f, rowY, 50f, 32f, 20, FontStyle.Bold, Color.white);
+        Txt(root, "PopularityName", "人気", 268f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
+        Box(root, "PopularityMeter", 318f, rowY + 10f, 160f, 12f, new Color(0.2f, 0.21f, 0.25f), true);
+        RectTransform fill = UiFactory.Child("PopularityFill", root.Find("PopularityMeter"));
+        UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0.3f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+        UiFactory.Fill(fill, new Color(1f, 0.42f, 0.62f), true);
+        Text popText = Txt(root, "PopularityText", "0", 488f, rowY, 60f, 32f, 20, FontStyle.Bold, Color.white);
+        Txt(root, "DeliveriesName", "配送", 572f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
+        Text deliveries = Txt(root, "DeliveriesText", "0件", 622f, rowY, 120f, 32f, 24, FontStyle.Bold, Color.white);
+
+        SerializedObject so = new SerializedObject(card);
+        UiFactory.SetRef(so, "moneyText", money);
+        UiFactory.SetRefs(so, "weatherIcons", icons);
+        UiFactory.SetRef(so, "weatherName", weatherName);
+        UiFactory.SetRef(so, "weatherNote", weatherNote);
+        UiFactory.SetRefs(so, "fuelSegments", segs);
+        UiFactory.SetRef(so, "fuelText", fuelText);
+        UiFactory.SetRefs(so, "truckParts", parts);
+        UiFactory.SetRef(so, "damageText", damageText);
+        UiFactory.SetRefs(so, "cups", cups);
+        UiFactory.SetRef(so, "fatigueText", fatigueText);
+        UiFactory.SetRef(so, "trustStars", stars);
+        UiFactory.SetRef(so, "trustText", trustText);
+        UiFactory.SetRef(so, "popularityFill", fill);
+        UiFactory.SetRef(so, "popularityText", popText);
+        UiFactory.SetRef(so, "deliveriesText", deliveries);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return card;
+    }
+
+    /// <summary>天気の絵（72×64）。WeatherKind の順に1つずつ作り、GarageStatusCard が今夜の天気の1つだけを出す。</summary>
+    static GameObject[] WeatherIcons(RectTransform root, float x, float y)
+    {
+        RectTransform box = UiFactory.Child("WeatherIcon", root);
+        Place(box, x, y, 72f, 64f);
+        Color cloud = new Color(0.62f, 0.66f, 0.74f), lightCloud = new Color(0.78f, 0.8f, 0.86f);
+        Color drop = new Color(0.45f, 0.72f, 1f), moon = new Color(1f, 0.92f, 0.6f);
+        GameObject[] icons = new GameObject[5];
+
+        // 晴れ（夜なので月と星）
+        RectTransform clear = IconRoot(box, "Clear");
+        Box(clear, "Moon", 14f, 10f, 42f, 42f, moon, true);
+        Box(clear, "MoonShade", 28f, 4f, 38f, 38f, CardBack, true);
+        Box(clear, "Star1", 54f, 44f, 5f, 5f, moon, true);
+        Box(clear, "Star2", 62f, 24f, 4f, 4f, moon, true);
+        icons[(int)WeatherKind.Clear] = clear.gameObject;
+
+        // 雨（雲としずく）
+        RectTransform rain = IconRoot(box, "Rain");
+        Cloud(rain, cloud);
+        for (int i = 0; i < 4; i++) Box(rain, "Drop" + (i + 1), 14f + i * 13f, 44f + (i % 2) * 6f, 4f, 12f, drop, true);
+        icons[(int)WeatherKind.Rain] = rain.gameObject;
+
+        // 雨上がり（明るい雲と水たまり）
+        RectTransform after = IconRoot(box, "AfterRain");
+        Box(after, "Moon", 42f, 2f, 24f, 24f, moon, true);
+        Cloud(after, lightCloud);
+        Box(after, "Puddle", 12f, 52f, 48f, 6f, drop, true);
+        icons[(int)WeatherKind.AfterRain] = after.gameObject;
+
+        // 霧（横の帯）
+        RectTransform fog = IconRoot(box, "Fog");
+        for (int i = 0; i < 4; i++) Box(fog, "Band" + (i + 1), 6f + (i % 2) * 8f, 10f + i * 13f, 56f, 7f, lightCloud, true);
+        icons[(int)WeatherKind.Fog] = fog.gameObject;
+
+        // 雪（雲と白い粒）
+        RectTransform snow = IconRoot(box, "Snow");
+        Cloud(snow, cloud);
+        for (int i = 0; i < 4; i++) Box(snow, "Flake" + (i + 1), 12f + i * 13f, 44f + (i % 2) * 7f, 7f, 7f, Color.white, true);
+        icons[(int)WeatherKind.Snow] = snow.gameObject;
+
+        for (int i = 1; i < icons.Length; i++) icons[i].SetActive(false);
+        return icons;
+    }
+
+    static RectTransform IconRoot(RectTransform box, string name)
+    {
+        RectTransform rt = UiFactory.Child(name, box);
+        UiFactory.Stretch(rt);
+        return rt;
+    }
+
+    static void Cloud(RectTransform parent, Color c)
+    {
+        Box(parent, "CloudBase", 6f, 20f, 60f, 22f, c, true);
+        Box(parent, "CloudTop", 18f, 6f, 30f, 30f, c, true);
+        Box(parent, "CloudSide", 38f, 14f, 22f, 22f, c, true);
+    }
+
+    static readonly Vector2 TopLeft = new Vector2(0f, 1f);
+
+    /// <summary>左上の隅から右へ x、下へ y の所に、幅 w・高さ h で置く。</summary>
+    static void Place(RectTransform rt, float x, float y, float w, float h)
+    {
+        UiFactory.Anchor(rt, TopLeft, TopLeft, TopLeft, new Vector2(x, -y), new Vector2(w, h));
+    }
+
+    /// <summary>四角（rounded なら角丸）。</summary>
+    static UnityEngine.UI.Image Box(Transform parent, string name, float x, float y, float w, float h, Color c, bool rounded = false)
+    {
+        RectTransform rt = UiFactory.Child(name, parent);
+        Place(rt, x, y, w, h);
+        return UiFactory.Fill(rt, c, rounded);
+    }
+
+    /// <summary>1行の文字（左寄せ）。</summary>
+    static Text Txt(Transform parent, string name, string text, float x, float y, float w, float h, int size, FontStyle style, Color c,
+        TextAnchor align = TextAnchor.MiddleLeft)
+    {
+        Text t = UiFactory.Label(name, parent, text, size, style, c, align);
+        Place(t.rectTransform, x, y, w, h);
+        return t;
+    }
+
     /// <summary>左側の大きいパネル（幅 860、上の帯の下から画面の下まで）。</summary>
     internal static RectTransform LeftPanel(string name, Transform canvas)
     {
@@ -623,18 +867,510 @@ public static class GarageSceneBuilder
         return rt;
     }
 
+    /// <summary>
+    /// 依頼の一覧の1件（1件を1枚の札に）。前の版の文字だけのプレハブなら、同じ場所に作り直す
+    /// （プレハブの中の参照が変わるので、Build が GarageScene の jobItemPrefab をつなぎ直す）。
+    /// 中は左上の隅から測って置き、右の報酬とボタンは右上の隅から測る（幅は一覧に合わせて伸びる。786 を目安に組む）。
+    /// </summary>
     static JobItemView JobItemPrefab()
     {
         JobItemView existing = LoadPrefab<JobItemView>("JobItem");
-        if (existing != null) return existing;
-        RectTransform rt = ItemRoot("JobItem");
+        if (existing != null && existing.rewardText != null) return existing;
+        UiFactory.EnsureFolder(PrefabFolder);
+
+        RectTransform rt = UiFactory.Child("JobItem", null);
+        UnityEngine.UI.Image back = UiFactory.Fill(rt, UiFactory.ItemColor, true);
+        back.raycastTarget = true;   // マウスを乗せたら説明文を出す
         JobItemView v = rt.gameObject.AddComponent<JobItemView>();
-        v.titleText = UiFactory.Para("TitleText", rt, "案件名　<color=#ffe08a>¥0</color>", UiFactory.HeadSize, Color.white, true);
-        v.detailText = UiFactory.Para("DetailText", rt, "届け先：-　荷物：-　納期：-　違約金：-", UiFactory.SmallSize, UiFactory.SmallColor);
-        v.descriptionText = UiFactory.Para("DescriptionText", rt, "案件の説明", UiFactory.SmallSize, UiFactory.SmallColor);
-        v.lockedText = UiFactory.Para("LockedText", rt, "人気 - 以上で受注できる", UiFactory.SmallSize, UiFactory.Warn);
-        v.acceptButton = UiFactory.Button("AcceptButton", rt, "この仕事を受ける → 車両準備", 48f, 24);
+        v.layout = UiFactory.Height(rt, v.height);
+        Color small = UiFactory.SmallColor;
+        Color chip = new Color(0.14f, 0.15f, 0.21f, 1f);
+
+        // ---- 左：荷物の絵・鍵 ----
+        Color iconBack = new Color(0.14f, 0.15f, 0.2f, 1f);
+        Box(rt, "IconBack", 14f, 14f, 72f, 72f, iconBack, true);
+        RectTransform cargo = UiFactory.Child("CargoIcon", rt);
+        Place(cargo, 14f, 14f, 72f, 72f);
+        Box(cargo, "Crate", 14f, 24f, 44f, 34f, new Color(0.79f, 0.6f, 0.36f), true);
+        Box(cargo, "Lid", 12f, 18f, 48f, 9f, new Color(0.62f, 0.45f, 0.25f), true);
+        Box(cargo, "Tape", 33f, 18f, 6f, 40f, new Color(0.95f, 0.88f, 0.7f));
+        RectTransform lockIcon = UiFactory.Child("LockIcon", rt);
+        Place(lockIcon, 14f, 14f, 72f, 72f);
+        Color lockColor = new Color(0.55f, 0.57f, 0.63f);
+        Box(lockIcon, "Shackle", 22f, 10f, 28f, 30f, lockColor, true);
+        Box(lockIcon, "ShackleHole", 27f, 15f, 18f, 25f, iconBack, true);
+        Box(lockIcon, "Body", 16f, 30f, 40f, 30f, lockColor, true);
+        Box(lockIcon, "Key", 33f, 40f, 6f, 10f, iconBack, true);
+        lockIcon.gameObject.SetActive(false);
+
+        // ---- 真ん中：件名と小さい札 ----
+        v.titleText = Txt(rt, "TitleText", "案件名", 100f, 8f, 480f, 40f, 28, FontStyle.Bold, Color.white);
+        UnityEngine.UI.Image dest = Box(rt, "DestChip", 100f, 52f, 276f, 30f, chip, true);
+        Box(dest.transform, "Pin", 10f, 11f, 9f, 9f, new Color(1f, 0.42f, 0.33f), true);
+        v.destText = Txt(dest.transform, "DestText", "届け先", 26f, 0f, 246f, 30f, 19, FontStyle.Normal, Color.white);
+        UnityEngine.UI.Image time = Box(rt, "TimeChip", 384f, 52f, 124f, 30f, chip, true);
+        v.timeText = Txt(time.transform, "TimeText", "納期 0:00", 0f, 0f, 124f, 30f, 19, FontStyle.Normal, Color.white, TextAnchor.MiddleCenter);
+
+        UnityEngine.UI.Image weight = Box(rt, "WeightChip", 100f, 88f, 176f, 30f, chip, true);
+        v.weightText = Txt(weight.transform, "WeightText", "0.0t", 10f, 0f, 58f, 30f, 19, FontStyle.Bold, Color.white);
+        v.weightSegments = new UnityEngine.UI.Graphic[5];
+        for (int i = 0; i < 5; i++)
+            v.weightSegments[i] = Box(weight.transform, "WeightSeg" + (i + 1), 70f + i * 19f, 8f, 15f, 14f, v.segOn, true);
+        UnityEngine.UI.Image frag = Box(rt, "FragilityChip", 284f, 88f, 224f, 30f, chip, true);
+        v.fragilityDots = new UnityEngine.UI.Graphic[3];
+        for (int i = 0; i < 3; i++)
+            v.fragilityDots[i] = Box(frag.transform, "FragilityDot" + (i + 1), 10f + i * 16f, 9f, 12f, 12f, v.normal, true);
+        v.fragilityText = Txt(frag.transform, "FragilityText", "ふつう", 62f, 0f, 160f, 30f, 19, FontStyle.Normal, Color.white);
+
+        // ---- 右：報酬・違約金・ボタン（受けられないときは解放の条件）----
+        v.rewardText = Txt(rt, "RewardText", "¥0", 0f, 0f, 0f, 0f, 32, FontStyle.Bold, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleRight);
+        PlaceRight(v.rewardText.rectTransform, 16f, 8f, 220f, 42f);
+        v.penaltyText = Txt(rt, "PenaltyText", "違約金 ¥0", 0f, 0f, 0f, 0f, 17, FontStyle.Normal, small, TextAnchor.MiddleRight);
+        PlaceRight(v.penaltyText.rectTransform, 16f, 50f, 220f, 22f);
+        v.acceptButton = UiFactory.Button("AcceptButton", rt, "受ける", 40f, 24);
+        PlaceRight((RectTransform)v.acceptButton.transform, 16f, 78f, 150f, 40f);
+        v.lockedText = Txt(rt, "LockedText", "人気 0 で解放", 0f, 0f, 0f, 0f, 17, FontStyle.Bold, UiFactory.Warn, TextAnchor.MiddleRight);
+        PlaceRight(v.lockedText.rectTransform, 16f, 78f, 240f, 22f);
+        v.lockedText.gameObject.SetActive(false);
+        UnityEngine.UI.Image meter = Box(rt, "LockMeter", 0f, 0f, 0f, 0f, new Color(0.22f, 0.24f, 0.3f), true);
+        PlaceRight(meter.rectTransform, 16f, 106f, 170f, 10f);
+        v.lockFill = UiFactory.Child("LockFill", meter.transform);
+        UiFactory.AnchorOffsets(v.lockFill, Vector2.zero, new Vector2(0.5f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+        UiFactory.Fill(v.lockFill, new Color(1f, 0.42f, 0.62f), true);
+        v.lockMeter = meter.gameObject;
+        v.lockMeter.SetActive(false);
+
+        // ---- 説明文（マウスを乗せたとき・選んだときだけ）----
+        v.descriptionText = UiFactory.Label("DescriptionText", rt, "案件の説明", 18, FontStyle.Normal, small, TextAnchor.MiddleLeft);
+        UiFactory.AnchorOffsets(v.descriptionText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(100f, -152f), new Vector2(-16f, -124f));
+        v.descriptionText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        v.descriptionText.verticalOverflow = VerticalWrapMode.Truncate;
+        v.descriptionText.gameObject.SetActive(false);
+
+        v.cargoIcon = cargo.gameObject;
+        v.lockIcon = lockIcon.gameObject;
+        if (existing != null) Debug.Log("[GarageSceneBuilder] 依頼の一覧の1件（JobItem）を、札の形（絵・小さい札・報酬とボタン）に作り直しました。");
         return SavePrefab<JobItemView>(rt.gameObject);
+    }
+
+    // =====================================================================
+    // 案件選択の B案：左に短い一覧、右に選んだ依頼の詳細
+    // =====================================================================
+
+    const float JobListWidth = 360f;
+
+    /// <summary>
+    /// 依頼パネルに詳細が無ければ、一覧（JobScroll）を左の列に寄せ、右に詳細を作る。作ったら true。
+    /// 前の版の札（JobItem）のプレハブはそのまま残す（GarageScene は詳細が無いときだけ札を使う）。
+    /// </summary>
+    static bool EnsureJobDetail(Transform canvas, GarageScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("jobDetail");
+        if (refProp != null && refProp.objectReferenceValue != null) return false;
+        Transform jobs = canvas.Find("JobsPanel");
+        RectTransform scroll = jobs != null ? jobs.Find("JobScroll") as RectTransform : null;
+        if (scroll == null) return false;
+        Transform oldBody = jobs.Find("JobBody");
+        if (oldBody != null && scroll.parent != oldBody) Object.DestroyImmediate(oldBody.gameObject);   // 作りかけ
+
+        RectTransform body = jobs.Find("JobBody") as RectTransform;
+        if (body == null)
+        {
+            body = UiFactory.Child("JobBody", jobs);
+            UnityEngine.UI.LayoutElement le = body.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+            le.minHeight = 300f;
+            le.flexibleHeight = 1f;
+            body.SetSiblingIndex(scroll.GetSiblingIndex());
+            scroll.SetParent(body, false);
+        }
+        UiFactory.AnchorOffsets(scroll, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(JobListWidth, 0f));
+        Transform oldDetail = body.Find("JobDetail");
+        if (oldDetail != null) Object.DestroyImmediate(oldDetail.gameObject);
+
+        JobDetailView detail = BuildJobDetail(body);
+        UiFactory.SetRef(so, "jobDetail", detail);
+        UiFactory.SetRef(so, "jobRowPrefab", JobRowPrefab());
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[GarageSceneBuilder] 案件選択を「左に短い一覧・右に詳細」（B案）にしました。");
+        return true;
+    }
+
+    /// <summary>右の詳細（縦にゆったり並べる）。</summary>
+    static JobDetailView BuildJobDetail(RectTransform parent)
+    {
+        RectTransform root = UiFactory.Child("JobDetail", parent);
+        UiFactory.AnchorOffsets(root, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(JobListWidth + 16f, 0f), Vector2.zero);
+        UiFactory.Fill(root, UiFactory.ItemColor, true);
+        JobDetailView v = root.gameObject.AddComponent<JobDetailView>();
+        Color small = UiFactory.SmallColor;
+
+        RectTransform body = UiFactory.Child("Body", root);
+        UiFactory.Stretch(body);
+        UiFactory.Vertical(body, 10f, new RectOffset(22, 22, 18, 18));
+        v.body = body.gameObject;
+
+        v.titleText = UiFactory.Para("TitleText", body, "案件名", UiFactory.HeadSize, Color.white, true);
+        v.weatherText = UiFactory.Para("WeatherText", body, "今夜は雨", 19, new Color(0.56f, 0.79f, 1f));
+
+        // ---- 道すじ：車庫 → 届け先 ----
+        RectTransform route = UiFactory.Child("Route", body);
+        UiFactory.Height(route, 76f);
+        Box(route, "GarageBox", 0f, 10f, 72f, 56f, new Color(0.18f, 0.19f, 0.26f), true);
+        Txt(route, "GarageText", "車庫", 0f, 10f, 72f, 56f, 20, FontStyle.Bold, small, TextAnchor.MiddleCenter);
+        Box(route, "RouteLine", 80f, 36f, 56f, 4f, new Color(0.45f, 0.48f, 0.56f));
+        Box(route, "RouteArrow", 134f, 31f, 14f, 14f, new Color(0.45f, 0.48f, 0.56f), true);
+        Box(route, "Pin", 158f, 30f, 16f, 16f, new Color(1f, 0.42f, 0.33f), true);
+        v.destText = UiFactory.Label("DestText", route, "届け先", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft);
+        UiFactory.AnchorOffsets(v.destText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(184f, -74f), new Vector2(0f, -2f));
+        v.destText.lineSpacing = 0.95f;
+
+        Line(body, "Line1");
+
+        // ---- 条件（左に名前、右に値）----
+        v.cargoText = InfoRow(body, "CargoRow", "荷物");
+        RectTransform weightRow = InfoRowRoot(body, "WeightRow", "重さ");
+        v.weightText = Txt(weightRow, "Value", "0.0t", 120f, 0f, 70f, 40f, 24, FontStyle.Bold, Color.white);
+        v.weightSegments = new UnityEngine.UI.Graphic[5];
+        for (int i = 0; i < 5; i++)
+            v.weightSegments[i] = Box(weightRow, "Seg" + (i + 1), 196f + i * 24f, 12f, 19f, 16f, v.segOn, true);
+        RectTransform fragRow = InfoRowRoot(body, "FragilityRow", "壊れやすさ");
+        v.fragilityDots = new UnityEngine.UI.Graphic[3];
+        for (int i = 0; i < 3; i++)
+            v.fragilityDots[i] = Box(fragRow, "Dot" + (i + 1), 120f + i * 22f, 12f, 16f, 16f, v.segOn, true);
+        v.fragilityText = Txt(fragRow, "Value", "ふつう", 194f, 0f, 220f, 40f, 24, FontStyle.Normal, Color.white);
+        v.timeText = InfoRow(body, "TimeRow", "納期");
+        v.penaltyText = InfoRow(body, "PenaltyRow", "違約金");
+
+        Line(body, "Line2");
+        v.descriptionText = UiFactory.Para("DescriptionText", body, "案件の説明", 20, small);
+        UiFactory.Spacer(body, 8f);
+
+        // ---- 報酬と受けるボタン（受けられないときは解放の条件）----
+        RectTransform bottom = UiFactory.Child("Bottom", body);
+        UiFactory.Height(bottom, 96f);
+        Txt(bottom, "RewardName", "報酬", 0f, 0f, 120f, 24f, 18, FontStyle.Normal, small);
+        v.rewardText = Txt(bottom, "RewardText", "¥0", 0f, 24f, 260f, 56f, 44, FontStyle.Bold, new Color(1f, 0.85f, 0.35f));
+        v.acceptButton = UiFactory.Button("AcceptButton", bottom, "この仕事を受ける", 64f, 26);
+        PlaceRight((RectTransform)v.acceptButton.transform, 0f, 20f, 230f, 64f);
+        RectTransform lockBox = UiFactory.Child("LockBox", bottom);
+        PlaceRight(lockBox, 0f, 24f, 240f, 56f);
+        v.lockedText = Txt(lockBox, "LockedText", "人気 0 で受けられる", 0f, 0f, 240f, 26f, 17, FontStyle.Bold, UiFactory.Warn, TextAnchor.MiddleRight);
+        UnityEngine.UI.Image meter = Box(lockBox, "LockMeter", 40f, 36f, 200f, 12f, new Color(0.22f, 0.24f, 0.3f), true);
+        v.lockFill = UiFactory.Child("LockFill", meter.transform);
+        UiFactory.AnchorOffsets(v.lockFill, Vector2.zero, new Vector2(0.5f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+        UiFactory.Fill(v.lockFill, new Color(1f, 0.42f, 0.62f), true);
+        v.lockBox = lockBox.gameObject;
+        lockBox.gameObject.SetActive(false);
+
+        EditorUtility.SetDirty(v);
+        return v;
+    }
+
+    static RectTransform InfoRowRoot(Transform parent, string name, string label)
+    {
+        RectTransform row = UiFactory.Child(name, parent);
+        UiFactory.Height(row, 40f);
+        Txt(row, "Name", label, 0f, 0f, 116f, 40f, 19, FontStyle.Normal, UiFactory.SmallColor);
+        return row;
+    }
+
+    /// <summary>名前と文字の値の1行。値の Text を返す。</summary>
+    static Text InfoRow(Transform parent, string name, string label)
+    {
+        RectTransform row = InfoRowRoot(parent, name, label);
+        Text t = UiFactory.Label("Value", row, "-", 24, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft);
+        UiFactory.AnchorOffsets(t.rectTransform, Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), new Vector2(120f, 0f), Vector2.zero);
+        return t;
+    }
+
+    static void Line(Transform parent, string name)
+    {
+        RectTransform rt = UiFactory.Child(name, parent);
+        UiFactory.Height(rt, 2f);
+        UiFactory.Fill(rt, new Color(0.25f, 0.27f, 0.34f, 1f));
+    }
+
+    /// <summary>左の一覧の1行（件名・報酬・短い条件）。押すと右の詳細に出る。</summary>
+    static JobRowView JobRowPrefab()
+    {
+        JobRowView existing = LoadPrefab<JobRowView>("JobRow");
+        if (existing != null) return existing;
+        UiFactory.EnsureFolder(PrefabFolder);
+
+        RectTransform rt = UiFactory.Child("JobRow", null);
+        JobRowView v = rt.gameObject.AddComponent<JobRowView>();
+        UiFactory.Height(rt, 78f);
+        v.frame = UiFactory.Fill(rt, v.frameOff, true);
+        RectTransform back = UiFactory.Child("Back", rt);
+        UiFactory.Stretch(back);
+        back.offsetMin = new Vector2(3f, 3f);
+        back.offsetMax = new Vector2(-3f, -3f);
+        UnityEngine.UI.Image img = back.gameObject.AddComponent<UnityEngine.UI.Image>();
+        img.sprite = UiFactory.Rounded;
+        img.type = UnityEngine.UI.Image.Type.Sliced;
+        img.color = Color.white;
+        v.button = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
+        v.button.targetGraphic = img;
+        v.button.colors = UiFactory.ButtonColors(v.button.colors);   // ほかのボタンと同じ色
+
+        v.titleText = Txt(rt, "TitleText", "案件名", 14f, 8f, 300f, 30f, 22, FontStyle.Bold, Color.white);
+        v.subText = Txt(rt, "SubText", "●○○　0.0t", 14f, 42f, 180f, 28f, 17, FontStyle.Normal, UiFactory.SmallColor);
+        v.rewardText = Txt(rt, "RewardText", "¥0", 0f, 0f, 0f, 0f, 22, FontStyle.Bold, new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleRight);
+        PlaceRight(v.rewardText.rectTransform, 14f, 40f, 140f, 30f);
+        return SavePrefab<JobRowView>(rt.gameObject);
+    }
+
+    // =====================================================================
+    // 積み込み（トラックの絵で、荷物の位置と固定ベルトを見せる）
+    // =====================================================================
+
+    /// <summary>積み込みが前の版（文字とトグルだけ）なら、作り直す。作り直したら true。</summary>
+    static bool EnsureLoadingGui(Transform canvas, GarageScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("loadView");
+        if (refProp != null && refProp.objectReferenceValue != null) return false;
+        Transform old = canvas.Find("LoadingPanel");
+        int index = old != null ? old.GetSiblingIndex() : -1;
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        RectTransform panel = BuildLoadingPanel(canvas, controller, so);
+        if (index >= 0) panel.SetSiblingIndex(index);
+        else
+        {
+            Transform toast = canvas.Find("Toast");
+            if (toast != null) panel.SetSiblingIndex(toast.GetSiblingIndex());
+        }
+        panel.gameObject.SetActive(false);   // エディタではハブメニューだけ見せておく
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[GarageSceneBuilder] 積み込みの画面を、トラックの絵（荷物の位置・重心・固定ベルト）とメーターの形に作り直しました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 積み込みの画面を見やすく間引く（前の版で作った画面にもかける。もう済んでいれば何もしない）：
+    ///   ・操作の説明（ControlsText）と、積み方の説明文（メーターで分かるので）を外す
+    ///   ・依頼の札は 届け先・納期・壊れやすさ だけにする（重さの札を外す）
+    ///   ・項目の間を広げる
+    /// 外したら true。
+    /// </summary>
+    static bool TidyLoading(Transform canvas, GarageScene controller)
+    {
+        Transform loading = canvas.Find("LoadingPanel");
+        if (loading == null || loading.GetComponent<LoadingView>() == null) return false;
+        bool changed = false;
+        // 前の版の流れで、パネルの一番下に足してしまった「依頼一覧に戻る」（ボタンの列にあるものを残す）
+        Transform extraBack = loading.Find("BackToJobsButton");
+        if (extraBack != null && loading.Find("ButtonRow/BackToJobsButton") != null)
+        {
+            Object.DestroyImmediate(extraBack.gameObject);
+            changed = true;
+        }
+        Transform controls = loading.Find("ControlsText");
+        if (controls != null) { Object.DestroyImmediate(controls.gameObject); changed = true; }
+        Transform note = loading.Find("BalanceNoteText");
+        if (note != null)
+        {
+            Object.DestroyImmediate(note.gameObject);
+            SerializedObject so = new SerializedObject(controller);
+            UiFactory.SetRef(so, "balanceNoteText", null);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            changed = true;
+        }
+        Transform job = loading.Find("JobCard");
+        Transform weight = job != null ? job.Find("WeightChip") : null;
+        if (weight != null)
+        {
+            Object.DestroyImmediate(weight.gameObject);
+            Transform frag = job.Find("FragilityChip");
+            if (frag != null) Place((RectTransform)frag, 392f, 52f, 220f, 30f);
+            changed = true;
+        }
+        UnityEngine.UI.VerticalLayoutGroup v = loading.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        if (v != null && v.spacing < 16f)
+        {
+            v.spacing = 16f;
+            v.padding = new RectOffset(32, 32, 26, 26);
+            changed = true;
+        }
+        if (changed) Debug.Log("[GarageSceneBuilder] 積み込みの画面を間引きました（操作の説明・積み方の説明文・重さの札を外し、間を広げました）。");
+        return changed;
+    }
+
+    /// <summary>積み込みのパネル（中は幅 804 を目安に組む）。参照は so に入れる（ApplyModifiedProperties は呼ぶ側）。</summary>
+    static RectTransform BuildLoadingPanel(Transform canvas, GarageScene controller, SerializedObject so)
+    {
+        RectTransform loading = LeftPanel("LoadingPanel", canvas);
+        LoadingView view = loading.gameObject.AddComponent<LoadingView>();
+        Color small = UiFactory.SmallColor;
+        Color gold = new Color(1f, 0.85f, 0.35f);
+        UiFactory.Para("HeaderText", loading, "積み込み", UiFactory.TitleSize, Color.white, true);
+
+        // ---- 依頼の札 ----
+        RectTransform job = UiFactory.Child("JobCard", loading);
+        UiFactory.Height(job, 92f);
+        UiFactory.Fill(job, CardBack, true);
+        Text jobTitle = Txt(job, "TitleText", "案件名", 16f, 8f, 540f, 38f, 28, FontStyle.Bold, Color.white);
+        Text jobReward = Txt(job, "RewardText", "¥0", 0f, 0f, 0f, 0f, 32, FontStyle.Bold, gold, TextAnchor.MiddleRight);
+        PlaceRight(jobReward.rectTransform, 16f, 8f, 220f, 40f);
+        Color chip = new Color(0.14f, 0.15f, 0.21f, 1f);
+        UnityEngine.UI.Image dest = Box(job, "DestChip", 16f, 52f, 230f, 30f, chip, true);
+        Box(dest.transform, "Pin", 10f, 11f, 9f, 9f, new Color(1f, 0.42f, 0.33f), true);
+        Text jobDest = Txt(dest.transform, "Text", "届け先", 26f, 0f, 200f, 30f, 19, FontStyle.Normal, Color.white);
+        UnityEngine.UI.Image time = Box(job, "TimeChip", 254f, 52f, 130f, 30f, chip, true);
+        Text jobTime = Txt(time.transform, "Text", "納期 0:00", 0f, 0f, 130f, 30f, 19, FontStyle.Normal, Color.white, TextAnchor.MiddleCenter);
+        UnityEngine.UI.Image weight = Box(job, "WeightChip", 392f, 52f, 190f, 30f, chip, true);
+        Text jobWeight = Txt(weight.transform, "Text", "荷物 0.0t", 10f, 0f, 176f, 30f, 19, FontStyle.Normal, Color.white);
+        UnityEngine.UI.Image frag = Box(job, "FragilityChip", 590f, 52f, 198f, 30f, chip, true);
+        Text jobFrag = Txt(frag.transform, "Text", "●●○ ふつう", 10f, 0f, 186f, 30f, 19, FontStyle.Normal, Color.white);
+
+        // ---- 重量配分：トラックの横からの絵（右が前）----
+        UiFactory.Para("BalanceHeader", loading, "重量配分", UiFactory.HeadSize, Color.white, true);
+        RectTransform art = UiFactory.Child("TruckArt", loading);
+        UiFactory.Height(art, 190f);
+        Color body = new Color(0.45f, 0.47f, 0.53f), dark = new Color(0.2f, 0.21f, 0.25f), tire = new Color(0.09f, 0.09f, 0.1f);
+        Box(art, "Bed", 60f, 96f, 520f, 12f, body);
+        Box(art, "Chassis", 60f, 108f, 700f, 24f, dark, true);
+        Box(art, "Cab", 600f, 44f, 150f, 88f, body, true);
+        Box(art, "Window", 680f, 58f, 52f, 34f, new Color(0.55f, 0.75f, 0.95f), true);
+        Box(art, "RearWheel1", 86f, 116f, 48f, 48f, tire, true);
+        Box(art, "RearWheel2", 152f, 116f, 48f, 48f, tire, true);
+        Box(art, "FrontWheel", 626f, 116f, 48f, 48f, tire, true);
+        Txt(art, "FrontMark", "前 ▶", 690f, 12f, 90f, 26f, 18, FontStyle.Bold, small);
+
+        RectTransform cargo = UiFactory.Child("Cargo", art);
+        Place(cargo, 190f, 20f, 280f, 76f);
+        Color crate = new Color(0.94f, 0.62f, 0.15f);
+        Box(cargo, "Box1", 0f, 12f, 92f, 64f, crate, true);
+        Box(cargo, "Box2", 98f, 24f, 80f, 52f, crate, true);
+        Box(cargo, "Box3", 184f, 4f, 96f, 72f, crate, true);
+        RectTransform belts = UiFactory.Child("Belts", cargo);
+        UiFactory.Stretch(belts);
+        Color belt = new Color(0.89f, 0.29f, 0.29f);
+        Box(belts, "Belt1", -4f, 30f, 288f, 6f, belt);
+        Box(belts, "Belt2", -4f, 52f, 288f, 6f, belt);
+
+        RectTransform cg = UiFactory.Child("CenterOfMass", art);
+        UiFactory.Anchor(cg, TopLeft, TopLeft, new Vector2(0.5f, 0.5f), new Vector2(330f, -176f), new Vector2(15f, 15f));
+        cg.localRotation = Quaternion.Euler(0f, 0f, 45f);
+        UiFactory.Fill(cg, new Color(0.22f, 0.54f, 0.87f));
+        Text cgLabel = Txt(art, "CenterLabel", "重心", 0f, 0f, 0f, 0f, 15, FontStyle.Normal, small, TextAnchor.MiddleLeft);
+        cgLabel.rectTransform.SetParent(cg, false);
+        UiFactory.Anchor(cgLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(60f, 20f));
+        cgLabel.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -45f);
+        cgLabel.rectTransform.anchoredPosition = new Vector2(10f, -10f);
+        Text frontLoad = Txt(art, "FrontLoadText", "前輪 45%", 590f, 166f, 120f, 24f, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
+        Text rearLoad = Txt(art, "RearLoadText", "後輪 55%", 83f, 166f, 120f, 24f, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter);
+
+        // ---- 積み方のボタン（トラックの向きに合わせて 後ろ寄り｜中央｜前寄り の順に並べる）----
+        RectTransform balanceRow = UiFactory.Child("BalanceRow", loading);
+        UiFactory.Height(balanceRow, 56f);
+        UnityEngine.UI.HorizontalLayoutGroup h = balanceRow.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        h.spacing = 10f;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = true;
+        h.childForceExpandHeight = true;
+        UnityEngine.UI.ToggleGroup group = balanceRow.gameObject.AddComponent<UnityEngine.UI.ToggleGroup>();
+        group.allowSwitchOff = false;
+        string[] balanceNames = { "前寄り", "中央", "後ろ寄り" };
+        UnityEngine.UI.Toggle[] balance = new UnityEngine.UI.Toggle[3];
+        foreach (int i in new[] { (int)LoadBalance.Rear, (int)LoadBalance.Center, (int)LoadBalance.Front })
+        {
+            balance[i] = UiFactory.Toggle("Balance" + (LoadBalance)i, balanceRow, balanceNames[i], 52f, 26, i == (int)LoadBalance.Center);
+            balance[i].group = group;
+        }
+        UnityEventTools.AddPersistentListener(balance[0].onValueChanged, controller.SetBalanceFront);
+        UnityEventTools.AddPersistentListener(balance[1].onValueChanged, controller.SetBalanceCenter);
+        UnityEventTools.AddPersistentListener(balance[2].onValueChanged, controller.SetBalanceRear);
+
+        // ---- 効き方のメーター ----
+        RectTransform effects = UiFactory.Child("Effects", loading);
+        UiFactory.Height(effects, 72f);
+        UnityEngine.UI.Graphic[] steer = MeterRow(effects, "Steer", "曲がりやすさ", 0f, view.segOn);
+        UnityEngine.UI.Graphic[] hill = MeterRow(effects, "Hill", "坂道の強さ", 38f, view.segOn);
+        Text balanceNote = UiFactory.Para("BalanceNoteText", loading, "バランス型。迷ったらこれ。", 19, small);
+
+        // ---- 固定ベルト ----
+        RectTransform strapCard = UiFactory.Child("StrapCard", loading);
+        UiFactory.Height(strapCard, 100f);
+        UiFactory.Fill(strapCard, CardBack, true);
+        Txt(strapCard, "Name", "固定ベルト", 16f, 10f, 160f, 32f, 26, FontStyle.Bold, Color.white);
+        Txt(strapCard, "Price", FlowUI.Yen(Tuning.StrapPrice), 170f, 10f, 160f, 32f, 22, FontStyle.Normal, small);
+        Txt(strapCard, "Note", "荷物へのダメージが半分になる。壊れやすい荷物ほど効く。", 16f, 44f, 560f, 24f, 18, FontStyle.Normal, small);
+        Text money = Txt(strapCard, "MoneyText", "所持金 ¥0", 16f, 68f, 560f, 26f, 19, FontStyle.Normal, Color.white);
+        UnityEngine.UI.Toggle strap = UiFactory.Toggle("StrapToggle", strapCard, "使う", 56f, 26, false);
+        PlaceRight((RectTransform)strap.transform, 16f, 22f, 200f, 56f);
+        UnityEventTools.AddPersistentListener(strap.onValueChanged, controller.SetStrapped);
+
+        UiFactory.Spacer(loading, 8f);
+
+        // ---- 出発前の確認と出発 ----
+        RectTransform check = UiFactory.Child("CheckRow", loading);
+        UiFactory.Height(check, 40f);
+        Txt(check, "Name", "出発前の確認", 0f, 0f, 170f, 40f, 19, FontStyle.Normal, small);
+        Text fuel = Txt(check, "FuelText", "燃料 0/40L", 170f, 0f, 330f, 40f, 21, FontStyle.Bold, Color.white);
+        Text fatigue = Txt(check, "FatigueText", "疲労 0%", 500f, 0f, 300f, 40f, 21, FontStyle.Bold, Color.white);
+        RectTransform buttons = UiFactory.Child("ButtonRow", loading);
+        UiFactory.Height(buttons, 64f);
+        UnityEngine.UI.Button back = UiFactory.Button("BackToJobsButton", buttons, "依頼一覧に戻る", 64f, 24);
+        Place((RectTransform)back.transform, 0f, 0f, 240f, 64f);
+        UnityEngine.UI.Button depart = UiFactory.Button("DepartButton", buttons, "出発する", 64f, 34);
+        UiFactory.AnchorOffsets((RectTransform)depart.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(256f, 0f), Vector2.zero);
+        UnityEventTools.AddPersistentListener(back.onClick, controller.ShowJobs);
+        UnityEventTools.AddPersistentListener(depart.onClick, controller.Depart);
+        UiFactory.Para("ControlsText", loading,
+            "操作：W/S または ↑/↓ = アクセル・ブレーキ（停止中のSで後退）　A/D または ←/→ = ハンドル\nSpace = サイドブレーキ　C = 視点切替　M = BGM　F = 撮影　Esc = 一時停止",
+            18, small);
+
+        SerializedObject vs = new SerializedObject(view);
+        UiFactory.SetRef(vs, "jobTitle", jobTitle);
+        UiFactory.SetRef(vs, "jobReward", jobReward);
+        UiFactory.SetRef(vs, "jobDest", jobDest);
+        UiFactory.SetRef(vs, "jobTime", jobTime);
+        UiFactory.SetRef(vs, "jobWeight", jobWeight);
+        UiFactory.SetRef(vs, "jobFragility", jobFrag);
+        UiFactory.SetRef(vs, "cargo", cargo);
+        UiFactory.SetRef(vs, "belts", belts.gameObject);
+        UiFactory.SetRef(vs, "cgMarker", cg);
+        UiFactory.SetRef(vs, "frontLoadText", frontLoad);
+        UiFactory.SetRef(vs, "rearLoadText", rearLoad);
+        UiFactory.SetRefs(vs, "steerSegments", steer);
+        UiFactory.SetRefs(vs, "hillSegments", hill);
+        UiFactory.SetRef(vs, "moneyText", money);
+        UiFactory.SetRef(vs, "fuelText", fuel);
+        UiFactory.SetRef(vs, "fatigueText", fatigue);
+        vs.ApplyModifiedPropertiesWithoutUndo();
+
+        UiFactory.SetRef(so, "loadingPanel", loading.gameObject);
+        UiFactory.SetRef(so, "loadView", view);
+        UiFactory.SetRefs(so, "balanceToggles", balance);
+        UiFactory.SetRef(so, "balanceNoteText", balanceNote);
+        UiFactory.SetRef(so, "strapToggle", strap);
+        UiFactory.SetRef(so, "departButton", depart);
+        UiFactory.SetRef(so, "jobText", null);
+        UiFactory.SetRef(so, "summaryText", null);
+        UiFactory.SetRef(so, "fuelWarningText", null);
+        return loading;
+    }
+
+    /// <summary>名前と5段のメーターの1行。</summary>
+    static UnityEngine.UI.Graphic[] MeterRow(RectTransform parent, string name, string label, float y, Color on)
+    {
+        Txt(parent, name + "Name", label, 0f, y, 160f, 32f, 20, FontStyle.Normal, UiFactory.SmallColor);
+        UnityEngine.UI.Graphic[] segs = new UnityEngine.UI.Graphic[5];
+        for (int i = 0; i < 5; i++)
+            segs[i] = Box(parent, name + "Seg" + (i + 1), 170f + i * 40f, y + 9f, 34f, 14f, on, true);
+        return segs;
+    }
+
+    /// <summary>右上の隅から左へ x、下へ y の所に、幅 w・高さ h で置く（右寄せ）。</summary>
+    static void PlaceRight(RectTransform rt, float x, float y, float w, float h)
+    {
+        Vector2 tr = new Vector2(1f, 1f);
+        UiFactory.Anchor(rt, tr, tr, tr, new Vector2(-x, -y), new Vector2(w, h));
     }
 
     internal static Text SectionLabelPrefab()

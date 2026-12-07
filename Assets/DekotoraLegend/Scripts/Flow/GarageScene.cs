@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Text = UnityEngine.UI.Text;
@@ -10,7 +10,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 車庫（Garage シーン）の進行役。ハブメニューから、依頼・カスタマイズ・ショップに行く。
     ///   ハブ ─ 依頼（案件選択）→ 積み込み（重量配分・荷物の固定）→ 出発（Drive_Town へ）
-    ///       ├ カスタマイズ（持っているパーツの付け外し・修理・給油・休憩）→ ハブ
+    ///       ├ カスタマイズ（持っているパーツの付け外し・修理・給油）→ ハブ
     ///       └ パーツショップ（Shop シーン。パーツを買うのはここだけ）
     /// 建物・照明・カメラ・画面（GarageCanvas）はシーンに置いたオブジェクト。トラックだけは装備に合わせて再生時に組み立てる。
     /// トラックの組み立て・ステータス表示・パーツの1行は ShowroomUI（ショップと共通）。
@@ -39,11 +39,17 @@ namespace DekotoraLegend
         [Tooltip("前回の配送の結果や、次にやることの案内")]
         [SerializeField] Text hubNoteText;
 
+        [Tooltip("ハブメニューの「出発前の確認」カード（所持金・天気・燃料・損傷・疲労・会社の成績）")]
+        [SerializeField] GarageStatusCard statusCard;
+
         [Header("依頼（案件選択）")]
         [SerializeField] GameObject jobsPanel;
         [SerializeField] Text weatherText;
         [SerializeField] RectTransform jobList;
         [SerializeField] JobItemView jobItemPrefab;
+        [Tooltip("B案：左の一覧の1行と、右の詳細（両方あるときはこちらを使い、無ければ jobItemPrefab の札で並べる）")]
+        [SerializeField] JobRowView jobRowPrefab;
+        [SerializeField] JobDetailView jobDetail;
 
         [Header("カスタマイズ")]
         [SerializeField] GameObject prepPanel;
@@ -77,6 +83,8 @@ namespace DekotoraLegend
 
         [Header("積み込み")]
         [SerializeField] GameObject loadingPanel;
+        [Tooltip("トラックの絵（荷物の位置・重心・固定ベルト）とメーター。無ければ前の版の文字だけの画面")]
+        [SerializeField] LoadingView loadView;
         [SerializeField] Text jobText;
         [Tooltip("前寄り・中央・後ろ寄り の順")]
         [SerializeField] Toggle[] balanceToggles = new Toggle[3];
@@ -234,21 +242,29 @@ namespace DekotoraLegend
         // =====================================================================
         void RefreshHub()
         {
+            RefreshRestButton();
             if (hubNoteText == null) return;
             JobSettlement last = gm.LastResult;
             if (last == null)
             {
-                hubNoteText.text = "依頼を受けて荷物を運ぼう。\nカスタマイズでは、持っているパーツの付け外しと、修理・給油・休憩ができる。新しいパーツはパーツショップで買える。";
+                hubNoteText.text = "依頼を受けて荷物を運ぼう。\nカスタマイズでは、持っているパーツの付け外しと、修理・給油ができる。新しいパーツはパーツショップで買える。疲れていたら「仮眠と食事」で休もう。";
                 return;
             }
             string head = last.delivered ? "<color=#66ff99>" + last.title + "</color>" : "<color=#ff6655>" + last.title + "</color>";
             hubNoteText.text = "前回の配送：" + head + "　収益 " + (last.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(last.income))
                 + (last.chapterCleared ? "\n<color=#ffd24a>章1「町の定期便」クリア！</color>" : "")
-                + (state.damage >= 30f || state.fuel < 8f || state.fatigue >= 50f ? "\n<color=#ffe08a>カスタマイズで修理・給油・休憩をしておこう。</color>" : "");
+                + (state.damage >= 30f || state.fuel < 8f ? "\n<color=#ffe08a>カスタマイズで修理・給油をしておこう。</color>" : "")
+                + (state.fatigue >= 50f ? "\n<color=#ffe08a>疲れている。「仮眠と食事」で休んでおこう。</color>" : "");
         }
 
         void RefreshStatusBar()
         {
+            if (statusCard != null) statusCard.Show(state);
+            if (step == Step.Hub && statusCard != null)
+            {
+                statusText.text = "車庫";   // 所持金・天気・車と運転手の状態・会社の成績は、ハブのカードに出す
+                return;
+            }
             statusText.text = "車庫　｜　所持金 " + FlowUI.Yen(state.money)
                 + "　｜　信頼 " + state.trust
                 + "　｜　人気 " + state.Popularity
@@ -264,23 +280,61 @@ namespace DekotoraLegend
         // =====================================================================
         void BuildJobList()
         {
-            weatherText.text = state.WeatherLine;
+            if (weatherText != null) weatherText.text = state.WeatherLine;
             ShowroomUI.Clear(jobList);
             // 依頼は JobGenerator が作る（元のデータは Resources/Jobs の JobData アセット）
-            foreach (JobDef j in JobGenerator.Board(state))
+            List<JobDef> board = JobGenerator.Board(state);
+            if (jobRowPrefab != null && jobDetail != null)
+            {
+                BuildJobRows(board);
+                return;
+            }
+            foreach (JobDef j in board)
             {
                 bool locked = JobGenerator.IsLocked(j, state);
                 JobItemView v = Instantiate(jobItemPrefab, jobList);
-                v.titleText.text = j.name + "　<color=#ffe08a>" + FlowUI.Yen(j.reward) + "</color>";
-                v.detailText.text = "届け先：" + Destinations.Name(j.destination) + "（" + Destinations.Place(j.destination) + "）　"
-                    + "荷物：" + j.cargoName + " " + (j.cargoKg / 1000f).ToString("F1") + "t・" + FlowUI.Fragility(j.fragility)
-                    + "　納期：" + FlowUI.Time(j.timeLimitSec) + "　違約金：" + FlowUI.Yen(j.penalty);
-                v.descriptionText.text = j.description;
-                v.lockedText.gameObject.SetActive(locked);
-                v.lockedText.text = "人気 " + j.requiredPopularity + " 以上で受注できる（現在 " + state.Popularity + "）";
-                v.acceptButton.gameObject.SetActive(!locked);
+                v.Show(j, state, locked);
                 v.acceptButton.onClick.AddListener(() => AcceptJob(j));
             }
+        }
+
+        // ---- B案：左に短い一覧、右に選んだ依頼の詳細 ----
+        readonly List<JobRowView> jobRows = new List<JobRowView>();
+        JobRowView pickedRow;
+
+        void BuildJobRows(List<JobDef> board)
+        {
+            jobRows.Clear();
+            pickedRow = null;
+            JobRowView first = null;
+            foreach (JobDef j in board)
+            {
+                bool locked = JobGenerator.IsLocked(j, state);
+                JobRowView r = Instantiate(jobRowPrefab, jobList);
+                r.Show(j, state, locked);
+                r.onPicked = PickJob;
+                jobRows.Add(r);
+                if (first == null && !locked) first = r;
+            }
+            if (first == null && jobRows.Count > 0) first = jobRows[0];
+            if (jobDetail.acceptButton != null)
+            {
+                jobDetail.acceptButton.onClick.RemoveAllListeners();
+                jobDetail.acceptButton.onClick.AddListener(() =>
+                {
+                    if (pickedRow != null && !pickedRow.Locked) AcceptJob(pickedRow.Job);
+                });
+            }
+            if (first != null) PickJob(first);
+            else jobDetail.Show(null, state, false);
+        }
+
+        void PickJob(JobRowView r)
+        {
+            if (r == pickedRow) return;
+            pickedRow = r;
+            foreach (JobRowView x in jobRows) if (x != null) x.SetPicked(x == r);
+            jobDetail.Show(r.Job, state, r.Locked);
         }
 
         void AcceptJob(JobDef j)
@@ -396,14 +450,24 @@ namespace DekotoraLegend
             int fuelCost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
             ShowroomUI.SetButton(fuelButton, "給油 +" + add.ToString("F0") + "L（" + FlowUI.Yen(fuelCost) + "）　現在 " + state.fuel.ToString("F1") + "L",
                 add > 0.1f && state.money >= fuelCost);
+            RefreshRestButton();
+        }
+
+        /// <summary>「仮眠と食事」のボタン（ハブにある。前の版ではカスタマイズの整備・補給）。</summary>
+        void RefreshRestButton()
+        {
             ShowroomUI.SetButton(restButton, "仮眠と食事（疲労 " + state.fatigue.ToString("F0") + "% → 0%　" + FlowUI.Yen(Tuning.RestPrice) + "）",
                 state.fatigue > 1f && state.money >= Tuning.RestPrice);
         }
 
         void AfterService()
         {
-            RefreshPrep();
-            RefreshPartItems();
+            if (step == Step.Customize)
+            {
+                RefreshPrep();
+                RefreshPartItems();
+            }
+            else if (step == Step.Hub) RefreshHub();
             RefreshStatusBar();
         }
 
@@ -412,19 +476,28 @@ namespace DekotoraLegend
         // =====================================================================
         void RefreshLoading()
         {
-            jobText.text = pending.name + "　荷物：" + pending.cargoName + " " + (pending.cargoKg / 1000f).ToString("F1") + "t（"
-                + FlowUI.Fragility(pending.fragility) + "）";
+            if (jobText != null)
+                jobText.text = pending.name + "　荷物：" + pending.cargoName + " " + (pending.cargoKg / 1000f).ToString("F1") + "t（"
+                    + FlowUI.Fragility(pending.fragility) + "）";
             for (int i = 0; i < balanceToggles.Length; i++)
                 if (balanceToggles[i] != null) balanceToggles[i].SetIsOnWithoutNotify(i == (int)balance);
-            balanceNoteText.text = BalanceNotes[(int)balance];
+            if (balanceNoteText != null) balanceNoteText.text = BalanceNotes[(int)balance];
             strapToggle.SetIsOnWithoutNotify(strapped);
             Text strapLabel = strapToggle.GetComponentInChildren<Text>(true);
             if (strapLabel != null)
-                strapLabel.text = strapped ? "固定ベルトあり（" + FlowUI.Yen(Tuning.StrapPrice) + "）　✔" : "固定ベルトを使う（" + FlowUI.Yen(Tuning.StrapPrice) + "）";
-            summaryText.text = "納期 " + FlowUI.Time(pending.timeLimitSec) + "　報酬 " + FlowUI.Yen(pending.reward)
-                + "　届け先 " + Destinations.Name(pending.destination);
-            fuelWarningText.gameObject.SetActive(state.fuel < 8f);
-            fuelWarningText.text = "燃料が少ない（" + state.fuel.ToString("F1") + "L）。ガス欠になると配送失敗。";
+            {
+                if (loadView != null) strapLabel.text = strapped ? "使う　✔" : "使わない";
+                else strapLabel.text = strapped ? "固定ベルトあり（" + FlowUI.Yen(Tuning.StrapPrice) + "）　✔" : "固定ベルトを使う（" + FlowUI.Yen(Tuning.StrapPrice) + "）";
+            }
+            if (summaryText != null)
+                summaryText.text = "納期 " + FlowUI.Time(pending.timeLimitSec) + "　報酬 " + FlowUI.Yen(pending.reward)
+                    + "　届け先 " + (pending.highway ? pending.destLabel : Destinations.Name(pending.destination));
+            if (fuelWarningText != null)
+            {
+                fuelWarningText.gameObject.SetActive(state.fuel < 8f);
+                fuelWarningText.text = "燃料が少ない（" + state.fuel.ToString("F1") + "L）。ガス欠になると配送失敗。";
+            }
+            if (loadView != null) loadView.Show(pending, state, balance, strapped);
             ShowroomUI.SetButton(departButton, "出発する", !strapped || state.money >= Tuning.StrapPrice);
         }
 
