@@ -18,18 +18,18 @@ MonoBehaviour:
   sunEnabled: 1
   sunElevation: 48
   sunAzimuth: -35
-  sunColor: {r: 0.6, g: 0.7, b: 1, a: 1}
-  sunIntensity: 0.35
+  sunColor: {r: 0.7, g: 0.78, b: 1, a: 1}
+  sunIntensity: 0.1
   sunShadows: 2
   showMoon: 1
-  ambientMode: 3
-  ambientSky: {r: 0.105, g: 0.11, b: 0.15, a: 1}
-  ambientEquator: {r: 0.105, g: 0.11, b: 0.15, a: 1}
-  ambientGround: {r: 0.0525, g: 0.055, b: 0.075, a: 0.5}
+  ambientMode: 1
+  ambientSky: {r: 0.045, g: 0.05, b: 0.07, a: 1}
+  ambientEquator: {r: 0.075, g: 0.066, b: 0.06, a: 1}
+  ambientGround: {r: 0.026, g: 0.024, b: 0.022, a: 1}
   fog: 1
-  fogColor: {r: 0.035, g: 0.04, b: 0.085, a: 1}
-  fogStart: 120
-  fogEnd: 900
+  fogColor: {r: 0.06, g: 0.057, b: 0.068, a: 1}
+  fogStart: 80
+  fogEnd: 1100
   fogStartFar: 0
   fogEndFar: 0
   reflection: 2
