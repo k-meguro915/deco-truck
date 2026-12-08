@@ -515,7 +515,9 @@ namespace DekotoraLegend
                 if (rivalPenalty > 0) trustDelta -= 2;
 
                 state.money += income;
+                int trustBefore = state.trust;
                 state.trust += trustDelta;
+                trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
                 state.fame += fameDelta;
                 state.deliveries++;
 
@@ -548,13 +550,15 @@ namespace DekotoraLegend
                 int fine = job.penalty / 2;
                 if (rival != null) { state.rivalLosses++; state.rivalStreak = 0; }
                 state.money -= fine + safety;
+                int trustBefore = state.trust;
                 state.trust -= 15;
+                int trustLost = trustBefore - state.trust;
                 resultTitle = "配送失敗";
                 resultLines.Add(failReason);
                 resultLines.Add("");
                 resultLines.Add("<color=#ff6655>違約金　-" + Yen(fine) + "</color>");
                 if (safety > 0) resultLines.Add("<color=#ff6655>保安コスト　-" + Yen(safety) + "</color>");
-                resultLines.Add("信頼　-15");
+                resultLines.Add("信頼　" + (trustLost > 0 ? "-" + trustLost : "±0"));
             }
 
             resultLines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");

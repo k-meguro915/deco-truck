@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -36,7 +36,9 @@ namespace DekotoraLegend
             int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
 
             state.money += r.income;
+            int trustBefore = state.trust;
             state.trust += trustDelta;
+            trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
             state.fame += fameDelta;
             state.deliveries++;
 
@@ -64,13 +66,15 @@ namespace DekotoraLegend
             int safety = state.SafetyCost;
             r.income = -(fine + safety);
             state.money += r.income;
+            int trustBefore = state.trust;
             state.trust -= 15;
+            int trustLost = trustBefore - state.trust;
             r.title = "配送失敗";
             r.Lines.Add(reason);
             r.Lines.Add("");
             r.Lines.Add("<color=#ff6655>違約金　-" + FlowUI.Yen(fine) + "</color>");
             if (safety > 0) r.Lines.Add("<color=#ff6655>保安コスト　-" + FlowUI.Yen(safety) + "</color>");
-            r.Lines.Add("信頼　-15");
+            r.Lines.Add("信頼　" + FlowUI.Signed(-trustLost));
             r.Finish(state);
             return r;
         }
