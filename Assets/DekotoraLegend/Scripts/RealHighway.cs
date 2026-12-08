@@ -591,15 +591,24 @@ namespace DekotoraLegend
             Func<float, float, float> dropAt = (s, lat) => Mathf.Max(0f, roadY(s) - groundAt(s, lat) - 0.2f);
             List<Vector3> ec = new List<Vector3>();
             float eStart = Mathf.Max(0f, sA - eLen);
+            // 首都高の入口：ランプの手前に、下の一般道を走る区間を付ける（一般道から料金所を通って高速に入る）
+            float ePre = shutoA ? Mathf.Clamp(eStart - 60f, 0f, 170f) : 0f;
+            float eS0 = eStart - ePre;
             // 下の一般道を作る所：データで一般道がある所と、首都高の入口・出口ランプの上がり口（データの一般道の外でも、ランプは下の道から上がる）
-            Func<float, bool> streetAt = s => R.StreetAt(Dat(s)) || (shutoA && s > eStart - 200f && s < sA + 40f) || (shutoB && s > sB - 40f && s < sB + 600f);
+            Func<float, bool> streetAt = s => R.StreetAt(Dat(s)) || (shutoA && s > eS0 - 60f && s < sA + 40f) || (shutoB && s > sB - 40f && s < sB + 600f);
             // 一般道の幅：ふだんは高架の真下に片側 15m。ランプが道の外に出る所は、ランプの上がり口まで道を広げる
             Func<float, float> streetMid = s => (rightEdge(s) + oppInner(s)) * 0.5f;
-            Func<float, float> rampW = s => (shutoA ? SS(eStart - 200f, eStart - 90f, s) * (1f - SS(sA - 60f, sA + 30f, s)) : 0f)
+            Func<float, float> rampW = s => (shutoA ? SS(eS0 - 60f, eS0 - 10f, s) * (1f - SS(sA - 60f, sA + 30f, s)) : 0f)
                 + (shutoB ? SS(sB - 30f, sB + 60f, s) * (1f - SS(sB + 480f, sB + 590f, s)) : 0f);
             Func<float, float> rampLatAt = s => s < (sA + sB) * 0.5f ? eLat(Mathf.Clamp(s, eStart, sA)) : xLat(Mathf.Clamp(s, sB, sB + 400f));
             Func<float, float> streetLo = s => { float m = streetMid(s) - 15f; return Mathf.Min(m, Mathf.Lerp(m, rampLatAt(s) - 9f, Mathf.Clamp01(rampW(s)))); };
             Func<float, float> streetHi = s => { float m = streetMid(s) + 15f; return Mathf.Max(m, Mathf.Lerp(m, rampLatAt(s) + 9f, Mathf.Clamp01(rampW(s)))); };
+            for (float s = eS0; s < eStart - 0.01f; s += 10f)
+            {
+                Vector3 p = M.Point(s, eLat(eStart));
+                p.y -= dropAt(s, eLat(eStart));
+                ec.Add(p);
+            }
             for (float s = eStart; s <= sA + 0.01f; s += 10f)
             {
                 Vector3 p = M.Point(s, eLat(s));
@@ -609,7 +618,8 @@ namespace DekotoraLegend
             // 最後の点は必ず合流点ちょうどに（10m 刻みの端数で、ランプの終わりと本線の間に隙間ができていた）
             if ((sA - eStart) % 10f > 0.05f) ec.Add(M.Point(sA, eLat(sA)));
             RoadPath E = new RoadPath(ec, 3f);
-            Func<float, float> eMain = es => eStart + es * (sA - eStart) / Mathf.Max(1f, E.Length);
+            Func<float, float> eMain = es => eS0 + es * (sA - eS0) / Mathf.Max(1f, E.Length);
+            float eFoot = ePre * E.Length / Mathf.Max(1f, sA - eS0);   // ランプの上がり口（E の上の距離）
             Func<float, float> eHalf = es => Mathf.Lerp(3.0f, AuxHalf, SS(sA - 140f, sA - 80f, eMain(es)));
 
             List<Vector3> xc = new List<Vector3>();
@@ -649,13 +659,17 @@ namespace DekotoraLegend
                 Transform t = new GameObject("EntryRamp").transform;
                 t.SetParent(root, false);
                 StripF("Entry", t, E, 0f, E.Length, es => -eHalf(es), es => eHalf(es), es => 0f, 20f, rampRoad, true);
-                ExtrudeF("EntryDeck", t, E, 0f, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
-                // 外側の壁は最後まで、本線側の壁は分かれ目まで
-                ExtrudeF("EntryWallOut", t, E, 0f, E.Length, es => sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
-                float eGore = Mathf.Max(1f, (sA - 125f - eStart) * E.Length / Mathf.Max(1f, sA - eStart));
-                ExtrudeF("EntryWallIn", t, E, 0f, eGore, es => -sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
-                EndCap(t, E, 1f, -3.2f, 3.2f, concrete);
-                Tollgate(t, E, 6f, A.Place + " 料金所", steel, signGreen);
+                // 一般道を走る区間：はみ出しても落ちないよう、一般道の幅で走れる面を敷く
+                if (ePre > 1f)
+                    StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -13f, es => 13f, es => -0.04f, 20f, streetMat, true);
+                ExtrudeF("EntryDeck", t, E, eFoot, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
+                // 外側の壁は最後まで、本線側の壁は分かれ目まで（一般道の区間には壁を作らない）
+                ExtrudeF("EntryWallOut", t, E, eFoot, E.Length, es => sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
+                float eGore = Mathf.Max(eFoot + 1f, (sA - 125f - eS0) * E.Length / Mathf.Max(1f, sA - eS0));
+                ExtrudeF("EntryWallIn", t, E, eFoot, eGore, es => -sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
+                if (ePre <= 1f) EndCap(t, E, 1f, -3.2f, 3.2f, concrete);
+                // 料金所はランプの上がり口。スタートはその少し手前
+                Tollgate(t, E, ePre > 1f ? eFoot + 6f : 70f, A.Place + " 料金所", steel, signGreen);
             }
             // 出口ランプと物流センター
             Vector3 yardCenter;
@@ -741,7 +755,7 @@ namespace DekotoraLegend
                         lo = Mathf.Min(lo, streetLo(s) - 7f); hi = Mathf.Max(hi, streetHi(s) + 7f);
                     }
                     if (lat + rad > lo && lat - rad < hi) return true;
-                    if (s > eStart - 120f && s < sA + 20f)
+                    if (s > eS0 - 40f && s < sA + 20f)
                     {
                         float e = eLat(Mathf.Max(s, eStart));
                         if (lat + rad > Mathf.Min(0f, e - 16f) && lat - rad < Mathf.Max(0f, e + 16f)) return true;
@@ -764,7 +778,7 @@ namespace DekotoraLegend
                     {
                         if (lat + rad > streetLo(s) - 7f && lat - rad < streetHi(s) + 7f) return true;
                     }
-                    if (s > eStart - 120f && s < sA + 20f)
+                    if (s > eS0 - 40f && s < sA + 20f)
                     {
                         float e = eLat(Mathf.Max(s, eStart));
                         if (lat + rad > e - 14f && lat - rad < e + 14f) return true;
@@ -866,7 +880,7 @@ namespace DekotoraLegend
                 //   上下線が離れている入口の前後も作る（ランプは一般道の真ん中から上がっていく。そこには車を置かない）
                 foreach (Vector2 seg in Runs(c0, c1, s => shutoAt(s) && streetAt(s) && bridgeAt(s)))
                     BuildStreetBelow(ch, M, seg.x, seg.y, streetMid, streetLo, streetHi, roadY, groundAt, streetMat, walkMat, steel, lampHead, carHead, carTail, streamer, rng,
-                        s => s > eStart - 120f && s < sA + 20f ? eLat(Mathf.Max(s, eStart)) : (s > sB - 20f && s < sB + 540f ? xLat(Mathf.Min(s, sB + 400f)) : float.NaN));
+                        s => s > eS0 - 40f && s < sA + 20f ? eLat(Mathf.Max(s, eStart)) : (s > sB - 20f && s < sB + 540f ? xLat(Mathf.Min(s, sB + 400f)) : float.NaN));
                 // 首都高：建物の下をくぐる所
                 foreach (Vector2 seg in Runs(c0, c1, s => R.CoverAt(Dat(s))))
                     BuildCover(ch, M, seg.x, seg.y, s => leftEdge(s) - 1.5f, s => oppOuter(s) + 1.5f, winMats[0], concrete, streamer);
@@ -984,7 +998,7 @@ namespace DekotoraLegend
                         for (float s = Mathf.Ceil(c0 / 34f) * 34f + side * 17f; s < c1; s += 34f)
                         {
                             bool ok = shutoAt(s) && bridgeAt(s) && !inTunnel(s) && !R.CoverAt(Dat(s)) && !icZone(s)
-                                      && !(s > eStart - 160f && s < sA + 60f) && !(s > sB - 60f && s < sB + 560f)
+                                      && !(s > eS0 - 60f && s < sA + 60f) && !(s > sB - 60f && s < sB + 560f)
                                       && roadY(s) - groundAt(s, 0f) > 7f;
                             if (ok) foreach (HighwayRoute.Joint j in R.Joints) if (Mathf.Abs(Loc(j.s) - s) < 260f) { ok = false; break; }
                             if (!ok) { hasPrev = false; continue; }
@@ -1167,7 +1181,7 @@ namespace DekotoraLegend
             res.info = info;
             List<Vector3> route = new List<Vector3>();
             List<float> speed = new List<float>();
-            float eFrom = 34f;
+            float eFrom = ePre > 1f ? Mathf.Max(4f, eFoot - 70f) : 8f;   // 料金所の少し手前から
             AddRoute(route, speed, E, eFrom, E.Length - 2f, es => 0f, es => 17f);
             Func<float, float> playerLane = s =>
             {
