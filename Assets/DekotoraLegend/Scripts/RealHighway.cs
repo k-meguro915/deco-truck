@@ -2432,17 +2432,17 @@ namespace DekotoraLegend
         public static Material Road2()
         {
             if (road2 != null) return road2;
-            Texture2D em;
-            Texture2D tex = MeshGen.RoadTextureHQ(8.4f, new[] { 0.6f, 7.8f }, new[] { 4.2f }, 5, out em);
-            road2 = MeshGen.ApplyRoadSurface(Prim.MatTex(tex, Color.white, 1f, 0f, 0.22f, em), MeshGen.LastRoadNormal);
+            Texture2D em, nrm;
+            Texture2D tex = BakedTextures.Road("shuto_road2", out em, out nrm);
+            road2 = MeshGen.ApplyRoadSurface(Prim.MatTex(tex, Color.white, 1f, 0f, 0.22f, em), nrm);
             return road2;
         }
         public static Material Street()
         {
             if (street != null) return street;
-            Texture2D em;
-            Texture2D tex = MeshGen.RoadTextureHQ(30f, new[] { 1.0f, 14.6f, 15.4f, 29f }, new[] { 5.5f, 10f, 20f, 24.5f }, 7, out em);
-            street = MeshGen.ApplyRoadSurface(Prim.MatTex(tex, Color.white, 0.6f, 0f, 0.25f, em), MeshGen.LastRoadNormal);
+            Texture2D em, nrm;
+            Texture2D tex = BakedTextures.Road("shuto_street", out em, out nrm);
+            street = MeshGen.ApplyRoadSurface(Prim.MatTex(tex, Color.white, 0.6f, 0f, 0.25f, em), nrm);
             return street;
         }
         public class BuildingMats

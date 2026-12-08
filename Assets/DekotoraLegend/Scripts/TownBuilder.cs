@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -121,7 +121,7 @@ namespace DekotoraLegend
     /// </summary>
     public static class TownBuilder
     {
-        const float RoadHalf = 5f;          // 車道の半幅
+        internal const float RoadHalf = 5f;          // 車道の半幅
         const float Walk = 3f;              // 歩道の幅
         const float LaneOff = 1.75f;        // 車線の中心（道路中心から）
         const float FrontSetback = RoadHalf + Walk + 0.5f;
@@ -195,11 +195,11 @@ namespace DekotoraLegend
             root.SetParent(parent, false);
 
             // ---- マテリアル ----
-            Texture2D roadEm;
-            Texture2D roadTex = MeshGen.RoadTextureHQ(RoadHalf * 2f, new[] { 1.45f, 4.92f, 5.08f, 8.55f }, new float[0], 11, out roadEm);
+            Texture2D roadEm, unusedNrm;
+            Texture2D roadTex = BakedTextures.Road("town_road", out roadEm, out unusedNrm);
             Material road = Prim.MatTex(roadTex, Color.white, 1f, 0f, 0.22f, roadEm);
             Texture2D plainEm;
-            Texture2D plainTex = MeshGen.RoadTextureHQ(RoadHalf * 2f, new float[0], new float[0], 12, out plainEm);
+            Texture2D plainTex = BakedTextures.Road("town_plain", out plainEm, out unusedNrm);
             Material plain = Prim.MatTex(plainTex, Color.white, 1f, 0f, 0.22f, plainEm);
             res.roadMaterial = road;
             Material walk = Prim.MatTex(MeshGen.ConcreteTexture(21, new Color(0.36f, 0.35f, 0.34f)), Color.white, 0f, 0f, 0.35f);
