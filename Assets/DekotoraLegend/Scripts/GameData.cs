@@ -1,19 +1,29 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
 {
     public enum LoadBalance { Front = 0, Center = 1, Rear = 2 }
 
-    /// <summary>届け先。下道の先にある3か所。</summary>
+    /// <summary>前の版の届け先（下道の先の3か所）。今は届け先 ID（DestinationData）を使う。古い依頼のアセットを読むときだけ使う。</summary>
     public enum Destination { Shotengai = 0, Port = 1, Onsen = 2 }
 
+    /// <summary>依頼の届け先の表示（高速の便は依頼に入っている名前、町の依頼は DestinationData から）。</summary>
     public static class Destinations
     {
-        public static readonly string[] Names = { "夜街道商店街", "夜街道漁港", "湯けむり温泉街" };
-        public static readonly string[] Places = { "まるかわ商店", "漁港の魚市場", "湯けむり旅館" };
-        public static string Name(Destination d) { return Names[(int)d]; }
-        public static string Place(Destination d) { return Places[(int)d]; }
+        public static string Name(JobDef j)
+        {
+            if (j.highway) return j.destLabel;
+            DestinationData d = DestinationCatalog.Get(j.destinationId);
+            return d != null ? d.displayName : "（届け先 " + j.destinationId + " が無い）";
+        }
+
+        public static string Place(JobDef j)
+        {
+            if (j.highway) return j.destPlace;
+            DestinationData d = DestinationCatalog.Get(j.destinationId);
+            return d != null ? d.placeName : "";
+        }
     }
 
     /// <summary>
@@ -56,7 +66,7 @@ namespace DekotoraLegend
         public float timeLimitSec;     // 納期
         public int penalty;            // 荷物が全損したときの違約金
         public int requiredPopularity; // 受注に必要な人気
-        public Destination destination = Destination.Shotengai;
+        public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）
 
         // ---- 実在の高速道路の長距離便 ----
         public bool highway;            // true なら下の路線・IC で走る

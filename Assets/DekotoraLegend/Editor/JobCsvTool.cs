@@ -1,0 +1,101 @@
+﻿// 依頼の CSV の読み込み・書き出し（エディタ専用）
+// ・依頼の中身は CSV（Assets/DekotoraLegend/Data/jobs.csv）で管理し、ここで JobData アセット（Resources/Jobs）に取り込む
+// ・届け先は Unity で作る DestinationData（Resources/Destinations）。CSV の destination_id でつなぐ
+// ・CSV を保存し直すと自動で取り込む。メニュー「デコトラ・レジェンド → 依頼 → …」からも実行できる
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using DekotoraLegend;
+using UnityEditor;
+using UnityEngine;
+
+public static partial class JobCsvTool
+{
+    public const string CsvPath = "Assets/DekotoraLegend/Data/jobs.csv";
+    const string JobFolder = "Assets/DekotoraLegend/Resources/" + JobCatalog.ResourceFolder;
+
+    /// <summary>CSV の列（1行目の見出し）。並び順は自由。id・name・destination_id は必須。</summary>
+    static readonly string[] Columns =
+    {
+        "id", "name", "cargo", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
+        "time_limit_sec", "required_popularity", "sort_order", "available", "description",
+    };
+    static readonly string[] Required = { "id", "name", "destination_id" };
+
+    static bool writing;   // 書き出し中は自動の取り込みをしない
+
+    [MenuItem("デコトラ・レジェンド/依頼/CSV から読み込む")]
+    public static void ImportFromMenu()
+    {
+        if (!File.Exists(CsvPath))
+        {
+            if (EditorUtility.DisplayDialog("依頼の CSV", CsvPath + " がありません。\n今の依頼のアセットから CSV を書き出しますか？", "書き出す", "やめる"))
+                ExportFromMenu();
+            return;
+        }
+        Result r = Import(CsvPath);
+        EditorUtility.DisplayDialog("依頼の CSV を読み込みました", r.Summary(), "OK");
+    }
+
+    [MenuItem("デコトラ・レジェンド/依頼/CSV に書き出す")]
+    public static void ExportFromMenu()
+    {
+        if (File.Exists(CsvPath) && !EditorUtility.DisplayDialog("依頼の CSV", CsvPath + " を今の依頼のアセットの内容で上書きします。\nCSV だけで直した所があれば消えます。", "上書きする", "やめる"))
+            return;
+        int n = Export(CsvPath);
+        EditorUtility.DisplayDialog("依頼の CSV を書き出しました", n + " 件を " + CsvPath + " に書き出しました（UTF-8）。", "OK");
+        EditorUtility.RevealInFinder(CsvPath);
+    }
+
+    [MenuItem("デコトラ・レジェンド/依頼/CSV を開く")]
+    public static void OpenCsv()
+    {
+        if (!File.Exists(CsvPath)) { ImportFromMenu(); return; }
+        EditorUtility.OpenWithDefaultApp(CsvPath);
+    }
+
+    /// <summary>CSV を保存し直したら自動で取り込む。</summary>
+    class AutoImport : AssetPostprocessor
+    {
+        static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] movedFrom)
+        {
+            if (writing) return;
+            foreach (string p in imported)
+            {
+                if (!string.Equals(p.Replace('\\', '/'), CsvPath, StringComparison.OrdinalIgnoreCase)) continue;
+                EditorApplication.delayCall += () =>   // アセットの作成は、取り込みの処理が終わってから
+                {
+                    Result r = Import(CsvPath);
+                    if (r.errors.Count > 0) Debug.LogError("[JobCsvTool] " + r.Summary());
+                    else Debug.Log("[JobCsvTool] " + r.Summary());
+                };
+                return;
+            }
+        }
+    }
+
+    public class Result
+    {
+        public int created, updated, hidden, rows;
+        public readonly List<string> errors = new List<string>();
+        public readonly List<string> hiddenIds = new List<string>();
+
+        public string Summary()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append(rows).Append(" 行を読みました。新しく作った依頼 ").Append(created).Append(" 件・更新 ").Append(updated).Append(" 件");
+            if (hidden > 0) sb.Append("・CSV に無いので一覧から外した依頼 ").Append(hidden).Append(" 件（").Append(string.Join("、", hiddenIds)).Append("）");
+            sb.Append("。");
+            if (errors.Count > 0)
+            {
+                sb.Append("\n\n読み込めなかった行が ").Append(errors.Count).Append(" つあります（その行の依頼は変えていません）：");
+                for (int i = 0; i < errors.Count && i < 20; i++) sb.Append("\n・").Append(errors[i]);
+                if (errors.Count > 20) sb.Append("\n…ほか ").Append(errors.Count - 20).Append(" 件（コンソールに全部出しています）");
+                foreach (string e in errors) Debug.LogWarning("[JobCsvTool] " + e);
+            }
+            return sb.ToString();
+        }
+    }
+}

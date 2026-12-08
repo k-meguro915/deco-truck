@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23ae611ba5657f145b7b6b15b508195c, type: 3}
+  m_Name: HighwayOrigins
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.OriginIcTable
+  highwayRoute: Highways/tomei_meishin
+  entries:
+  - ic: "\u6771\u4EACIC"
+    requiredTrust: 0
+    requiredPopularity: 0
+    note: "\u8ECA\u5EAB\u306E\u6700\u5BC4\u308A"
+  - ic: "\u6A2A\u6D5C\u753A\u7530IC"
+    requiredTrust: 20
+    requiredPopularity: 0
+    note: 
+  - ic: "\u539A\u6728IC"
+    requiredTrust: 40
+    requiredPopularity: 0
+    note: 
+  - ic: "\u5FA1\u6BBF\u5834IC"
+    requiredTrust: 60
+    requiredPopularity: 10
+    note: 
+  - ic: "\u9759\u5CA1IC"
+    requiredTrust: 90
+    requiredPopularity: 20
+    note: 
+  - ic: "\u6D5C\u677EIC"
+    requiredTrust: 120
+    requiredPopularity: 30
+    note: 
+  - ic: "\u540D\u53E4\u5C4BIC"
+    requiredTrust: 160
+    requiredPopularity: 40
+    note: 

@@ -16,7 +16,12 @@ MonoBehaviour:
   cargoName: "\u51B7\u51CD\u30DE\u30B0\u30ED"
   description: "\u521D\u30BB\u30EA\u306B\u51FA\u3059\u5927\u7269\u3002\u3068\u3066\u3082\u91CD\u3044\u306E\u3067\u3001\u5742\u3068\u5408\u6D41\u306F\u4F59\u88D5\u3092\u3082\u3063\u3066\u3002"
   sortOrder: 3
-  destination: 1
+  destinationId: port
+  legacyDestination: 1
+  originIc: 
+  autoReward: 0
+  autoPenalty: 0
+  autoTimeLimit: 0
   reward: 85000
   penalty: 50000
   cargoKg: 6000

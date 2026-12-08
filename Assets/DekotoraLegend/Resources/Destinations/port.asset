@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa08280699bcbf243a4098924aacb83b, type: 3}
+  m_Name: port
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.DestinationData
+  displayName: "\u591C\u8857\u9053\u6F01\u6E2F"
+  placeName: "\u6F01\u6E2F\u306E\u9B5A\u5E02\u5834"
+  courseIndex: 1
+  approxKm: 2.9
+  radioCaller: "\u6F01\u5354\u306E\u6E90\u3055\u3093"
+  radioLine: "\u304A\u3046\u3001\u30BB\u30EA\u304C\u59CB\u307E\u3063\u3061\u307E\u3046\u305E\uFF01
+    \u9B5A\u5E02\u5834\u306E\u524D\u3001\u7DD1\u306E\u67A0\u306B\u7740\u3051\u3066\u304F\u308C\uFF01"
+  routeNote: "\u4E0B\u9053\uFF08\u6700\u521D\u306E\u4FE1\u53F7\u3092\u53F3\u6298\uFF09\u2192
+    \u9AD8\u67B6\u3092\u304F\u3050\u3063\u3066\u591C\u8857\u9053\u6F01\u6E2F \u2192
+    \u9B5A\u5E02\u5834\u306E\u524D\u3067\u505C\u8ECA\u3002"

@@ -58,9 +58,10 @@ namespace DekotoraLegend
             if (rewardText != null) rewardText.text = FlowUI.Yen(j.reward);
             if (penaltyText != null) penaltyText.text = "違約金 " + FlowUI.Yen(j.penalty);
 
-            string dest = j.highway ? j.destLabel : Destinations.Name(j.destination);
-            string place = j.highway ? j.destPlace : Destinations.Place(j.destination);
-            if (destText != null) destText.text = dest + (string.IsNullOrEmpty(place) ? "" : "<size=16>（" + place + "）</size>")
+            string dest = Destinations.Name(j);
+            string place = Destinations.Place(j);
+            string route = HighwayJobs.RouteLine(j);
+            if (destText != null) destText.text = (route ?? dest) + (string.IsNullOrEmpty(place) ? "" : "<size=16>（" + place + "）</size>")
                 + (j.highway && j.realKm > 0f ? "<size=16>　" + j.realKm.ToString("F0") + "km</size>" : "");
             if (timeText != null) timeText.text = "納期 " + FlowUI.Time(j.timeLimitSec);
 
@@ -90,11 +91,10 @@ namespace DekotoraLegend
             if (lockedText != null)
             {
                 lockedText.gameObject.SetActive(locked);
-                lockedText.text = "人気 " + j.requiredPopularity + " で解放（いま " + s.Popularity + "）";
+                lockedText.text = JobGenerator.LockOf(j, s).detail;
             }
             if (lockMeter != null) lockMeter.SetActive(locked);
-            if (lockFill != null)
-                lockFill.anchorMax = new Vector2(Mathf.Clamp01((float)s.Popularity / Mathf.Max(1, j.requiredPopularity)), 1f);
+            if (lockFill != null) lockFill.anchorMax = new Vector2(JobGenerator.LockOf(j, s).progress, 1f);
             SetExpanded(false);
         }
 
