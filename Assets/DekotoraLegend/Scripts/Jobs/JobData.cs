@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DekotoraLegend
 {
@@ -22,7 +22,27 @@ namespace DekotoraLegend
         public int sortOrder = 0;
 
         [Header("届け先")]
-        public Destination destination = Destination.Shotengai;
+        [Tooltip("届け先の ID（Resources/Destinations の DestinationData のファイル名。例：shotengai・port・onsen）")]
+        public string destinationId = "";
+        [Tooltip("前の版の届け先（destinationId が空のときだけ使う）")]
+        [UnityEngine.Serialization.FormerlySerializedAs("destination")]
+        [HideInInspector] public Destination legacyDestination = Destination.Shotengai;
+
+        /// <summary>届け先の ID（空なら前の版の届け先から読み替える）。</summary>
+        public string DestinationId
+        {
+            get { return string.IsNullOrEmpty(destinationId) ? DestinationDefaults.IdOf(legacyDestination) : destinationId; }
+        }
+
+        [Header("長距離便（届け先の種類が「高速」のとき）")]
+        [Tooltip("出発IC（路線の IC の表示名。例：東京IC）。出発ICの解放表にある IC だけ使える")]
+        public string originIc = "";
+        [Tooltip("報酬を距離から自動で決めた（CSV では auto と書く）")]
+        public bool autoReward;
+        [Tooltip("違約金を報酬から自動で決めた（報酬の半分。CSV では auto と書く）")]
+        public bool autoPenalty;
+        [Tooltip("納期を距離から自動で決めた（CSV では auto と書く）")]
+        public bool autoTimeLimit;
 
         [Header("お金")]
         [Tooltip("報酬（円）。雨の夜は割増になる")]
@@ -47,16 +67,22 @@ namespace DekotoraLegend
         /// <summary>依頼の ID（アセットのファイル名）。</summary>
         public string Id { get { return name; } }
 
-        /// <summary>ゲーム中に受ける依頼を作る（このアセットの値をそのまま写す）。</summary>
+        /// <summary>届け先が「高速」の依頼（長距離便）か。</summary>
+        public bool IsHighway
+        {
+            get { DestinationData d = DestinationCatalog.Get(DestinationId); return d != null && d.IsHighway; }
+        }
+
+        /// <summary>ゲーム中に受ける依頼を作る（このアセットの値をそのまま写す。長距離便は路線・IC も入れる）。</summary>
         public JobDef ToJob()
         {
-            return new JobDef
+            JobDef j = new JobDef
             {
                 id = Id,
                 name = displayName,
                 cargoName = cargoName,
                 description = description,
-                destination = destination,
+                destinationId = DestinationId,
                 reward = reward,
                 penalty = penalty,
                 cargoKg = cargoKg,
@@ -64,6 +90,10 @@ namespace DekotoraLegend
                 timeLimitSec = timeLimitSec,
                 requiredPopularity = requiredPopularity,
             };
+            DestinationData d = DestinationCatalog.Get(j.destinationId);
+            if (d != null && d.IsHighway && !HighwayJobs.Fill(j, d, originIc))
+                Debug.LogWarning("[JobData] " + Id + "：長距離便の区間（" + originIc + " → " + d.exitIc + "）が走れません。");
+            return j;
         }
     }
 }

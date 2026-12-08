@@ -16,7 +16,12 @@ MonoBehaviour:
   cargoName: "\u65E5\u7528\u54C1"
   description: "\u591C\u8857\u9053\u3092\u8D70\u3063\u3066\u3001\u5546\u5E97\u8857\u306E\u307E\u308B\u304B\u308F\u5546\u5E97\u3078\u65E5\u7528\u54C1\u3092\u5C4A\u3051\u308B\u3044\u3064\u3082\u306E\u4FBF\u3002\u7D0D\u671F\u306B\u4F59\u88D5\u304C\u3042\u308A\u3001\u8377\u7269\u3082\u4E08\u592B\u3002"
   sortOrder: 0
-  destination: 0
+  destinationId: shotengai
+  legacyDestination: 0
+  originIc: 
+  autoReward: 0
+  autoPenalty: 0
+  autoTimeLimit: 0
   reward: 30000
   penalty: 10000
   cargoKg: 2000

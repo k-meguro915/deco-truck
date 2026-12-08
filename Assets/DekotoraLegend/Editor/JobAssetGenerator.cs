@@ -1,6 +1,6 @@
-// 依頼の標準アセットを Resources/Jobs に作る（エディタ専用）
+﻿// 依頼の標準アセットを Resources/Jobs に作る（エディタ専用）
 // ・依頼のアセットが1つも無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → 依頼の標準アセットを作る」で、足りないものだけ作り直せる（既存のアセットは上書きしない）
+// ・メニュー「デコトラ・レジェンド → 依頼 → 依頼の標準アセットを作る」（届け先も同じ所）で、足りないものだけ作り直せる（既存のアセットは上書きしない）
 using System.IO;
 using DekotoraLegend;
 using UnityEditor;
@@ -10,17 +10,41 @@ using UnityEngine;
 public static class JobAssetGenerator
 {
     const string Folder = "Assets/DekotoraLegend/Resources/" + JobCatalog.ResourceFolder;
+    const string DestFolder = "Assets/DekotoraLegend/Resources/" + DestinationCatalog.ResourceFolder;
 
     static JobAssetGenerator()
     {
         EditorApplication.delayCall += () =>
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (AssetDatabase.FindAssets("t:" + nameof(DestinationData), new[] { "Assets" }).Length == 0) GenerateDestinations();
             if (AssetDatabase.FindAssets("t:" + nameof(JobData), new[] { "Assets" }).Length == 0) Generate();
+            if (AssetDatabase.FindAssets("t:" + nameof(OriginIcTable), new[] { "Assets" }).Length == 0) HighwayAssetTool.EnsureOriginTable();
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼の標準アセットを作る")]
+    [MenuItem("デコトラ・レジェンド/依頼/届け先の標準アセットを作る")]
+    public static void GenerateDestinations()
+    {
+        if (!AssetDatabase.IsValidFolder(DestFolder))
+        {
+            Directory.CreateDirectory(DestFolder);
+            AssetDatabase.Refresh();
+        }
+        int made = 0;
+        foreach (DestinationData d in DestinationDefaults.Create())
+        {
+            string path = DestFolder + "/" + d.name + ".asset";
+            if (File.Exists(path)) { Object.DestroyImmediate(d); continue; }
+            AssetDatabase.CreateAsset(d, path);
+            made++;
+        }
+        AssetDatabase.SaveAssets();
+        DestinationCatalog.Reload();
+        Debug.Log("[JobAssetGenerator] 届け先のアセットを " + made + " 個作りました（" + DestFolder + "）");
+    }
+
+    [MenuItem("デコトラ・レジェンド/依頼/依頼の標準アセットを作る")]
     public static void Generate()
     {
         if (!AssetDatabase.IsValidFolder(Folder))

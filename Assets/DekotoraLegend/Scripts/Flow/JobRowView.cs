@@ -43,8 +43,9 @@ namespace DekotoraLegend
             if (rewardText != null) rewardText.text = locked ? "<color=#8a8d98>" + FlowUI.Yen(j.reward) + "</color>" : FlowUI.Yen(j.reward);
             if (subText != null)
             {
-                if (locked) subText.text = "<color=#ff6655>人気 " + j.requiredPopularity + " で解放</color>";
-                else subText.text = "<color=#" + ColorUtility.ToHtmlStringRGB(JobDetailView.FragilityColor(j.fragility)) + ">"
+                if (locked) subText.text = "<color=#ff6655>" + JobGenerator.LockOf(j, s).brief + "</color>";
+                else subText.text = (j.highway ? "<color=#9fd8ff>長距離 " + j.realKm.ToString("F0") + "km</color>　" : "")
+                    + "<color=#" + ColorUtility.ToHtmlStringRGB(JobDetailView.FragilityColor(j.fragility)) + ">"
                     + JobDetailView.Dots(JobDetailView.FragilityLevel(j.fragility)) + "</color>　"
                     + (j.cargoKg / 1000f).ToString("F1") + "t";
             }

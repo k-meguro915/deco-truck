@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -351,7 +351,10 @@ namespace DekotoraLegend
                 car.running = true;
             }
             truck.SetParked(false);
-            course.Select((int)job.destination);
+            {
+                DestinationData dd = DestinationCatalog.Get(job.destinationId);
+                course.Select(dd != null ? Mathf.Clamp(dd.courseIndex, 0, Mathf.Max(0, course.destinations.Count - 1)) : 0);
+            }
             if (rival != null)
                 rival.SetPath(course.rivalRoute, course.rivalSpeed, course.rivalGoalIndex,
                     course.routeStopIndex, course.routeStopSignal, course.routeStopAxis);
@@ -788,25 +791,16 @@ namespace DekotoraLegend
                     radio.Say(job.destPlace, "長旅おつかれさん！ 出口を降りた先の構内、緑の枠に着けてくれ。");
                     return;
                 }
-                switch (job.destination)
-                {
-                    case Destination.Port:
-                        radio.Say("漁協の源さん", "おう、セリが始まっちまうぞ！ 魚市場の前、緑の枠に着けてくれ！");
-                        break;
-                    case Destination.Onsen:
-                        radio.Say("旅館の女将", "お待ちしておりました。湯けむり旅館の玄関前、緑の枠のところへお願いします。");
-                        break;
-                    default:
-                        radio.Say("まるかわ商店", "いつもありがとね！ 荷捌き場の前に停めてちょうだい。");
-                        break;
-                }
+                DestinationData dest = DestinationCatalog.Get(job.destinationId);
+                if (dest != null && !string.IsNullOrEmpty(dest.radioLine))
+                    radio.Say(string.IsNullOrEmpty(dest.radioCaller) ? dest.placeName : dest.radioCaller, dest.radioLine);
             }
         }
 
         bool Once(string key) { return radioDone.Add(key); }
 
-        static string DestName(JobDef j) { return j.highway ? j.destLabel : Destinations.Name(j.destination); }
-        static string DestPlace(JobDef j) { return j.highway ? j.destPlace : Destinations.Place(j.destination); }
+        static string DestName(JobDef j) { return Destinations.Name(j); }
+        static string DestPlace(JobDef j) { return Destinations.Place(j); }
 
         string HighwayRouteText(JobDef j)
         {
@@ -935,19 +929,13 @@ namespace DekotoraLegend
             EndPanel();
         }
 
-        static string RouteText(Destination d)
+        static string RouteText(JobDef j)
         {
             const string hw = "入口ランプ → 本線へ合流 → 工事の車線規制（右車線のみ）→ S字カーブ → 左車線から市場出口へ\n→ ";
             const string tail = "\n出口を通り過ぎると配送失敗。案内標識を見て、早めに左車線へ。";
-            switch (d)
-            {
-                case Destination.Port:
-                    return "配送先まで約2.9km。" + hw + "下道（最初の信号を右折）→ 高架をくぐって夜街道漁港 → 魚市場の前で停車。" + tail;
-                case Destination.Onsen:
-                    return "配送先まで約3.6km。" + hw + "下道（信号5か所。2つ目を左折、5つ目を直進）→ 湯けむり温泉街の門 → 湯けむり旅館の前で停車。" + tail;
-                default:
-                    return "配送先まで約3.3km。" + hw + "下道（信号5か所。2つ目を左折、5つ目を右折）→ 夜街道商店街の「まるかわ商店」荷捌き場で停車。" + tail;
-            }
+            DestinationData d = DestinationCatalog.Get(j.destinationId);
+            if (d == null) return hw + "（届け先 " + j.destinationId + " が無い）" + tail;
+            return "配送先まで約" + d.approxKm.ToString("F1") + "km。" + hw + d.routeNote + tail;
         }
 
         /// <summary>
@@ -1274,7 +1262,7 @@ namespace DekotoraLegend
             int bonus = Mathf.RoundToInt(job.reward * state.Popularity / 200f);
             GUILayout.Label("看板車両ボーナス見込み　+" + Yen(bonus) + "（人気 " + state.Popularity + "。納期厳守・荷物80%以上）", sLabel);
             GUILayout.Space(14f);
-            GUILayout.Label(job.highway ? HighwayRouteText(job) : RouteText(job.destination), sSmall);
+            GUILayout.Label(job.highway ? HighwayRouteText(job) : RouteText(job), sSmall);
 
             GUILayout.FlexibleSpace();
             if (Btn("この仕事を受ける → 車両準備", sButton, GUILayout.Height(60f))) phase = Phase.VehiclePrep;

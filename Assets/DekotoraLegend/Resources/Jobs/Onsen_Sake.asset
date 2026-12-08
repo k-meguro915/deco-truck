@@ -16,7 +16,12 @@ MonoBehaviour:
   cargoName: "\u5730\u9152\u306E\u4E00\u5347\u74F6"
   description: "\u6E29\u6CC9\u8857\u306E\u8001\u8217\u65C5\u9928\u3078\u3001\u5BB4\u4F1A\u306B\u51FA\u3059\u5730\u9152\u3092\u5C4A\u3051\u308B\u3002\u74F6\u304C\u5272\u308C\u3084\u3059\u3044\u306E\u3067\u4E01\u5BE7\u306B\u3002"
   sortOrder: 2
-  destination: 2
+  destinationId: onsen
+  legacyDestination: 2
+  originIc: 
+  autoReward: 0
+  autoPenalty: 0
+  autoTimeLimit: 0
   reward: 65000
   penalty: 40000
   cargoKg: 1800

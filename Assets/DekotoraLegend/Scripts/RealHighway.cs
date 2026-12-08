@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -350,6 +350,7 @@ namespace DekotoraLegend
             Transform root = rootGo.transform;
             root.SetParent(parent, false);
             HighwayStreamer streamer = rootGo.AddComponent<HighwayStreamer>();
+            BuildTimer bt = new BuildTimer("高速の組み立て " + A.Label + " → " + B.Label);
 
             // ---- 中心線（10m ごとの制御点）----
             List<Vector3> ctrl = new List<Vector3>();
@@ -440,6 +441,7 @@ namespace DekotoraLegend
             Func<float, float> rightLane = s => Mathf.Lerp(CourseBuilder.Lane2, CourseBuilder.Lane3, w3(s));
             Func<float, bool> shutoAt = s => R.IsShuto(Dat(s));
 
+            bt.Mark("中心線・材質・車線の形");
             // ---- この区間で立ち寄れる SA・PA（進む向きの側だけ。間が詰まりすぎる所は間引く）----
             List<float> restS = new List<float>();
             List<HighwayRoute.Rest> restInfo = new List<HighwayRoute.Rest>();
@@ -578,6 +580,7 @@ namespace DekotoraLegend
                 return y;
             };
 
+            bt.Mark("SA・PA の準備");
             // =================================================================
             // 入口・出口のランプ
             // =================================================================
@@ -684,6 +687,7 @@ namespace DekotoraLegend
                 Prim.Box("ZoneLine", t, zc - endTan * 8f, rot, new Vector3(8f, 0.04f, 0.25f), zoneMat);
             }
 
+            bt.Mark("入口・出口のランプ");
             // =================================================================
             // 本線（400m ごとのかたまりに分け、近くだけ表示する）
             // =================================================================
@@ -745,6 +749,7 @@ namespace DekotoraLegend
                 if (shutoBld != null) shutoBld.BuildSkyline(root);
             }
 
+            bt.Mark("本線の準備・首都高のビルと街並み");
             // 路面の幅が急に変わる所（ランプの合流点など）には頂点を必ず置く（斜めの隙間ができないように）
             StripBreaks.Clear();
             StripBreaks.Add(sA - 0.05f); StripBreaks.Add(sA);
@@ -1038,6 +1043,7 @@ namespace DekotoraLegend
                 }
             }
 
+            bt.Mark("本線のかたまり " + Mathf.CeilToInt(L / ChunkLen) + " 個（路面・地面・壁など）");
             // =================================================================
             // 標識（実在の IC・JCT の名前）
             // =================================================================
@@ -1115,10 +1121,12 @@ namespace DekotoraLegend
                 if (ch != null) RoadsideBoard(ch, M, bs, leftBase(bs) - 2.9f, 2.4f, steel, signGreen, lines.ToArray(), sizes.ToArray(), 5.2f, 0.9f + lines.Count * 0.75f);
             }
 
+            bt.Mark("標識など");
             // 遠景の山なみ
             BuildFarTerrain(root, R, M);
             BuildLandmarks(root, R, M, groundAt);
 
+            bt.Mark("遠景の山・名所");
             // =================================================================
             // 道順・ライバル・案内
             // =================================================================
@@ -1275,9 +1283,12 @@ namespace DekotoraLegend
                 NaviMap.AddRoad(Line(M, s0 - RestPark, s0 + RestPark, -91f), 70f);
             }
 
+            bt.Mark("道順・案内・地図");
             // 交通
             BuildTraffic(root, info, streamer, M, sA, sB, L, w3, s => oppInner(s) + 0.1f + rightBase(s), shutoA && shutoB ? 0.72f : 1f);
             streamer.Init(M, info);
+            bt.Mark("交通・表示の初期化");
+            bt.Log(root, "ゲーム内 " + Mathf.RoundToInt(L) + " m・実距離 " + Mathf.RoundToInt(R.RealKmBetween(sIn, sOut)) + " km");
             return res;
         }
 
