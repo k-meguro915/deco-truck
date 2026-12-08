@@ -741,7 +741,29 @@ namespace DekotoraLegend
                     }
                     return false;
                 };
-                shutoBld = ShutoBuildingSet.Create(R, M, Loc, dir, L, groundAt, blocked, hasOhashi ? ohashi : new Vector3(1e9f, 0f, 1e9f));
+                // すき間を埋める建物用：ランプは路面の幅だけをよける（本線とランプの間の空き地にも建物を置く）
+                Func<float, float, float, bool> blockedTight = (s, lat, rad) =>
+                {
+                    float lo = leftEdge(s) - 5f, hi = oppOuter(s) + 5f;
+                    if (R.StreetAt(Dat(s)))
+                    {
+                        float mid = (rightEdge(s) + oppInner(s)) * 0.5f;
+                        lo = Mathf.Min(lo, mid - 22f); hi = Mathf.Max(hi, mid + 22f);
+                    }
+                    if (lat + rad > lo && lat - rad < hi) return true;
+                    if (s > eStart - 120f && s < sA + 20f)
+                    {
+                        float e = eLat(Mathf.Max(s, eStart));
+                        if (lat + rad > e - 14f && lat - rad < e + 14f) return true;
+                    }
+                    if (s > sB - 20f && s < sB + 540f)
+                    {
+                        float x = xLat(Mathf.Min(s, sB + 400f));
+                        if (lat + rad > Mathf.Min(0f, x - 48f) && lat - rad < Mathf.Max(0f, x + 48f)) return true;   // 出口の先は物流センター
+                    }
+                    return false;
+                };
+                shutoBld = ShutoBuildingSet.Create(R, M, Loc, dir, L, groundAt, blocked, hasOhashi ? ohashi : new Vector3(1e9f, 0f, 1e9f), blockedTight);
                 if (shutoBld != null) shutoBld.BuildSkyline(root);
             }
 
@@ -2612,8 +2634,311 @@ namespace DekotoraLegend
             {
                 l2Facades = new Material[15];
                 for (int i = 0; i < 15; i++) l2Facades[i] = FacadeKit.Make(i / 3, 401 + i * 17);
+                // 実写の外壁素材（ambientCG, CC0）で、事務所と雑居ビルの一部を置き換える
+                Material a;
+                if ((a = FacadeKit.MakeAcg("office_g", 6, 6, 0.0136f)) != null) l2Facades[0 * 3 + 1] = a;
+                if ((a = FacadeKit.MakeAcg("office_b", 6, 6, 0.0197f)) != null) l2Facades[0 * 3 + 2] = a;
+                if ((a = FacadeKit.MakeAcg("tile_w", 6, 6, 0.1648f)) != null) l2Facades[3 * 3 + 2] = a;
             }
             return l2Facades[Mathf.Clamp(style, 0, 4) * 3 + variant % 3];
+        }
+
+        // 高いビル（40m 以上）の外壁：細かい窓がたくさん並ぶ実写素材
+        static Material[] towerFacades;
+        static Material TowerFacade(int variant)
+        {
+            if (towerFacades == null)
+            {
+                towerFacades = new Material[3];
+                towerFacades[0] = FacadeKit.MakeAcg("tower_0", 32, 32, 0.0230f);
+                towerFacades[1] = FacadeKit.MakeAcg("tower_1", 32, 64, 0.0153f);
+                towerFacades[2] = FacadeKit.MakeAcg("tower_2", 32, 32, 0.0231f);
+            }
+            return towerFacades[variant % 3];
+        }
+
+        // ---- 建物の細かい部品（屋上のふち・屋上の設備・ベランダ・階ごとの出っぱり・室外機）----
+        class Det
+        {
+            public readonly Acc conc = new Acc(), metal = new Acc(), ac = new Acc(), tank = new Acc(), pent = new Acc();
+        }
+        static Material[] detMats;
+        static Material[] DetMats()
+        {
+            if (detMats != null) return detMats;
+            Texture2D ct = MeshGen.ConcreteTexture(21, new Color(0.7f, 0.7f, 0.68f));
+            detMats = new Material[]
+            {
+                Prim.MatTex(ct, Color.white, 0f, 0f, 0.2f),                                   // コンクリート（ふち・床・手すり）
+                Prim.Mat(new Color(0.32f, 0.33f, 0.34f), 0f, 0.6f, 0.45f),                    // 金属（手すり・架台・アンテナ）
+                Prim.Mat(new Color(0.8f, 0.8f, 0.76f), 0f, 0.1f, 0.45f),                      // 室外機
+                Prim.Mat(new Color(0.84f, 0.83f, 0.72f), 0f, 0f, 0.35f),                      // 給水タンク（FRP）
+                Prim.MatTex(MeshGen.ConcreteTexture(33, new Color(0.6f, 0.6f, 0.59f)), Color.white, 0f, 0f, 0.15f), // 塔屋
+            };
+            return detMats;
+        }
+
+        /// <summary>向き want を表にした四角形を足す（頂点は四角形の周りの順）。</summary>
+        static void QuadN(Acc a, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 want)
+        {
+            int i = a.v.Count;
+            a.v.Add(p0); a.v.Add(p1); a.v.Add(p2); a.v.Add(p3);
+            bool flat = Mathf.Abs(want.y) > 0.7f;
+            foreach (Vector3 p in new[] { p0, p1, p2, p3 })
+                a.u.Add(flat ? new Vector2(p.x, p.z) * 0.25f : new Vector2((p.x + p.z) * 0.25f, p.y * 0.25f));
+            Vector3 n = Vector3.Cross(p1 - p0, p2 - p0);
+            if (Vector3.Dot(n, want) >= 0f) { a.t.Add(i); a.t.Add(i + 1); a.t.Add(i + 2); a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 3); }
+            else { a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 1); a.t.Add(i); a.t.Add(i + 3); a.t.Add(i + 2); }
+        }
+
+        static float YawOf(Vector2 e) { return Mathf.Atan2(-e.y, e.x) * Mathf.Rad2Deg; }
+
+        static bool InTris(List<Vector2> tri, Vector2 p)
+        {
+            for (int i = 0; i + 2 < tri.Count; i += 3)
+            {
+                Vector2 a = tri[i], b = tri[i + 1], c = tri[i + 2];
+                float d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+                float d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+                float d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+                bool neg = d1 < 0 || d2 < 0 || d3 < 0, pos = d1 > 0 || d2 > 0 || d3 > 0;
+                if (!(neg && pos)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>向き e（水平）に回した w×d の四角が、平らな屋上の内側に収まるか。</summary>
+        static bool Fits(List<Vector2> tri, Vector2 c, Vector2 e, float w, float d, float margin)
+        {
+            Vector2 n = new Vector2(-e.y, e.x);
+            float hw = w * 0.5f + margin, hd = d * 0.5f + margin;
+            return InTris(tri, c) && InTris(tri, c + e * hw + n * hd) && InTris(tri, c + e * hw - n * hd)
+                && InTris(tri, c - e * hw + n * hd) && InTris(tri, c - e * hw - n * hd);
+        }
+
+        static void L2Details(L2B b, Vector3[] vv, byte[] d, int io, int count, int style, uint hs, float baseY, float lat, bool near, Det det)
+        {
+            if (count < 3) return;
+            float top = float.MinValue;
+            for (int q = 0; q < count; q++) top = Mathf.Max(top, vv[BitConverter.ToUInt16(d, io + q * 2)].y);
+            // 屋上のいちばん高い平らな部分
+            List<Vector2> tri = new List<Vector2>();
+            float flatArea = 0f, allArea = 0f;
+            var edges = new Dictionary<long, int>();
+            var edgeData = new List<Vector4>();   // 端 A（x,z）・端 B（x,z）
+            var edgeIn = new List<Vector2>();     // 内側の向き
+            for (int q = 0; q + 2 < count; q += 3)
+            {
+                Vector3 A = vv[BitConverter.ToUInt16(d, io + q * 2)], B = vv[BitConverter.ToUInt16(d, io + q * 2 + 2)], C = vv[BitConverter.ToUInt16(d, io + q * 2 + 4)];
+                float ar = Mathf.Abs((B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z)) * 0.5f;
+                allArea += ar;
+                if (A.y < top - 0.3f || B.y < top - 0.3f || C.y < top - 0.3f) continue;
+                flatArea += ar;
+                Vector2 a2 = new Vector2(A.x, A.z), b2 = new Vector2(B.x, B.z), c2 = new Vector2(C.x, C.z);
+                tri.Add(a2); tri.Add(b2); tri.Add(c2);
+                Vector2[] P = { a2, b2, c2 };
+                for (int e = 0; e < 3; e++)
+                {
+                    Vector2 p = P[e], r = P[(e + 1) % 3], o = P[(e + 2) % 3];
+                    long ka = ((long)Mathf.RoundToInt(p.x * 20f) * 73856093L) ^ ((long)Mathf.RoundToInt(p.y * 20f) * 19349663L);
+                    long kb = ((long)Mathf.RoundToInt(r.x * 20f) * 73856093L) ^ ((long)Mathf.RoundToInt(r.y * 20f) * 19349663L);
+                    long key = ka < kb ? ka * 31L + kb : kb * 31L + ka;
+                    int idx;
+                    if (edges.TryGetValue(key, out idx)) { edgeData[idx] = new Vector4(float.NaN, 0, 0, 0); continue; }
+                    edges[key] = edgeData.Count;
+                    edgeData.Add(new Vector4(p.x, p.y, r.x, r.y));
+                    Vector2 ed = (r - p).normalized;
+                    Vector2 nrm = new Vector2(-ed.y, ed.x);
+                    if (Vector2.Dot(o - p, nrm) < 0f) nrm = -nrm;
+                    edgeIn.Add(nrm);
+                }
+            }
+            bool flatRoof = flatArea > 20f && flatArea > allArea * 0.7f;
+            DetailCore(tri, edgeData, edgeIn, top, flatArea, flatRoof, b.hull, new Vector2(b.cx, b.cz), style, hs, baseY, near, det);
+        }
+
+        /// <summary>屋上・壁の細かい部品を付ける本体（LOD2 の建物と、すき間を埋める建物の両方で使う）。</summary>
+        static void DetailCore(List<Vector2> tri, List<Vector4> edgeData, List<Vector2> edgeIn, float top, float flatArea, bool flatRoof,
+            Vector2[] hull, Vector2 cen0, int style, uint hs, float baseY, bool near, Det det)
+        {
+            float h = top - baseY;
+            System.Random rng = new System.Random((int)(hs & 0x7fffffff));
+            Func<float> R = () => (float)rng.NextDouble();
+            Vector3 up = Vector3.up;
+
+            if (flatRoof)
+            {
+                // 屋上のふち（パラペット）
+                float para = style == 4 ? 0.35f : (h >= 6f ? 0.9f : 0.5f), th = 0.2f;
+                float longest = 0f; Vector2 mainDir = Vector2.right;
+                for (int i = 0; i < edgeData.Count; i++)
+                {
+                    Vector4 ed = edgeData[i];
+                    if (float.IsNaN(ed.x)) continue;
+                    Vector2 a2 = new Vector2(ed.x, ed.y), b2 = new Vector2(ed.z, ed.w);
+                    float len = Vector2.Distance(a2, b2);
+                    if (len < 0.3f) continue;
+                    if (len > longest) { longest = len; mainDir = (b2 - a2) / len; }
+                    Vector2 n2 = edgeIn[i];
+                    Vector3 A = new Vector3(a2.x, top, a2.y), B = new Vector3(b2.x, top, b2.y);
+                    Vector3 n3 = new Vector3(n2.x, 0f, n2.y), U = up * para, Tn = n3 * th;
+                    QuadN(det.conc, A, B, B + U, A + U, -n3);
+                    QuadN(det.conc, A + Tn, B + Tn, B + Tn + U, A + Tn + U, n3);
+                    QuadN(det.conc, A + U, B + U, B + Tn + U, A + Tn + U, up);
+                }
+                float yaw = YawOf(mainDir);
+                Vector2 side = new Vector2(-mainDir.y, mainDir.x);
+                // 置き場所を探す（平らな屋上の中で、ふちから離れたところ）
+                float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+                foreach (Vector2 p in tri) { minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minZ = Mathf.Min(minZ, p.y); maxZ = Mathf.Max(maxZ, p.y); }
+                Func<float, float, Vector2> Spot = (w, dd) =>
+                {
+                    for (int t = 0; t < 14; t++)
+                    {
+                        Vector2 c = new Vector2(Mathf.Lerp(minX, maxX, R()), Mathf.Lerp(minZ, maxZ, R()));
+                        if (Fits(tri, c, mainDir, w, dd, 0.7f)) return c;
+                    }
+                    return new Vector2(float.NaN, 0f);
+                };
+                if (h >= 6f && style != 4)
+                {
+                    // 塔屋（階段・エレベーター）と、その上や横の給水タンク
+                    Vector2 pc = new Vector2(float.NaN, 0f);
+                    if (h >= 11f && flatArea > 70f)
+                    {
+                        float pw = 3f + R() * 2f, pd = 3f + R() * 1.5f, ph = 2.8f + R() * 0.8f;
+                        pc = Spot(pw, pd);
+                        if (!float.IsNaN(pc.x))
+                        {
+                            det.pent.Box(new Vector3(pc.x, top + ph * 0.5f, pc.y), new Vector3(pw, ph, pd), yaw);
+                            det.conc.Box(new Vector3(pc.x, top + ph + 0.2f, pc.y), new Vector3(pw + 0.3f, 0.4f, pd + 0.3f), yaw);
+                            if (R() < 0.55f)
+                            {
+                                det.metal.Box(new Vector3(pc.x, top + ph + 0.65f, pc.y), new Vector3(2.4f, 0.5f, 1.9f), yaw);
+                                det.tank.Box(new Vector3(pc.x, top + ph + 1.75f, pc.y), new Vector3(2.2f, 1.7f, 1.7f), yaw);
+                            }
+                        }
+                    }
+                    if (h >= 9f && R() < 0.4f)
+                    {
+                        Vector2 tc = Spot(2.6f, 2.2f);
+                        if (!float.IsNaN(tc.x))
+                        {
+                            det.metal.Box(new Vector3(tc.x, top + 0.3f, tc.y), new Vector3(2.6f, 0.6f, 2.2f), yaw);
+                            det.tank.Box(new Vector3(tc.x, top + 1.5f, tc.y), new Vector3(2.4f, 1.8f, 2f), yaw);
+                        }
+                    }
+                    // 室外機の列
+                    int rows = flatArea > 300f ? 3 : (flatArea > 120f ? 2 : 1);
+                    for (int r = 0; r < rows; r++)
+                    {
+                        int nu = 2 + rng.Next(5);
+                        float w = nu * 1.0f;
+                        Vector2 c = Spot(w, 0.9f);
+                        if (float.IsNaN(c.x)) continue;
+                        det.metal.Box(new Vector3(c.x, top + 0.1f, c.y), new Vector3(w + 0.2f, 0.2f, 0.9f), yaw);
+                        for (int u = 0; u < nu; u++)
+                        {
+                            Vector2 p = c + mainDir * ((u - (nu - 1) * 0.5f) * 1.0f);
+                            det.ac.Box(new Vector3(p.x, top + 0.2f + 0.36f, p.y), new Vector3(0.86f, 0.72f, 0.34f), yaw);
+                        }
+                    }
+                    // アンテナ
+                    if (R() < 0.3f)
+                    {
+                        Vector2 c = Spot(0.3f, 0.3f);
+                        if (!float.IsNaN(c.x)) det.metal.Box(new Vector3(c.x, top + 1.6f, c.y), new Vector3(0.07f, 3.2f, 0.07f), 0f);
+                    }
+                }
+
+                if (near)
+                {
+                    // 事務所・雑居ビル：階ごとの出っぱり（影の線ができて、平らな絵に見えなくなる）
+                    if ((style == 0 || style == 3) && h >= 7f)
+                    {
+                        for (int k = 0; k < 14; k++)
+                        {
+                            float y = top - 0.875f - k * 3.5f;
+                            if (y < baseY + 4f) break;
+                            for (int i = 0; i < edgeData.Count; i++)
+                            {
+                                Vector4 ed = edgeData[i];
+                                if (float.IsNaN(ed.x)) continue;
+                                Vector2 a2 = new Vector2(ed.x, ed.y), b2 = new Vector2(ed.z, ed.w);
+                                float len = Vector2.Distance(a2, b2);
+                                if (len < 2.5f) continue;
+                                Vector2 m2 = (a2 + b2) * 0.5f - edgeIn[i] * 0.05f;
+                                det.conc.Box(new Vector3(m2.x, y, m2.y), new Vector3(len + 0.2f, 0.22f, 0.26f), YawOf((b2 - a2) / len));
+                            }
+                        }
+                    }
+                    // マンション：いちばん長い面にベランダ
+                    if (style == 1 && h >= 6f)
+                    {
+                        int best = -1; float bl = 0f;
+                        for (int i = 0; i < edgeData.Count; i++)
+                        {
+                            Vector4 ed = edgeData[i];
+                            if (float.IsNaN(ed.x)) continue;
+                            float len = Vector2.Distance(new Vector2(ed.x, ed.y), new Vector2(ed.z, ed.w));
+                            if (len > bl) { bl = len; best = i; }
+                        }
+                        if (best >= 0 && bl >= 5f)
+                        {
+                            Vector4 ed = edgeData[best];
+                            Vector2 a2 = new Vector2(ed.x, ed.y), b2 = new Vector2(ed.z, ed.w);
+                            Vector2 dir = (b2 - a2) / bl, outv = -edgeIn[best];
+                            float by = YawOf(dir);
+                            bool metalRail = R() < 0.4f;
+                            Acc rail = metalRail ? det.metal : det.conc;
+                            float L = bl - 0.3f;
+                            int units = Mathf.Max(1, Mathf.RoundToInt(L / 6.5f));
+                            for (int k = 1; k < 14; k++)
+                            {
+                                float y = top - 0.875f - k * 3.5f;
+                                if (y < baseY + 2.5f) break;
+                                Vector2 m2 = (a2 + b2) * 0.5f;
+                                Vector2 sp = m2 + outv * 0.55f, rp = m2 + outv * 1.07f;
+                                det.conc.Box(new Vector3(sp.x, y - 0.1f, sp.y), new Vector3(L, 0.2f, 1.1f), by);
+                                rail.Box(new Vector3(rp.x, y + 0.5f, rp.y), new Vector3(L, 1.0f, metalRail ? 0.05f : 0.1f), by);
+                                for (int u = 0; u <= units; u++)
+                                {
+                                    Vector2 q = a2 + dir * (0.15f + L * u / units) + outv * 0.55f;
+                                    if (u == 0 || u == units) det.conc.Box(new Vector3(q.x, y + 0.5f, q.y), new Vector3(0.1f, 1.0f, 1.1f), by);
+                                    else det.metal.Box(new Vector3(q.x, y + 1.0f, q.y), new Vector3(0.04f, 2.0f, 1.0f), by);
+                                    if (u < units && R() < 0.55f)
+                                    {
+                                        Vector2 ap = a2 + dir * (0.15f + L * (u + 0.25f + R() * 0.5f) / units) + outv * 0.4f;
+                                        det.ac.Box(new Vector3(ap.x, y + 0.31f, ap.y), new Vector3(0.8f, 0.62f, 0.3f), by);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 戸建て・低い建物：壁ぎわの室外機
+            if (near && (style == 4 || style == 3) && hull != null && hull.Length >= 3)
+            {
+                int nh = hull.Length;
+                int n = 1 + (R() < 0.5f ? 1 : 0);
+                Vector2 cen = cen0;
+                for (int j = 0; j < n; j++)
+                {
+                    int i = (int)((hs >> (j * 5)) % (uint)nh);
+                    Vector2 a2 = hull[i], b2 = hull[(i + 1) % nh];
+                    float len = Vector2.Distance(a2, b2);
+                    if (len < 2f) continue;
+                    Vector2 dir = (b2 - a2) / len;
+                    Vector2 outv = new Vector2(-dir.y, dir.x);
+                    if (Vector2.Dot(outv, (a2 + b2) * 0.5f - cen) < 0f) outv = -outv;
+                    Vector2 p = Vector2.Lerp(a2, b2, 0.2f + R() * 0.6f) + outv * 0.25f;
+                    float y = j == 1 && h > 5f ? baseY + 3.3f : baseY + 0.55f;
+                    det.ac.Box(new Vector3(p.x, y, p.y), new Vector3(0.8f, 0.6f, 0.3f), YawOf(dir));
+                    if (j == 1 && h > 5f) det.metal.Box(new Vector3(p.x, y - 0.35f, p.y), new Vector3(0.85f, 0.06f, 0.35f), YawOf(dir));
+                }
+            }
         }
 
         static Material L2TexMat(int id)
@@ -2639,7 +2964,7 @@ namespace DekotoraLegend
         Func<float, float, float> ground;
 
         public static ShutoBuildingSet Create(HighwayRoute R, RoadPath M, Func<float, float> loc, float dir, float L,
-            Func<float, float, float> ground, Func<float, float, float, bool> blocked, Vector3 avoid)
+            Func<float, float, float> ground, Func<float, float, float, bool> blocked, Vector3 avoid, Func<float, float, float, bool> blockedFill = null)
         {
             if (data == null)
             {
@@ -2712,6 +3037,7 @@ namespace DekotoraLegend
                 set.items.Add(new Item { k = k, s = s, lat = lat });
             }
             set.items.Sort((p, q) => p.s.CompareTo(q.s));
+            set.MakeFills(M, L, blockedFill ?? blocked, avoid);
             return set;
         }
 
@@ -2749,9 +3075,11 @@ namespace DekotoraLegend
         }
 
         /// <summary>LOD2 の建物をまとめて作る（外壁の写真のある建物は写真、無い建物は作った外壁）。</summary>
-        void BuildL2(Transform parent, List<Item> list, string name)
+        void BuildL2(Transform parent, List<Item> list, string name, bool tower = false)
         {
             if (list.Count == 0 || l2bytes == null) return;
+            Det det = new Det();
+            Acc2[] towerAcc = { new Acc2(), new Acc2(), new Acc2() };
             ShutoMats.BuildingMats bm = ShutoMats.Buildings();
             Acc2[] fac = new Acc2[15];
             for (int i = 0; i < fac.Length; i++) fac[i] = new Acc2();
@@ -2766,6 +3094,7 @@ namespace DekotoraLegend
                 uint hs = (uint)(it.k * 2654435761u);
                 int style = Mathf.Clamp(b.style, 0, 4);
                 Acc2 wall = fac[style * 3 + (int)(hs % 3)];
+                if (tower && style != 1 && style != 4) wall = towerAcc[(int)((hs >> 8) % 3)];
                 Acc2 shopAcc = shops[(int)((hs >> 4) % 2)];
                 Acc2 tx = null;
                 if (b.tex >= 0 && b.nTex > 0 && !tex.TryGetValue(b.tex, out tx)) { tx = new Acc2(); tex[b.tex] = tx; }
@@ -2783,6 +3112,37 @@ namespace DekotoraLegend
                     o += 13;
                 }
                 int io = b.vOff + b.nv * 13;
+                // 足元を地面の下まで伸ばす（地面は粗い網なので、坂や網の目の間で建物が浮いて見えていた）
+                {
+                    float rad = 0f;
+                    Vector2 cc = new Vector2(b.cx, b.cz);
+                    if (b.hull != null) foreach (Vector2 hp in b.hull) rad = Mathf.Max(rad, Vector2.Distance(hp, cc));
+                    rad = Mathf.Min(rad, 40f);
+                    float g0 = gy + 0.25f, gmin = g0;
+                    gmin = Mathf.Min(gmin, ground(it.s + rad, it.lat));
+                    gmin = Mathf.Min(gmin, ground(it.s - rad, it.lat));
+                    gmin = Mathf.Min(gmin, ground(it.s, it.lat + rad));
+                    gmin = Mathf.Min(gmin, ground(it.s, it.lat - rad));
+                    float skirt = Mathf.Clamp(g0 - gmin, 0f, 8f) + 2.5f;
+                    byte[] use = new byte[b.nv];   // 1 = 壁、2 = 1 階の店、4 = 写真
+                    int i0 = io, nAll = b.nWall + b.nRoof + b.nTex + b.nShop;
+                    for (int q = 0; q < nAll; q++)
+                    {
+                        int vi = BitConverter.ToUInt16(d, i0 + q * 2);
+                        if (vi >= b.nv) continue;
+                        if (q < b.nWall) use[vi] |= 1;
+                        else if (q >= b.nWall + b.nRoof && q < b.nWall + b.nRoof + b.nTex) use[vi] |= 4;
+                        else if (q >= b.nWall + b.nRoof + b.nTex) use[vi] |= 2;
+                    }
+                    for (int q = 0; q < b.nv; q++)
+                    {
+                        if (vv[q].y > gy + 0.05f || (use[q] & 4) != 0 || use[q] == 0) continue;
+                        vv[q].y -= skirt;
+                        uu[q].y -= skirt / ((use[q] & 2) != 0 ? 4.2f : 28f);
+                    }
+                }
+                // 建物の細かい部品（道の近くはベランダや階の出っぱりも）
+                L2Details(b, vv, d, io + b.nWall * 2, b.nRoof, style, hs, gy + 0.25f, it.lat, !tower && Mathf.Abs(it.lat) < 110f, det);
                 AddL2(wall, vv, nn, uu, d, io, b.nWall); io += b.nWall * 2;
                 AddL2(roof, vv, nn, uu, d, io, b.nRoof); io += b.nRoof * 2;
                 if (tx != null) AddL2(tx, vv, nn, uu, d, io, b.nTex);
@@ -2793,6 +3153,13 @@ namespace DekotoraLegend
             for (int i = 0; i < shops.Length; i++) Emit2(name + "Shop", parent, shops[i], bm.shop[i]);
             Emit2(name + "Roof", parent, roof, bm.roof);
             foreach (KeyValuePair<int, Acc2> kv in tex) Emit2(name + "Photo", parent, kv.Value, L2TexMat(kv.Key));
+            for (int i = 0; i < towerAcc.Length; i++) Emit2(name + "TowerWall", parent, towerAcc[i], TowerFacade(i) ?? L2Facade(0, i));
+            Material[] dm = DetMats();
+            Emit(name + "Coping", parent, det.conc, dm[0]);
+            Emit(name + "Metal", parent, det.metal, dm[1]);
+            Emit(name + "AC", parent, det.ac, dm[2]);
+            Emit(name + "Tank", parent, det.tank, dm[3]);
+            Emit(name + "Penthouse", parent, det.pent, dm[4]);
         }
 
         static void AddL2(Acc2 acc, Vector3[] vv, Vector3[] nn, Vector2[] uu, byte[] d, int io, int count)
@@ -2830,8 +3197,11 @@ namespace DekotoraLegend
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
         }
+
+        // 道の近くの建物（チャンク）は影を落とす
+        static bool castShadows;
 
         // ---- 形を作る材料ごとの入れ物 ----
         class Acc
@@ -2862,6 +3232,297 @@ namespace DekotoraLegend
             }
         }
 
+        // =====================================================================
+        // すき間を埋める建物（PLATEAU の建物が道路判定で消えた所や、データの無い所が
+        // 広場のように空いて見えていたので、まわりに建物がある空き地だけを埋める）
+        // =====================================================================
+        struct Fill { public float s, lat, w, d, h; public int style; public uint seed; }
+        readonly List<Fill> fills = new List<Fill>();
+        RoadPath path;
+
+        void MakeFills(RoadPath M, float L, Func<float, float, float, bool> blocked, Vector3 avoid)
+        {
+            path = M;
+            if (items.Count == 0) return;
+            const float C = 3f, LatMax = 150f;
+            float sMin = Mathf.Max(2f, items[0].s - 400f), sMax = Mathf.Min(L - 2f, items[items.Count - 1].s + 40f);
+            int ns = Mathf.CeilToInt((sMax - sMin) / C), nl = Mathf.CeilToInt(2f * LatMax / C);
+            if (ns <= 0 || (long)ns * nl > 6000000L) return;
+            byte[] occ = new byte[ns * nl];   // 0 = 空き、1 = 建物、2 = 道路など、3 = 埋めた建物とその周りの路地
+            Func<float, int> SI = v => Mathf.FloorToInt((v - sMin) / C);
+            Func<float, int> LI = v => Mathf.FloorToInt((v + LatMax) / C);
+
+            // 今ある建物の場所
+            List<Vector2> ring = new List<Vector2>();
+            foreach (Item it in items)
+            {
+                ring.Clear();
+                Vector2 cen;
+                if (it.l2)
+                {
+                    L2B b = l2[it.k];
+                    if (b.hull == null) continue;
+                    ring.AddRange(b.hull);
+                    cen = new Vector2(b.cx, b.cz);
+                }
+                else
+                {
+                    int a = data.start[it.k], e = data.start[it.k + 1];
+                    cen = Vector2.zero;
+                    for (int q = a; q < e; q++) { ring.Add(new Vector2(data.x[q], data.z[q])); cen += ring[ring.Count - 1]; }
+                    cen /= Mathf.Max(1, e - a);
+                }
+                Vector3 pos, tan, rgt;
+                M.Sample(it.s, out pos, out tan, out rgt);
+                tan.y = 0f; tan.Normalize(); rgt.y = 0f; rgt.Normalize();
+                float s0 = float.MaxValue, s1 = float.MinValue, l0 = float.MaxValue, l1 = float.MinValue;
+                foreach (Vector2 p in ring)
+                {
+                    Vector2 dv = p - cen;
+                    float ds = dv.x * tan.x + dv.y * tan.z, dl = dv.x * rgt.x + dv.y * rgt.z;
+                    s0 = Mathf.Min(s0, it.s + ds); s1 = Mathf.Max(s1, it.s + ds);
+                    l0 = Mathf.Min(l0, it.lat + dl); l1 = Mathf.Max(l1, it.lat + dl);
+                }
+                if (ring.Count == 0) { s0 = s1 = it.s; l0 = l1 = it.lat; }
+                for (int i = Mathf.Max(0, SI(s0) - 1); i <= Mathf.Min(ns - 1, SI(s1) + 1); i++)
+                    for (int j = Mathf.Max(0, LI(l0) - 1); j <= Mathf.Min(nl - 1, LI(l1) + 1); j++)
+                        occ[i * nl + j] = 1;
+            }
+            // 道路・ランプ・ジャンクションのまわり
+            for (int i = 0; i < ns; i++)
+            {
+                float s = sMin + (i + 0.5f) * C;
+                Vector3 c0 = M.Point(s, 0f);
+                bool nearAvoid = (c0.x - avoid.x) * (c0.x - avoid.x) + (c0.z - avoid.z) * (c0.z - avoid.z) < 300f * 300f;
+                for (int j = 0; j < nl; j++)
+                {
+                    if (occ[i * nl + j] != 0) continue;
+                    float lat = -LatMax + (j + 0.5f) * C;
+                    bool bad = blocked(s, lat, 2.5f);
+                    if (!bad && nearAvoid)
+                    {
+                        Vector3 p = M.Point(s, lat);
+                        bad = (p.x - avoid.x) * (p.x - avoid.x) + (p.z - avoid.z) * (p.z - avoid.z) < 140f * 140f;
+                    }
+                    if (bad) occ[i * nl + j] = 2;
+                }
+            }
+            // 空き地の大きさを測る：道路のように片方向へ長く続く空きや、公園のような広い空きは埋めない
+            Func<int, int, int, int, int> Run = (i, j, di, dj) =>
+            {
+                int n = 0;
+                for (int k = 1; k <= 30; k++)
+                {
+                    int a = i + di * k, b = j + dj * k;
+                    if (a < 0 || a >= ns || b < 0 || b >= nl) return n + 100;   // 調べる範囲の外は「まだ続く」
+                    byte o = occ[a * nl + b];
+                    if (o == 1 || o == 3) return n;
+                    if (o == 2) return -1 - n;                                   // 道路などに当たった（負の数で返す）
+                    n++;
+                }
+                return n;
+            };
+            System.Random rng = new System.Random(20261207);
+            int made = 0;
+            for (int i = 0; i < ns; i++)
+            {
+                for (int j = 0; j < nl; j++)
+                {
+                    if (occ[i * nl + j] != 0) continue;
+                    float lat = -LatMax + (j + 0.5f) * C;
+                    // 空きの広がり（前後・左右）
+                    int rs1 = Run(i, j, 1, 0), rs0 = Run(i, j, -1, 0), rl1 = Run(i, j, 0, 1), rl0 = Run(i, j, 0, -1);
+                    bool hitRoadL = rl1 < 0 || rl0 < 0;
+                    int ls = Mathf.Abs(rs1 < 0 ? -1 - rs1 : rs1) + Mathf.Abs(rs0 < 0 ? -1 - rs0 : rs0);
+                    int ll = Mathf.Abs(rl1 < 0 ? -1 - rl1 : rl1) + Mathf.Abs(rl0 < 0 ? -1 - rl0 : rl0);
+                    bool roadLike = (ls >= 22 && ll < 9) || (ll >= 22 && ls < 9);   // 片方向へ長く続く細い空き＝道路
+                    bool frontage = hitRoadL && ll < 30;                  // 高速道路沿いの細長い空き
+                    if (roadLike && !frontage) continue;
+
+                    float alat = Mathf.Abs(lat);
+                    bool nearRoad = frontage || alat < 60f;
+                    int style; int w, dep; float h;
+                    float r = (float)rng.NextDouble();
+                    if (nearRoad)
+                    {
+                        style = r < 0.4f ? 3 : (r < 0.7f ? 1 : 0);
+                        w = 4 + rng.Next(3); dep = 4 + rng.Next(2);
+                        h = 3.2f * (3 + rng.Next(6)) + 1f;
+                    }
+                    else if (r < 0.6f)
+                    {
+                        style = 4; w = 3 + rng.Next(2); dep = 3 + rng.Next(2); h = 6.2f + (float)rng.NextDouble();
+                    }
+                    else
+                    {
+                        style = r < 0.85f ? 1 : 3; w = 4 + rng.Next(2); dep = 4; h = 3.2f * (3 + rng.Next(3)) + 1f;
+                    }
+                    // 入る大きさまで小さくする
+                    bool fit = false;
+                    for (int tries = 0; tries < 4 && !fit; tries++)
+                    {
+                        fit = i + w <= ns && j + dep <= nl;
+                        for (int a = i; a < i + w && fit; a++)
+                            for (int b = j; b < j + dep && fit; b++)
+                                if (occ[a * nl + b] != 0) fit = false;
+                        if (!fit) { if (w > 3) w--; else if (dep > 3) dep--; else break; }
+                    }
+                    if (!fit) continue;
+                    // 埋めた所と、その周りの細い路地（1 マス = 3m）
+                    for (int a = i - 1; a <= i + w; a++)
+                        for (int b = j - 1; b <= j + dep; b++)
+                            if (a >= 0 && a < ns && b >= 0 && b < nl && occ[a * nl + b] == 0) occ[a * nl + b] = 3;
+                    fills.Add(new Fill
+                    {
+                        s = sMin + (i + w * 0.5f) * C, lat = -LatMax + (j + dep * 0.5f) * C,
+                        w = w * C - 0.4f, d = dep * C - 0.4f, h = h, style = style, seed = (uint)rng.Next()
+                    });
+                    made++;
+                }
+            }
+            fills.Sort((p, q) => p.s.CompareTo(q.s));
+            Debug.Log("[街のすき間] 埋めた建物 " + made + " 棟");
+        }
+
+        // 戸建ての屋根（瓦・スレート・ガルバリウム）
+        static Material[] houseRoofMats;
+        static Material[] HouseRoofMats()
+        {
+            if (houseRoofMats != null) return houseRoofMats;
+            houseRoofMats = new Material[]
+            {
+                Prim.Mat(new Color(0.22f, 0.23f, 0.25f), 0f, 0.1f, 0.35f),
+                Prim.Mat(new Color(0.34f, 0.26f, 0.2f), 0f, 0.05f, 0.3f),
+                Prim.Mat(new Color(0.27f, 0.31f, 0.36f), 0f, 0.3f, 0.45f),
+            };
+            return houseRoofMats;
+        }
+
+        /// <summary>法線つきの四角形（向き want を表に）。</summary>
+        static void QuadN2(Acc2 a, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector2 u0, Vector2 u1, Vector2 u2, Vector2 u3, Vector3 want)
+        {
+            int i = a.v.Count;
+            Vector3 n = Vector3.Cross(p1 - p0, p2 - p0);
+            bool flip = Vector3.Dot(n, want) < 0f;
+            Vector3 nn = want.normalized;
+            a.v.Add(p0); a.v.Add(p1); a.v.Add(p2); a.v.Add(p3);
+            a.n.Add(nn); a.n.Add(nn); a.n.Add(nn); a.n.Add(nn);
+            a.u.Add(u0); a.u.Add(u1); a.u.Add(u2); a.u.Add(u3);
+            if (!flip) { a.t.Add(i); a.t.Add(i + 1); a.t.Add(i + 2); a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 3); }
+            else { a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 1); a.t.Add(i); a.t.Add(i + 3); a.t.Add(i + 2); }
+        }
+
+        static void TriN(Acc a, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 want)
+        {
+            int i = a.v.Count;
+            a.v.Add(p0); a.v.Add(p1); a.v.Add(p2);
+            a.u.Add(new Vector2(p0.x + p0.z, p0.y) * 0.25f); a.u.Add(new Vector2(p1.x + p1.z, p1.y) * 0.25f); a.u.Add(new Vector2(p2.x + p2.z, p2.y) * 0.25f);
+            if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), want) >= 0f) { a.t.Add(i); a.t.Add(i + 1); a.t.Add(i + 2); }
+            else { a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 1); }
+        }
+
+        /// <summary>この範囲のすき間の建物を作る。</summary>
+        void BuildFills(Transform parent, float c0, float c1)
+        {
+            if (fills.Count == 0 || path == null) return;
+            ShutoMats.BuildingMats bm = ShutoMats.Buildings();
+            Acc2[] fac = new Acc2[15];
+            for (int i = 0; i < fac.Length; i++) fac[i] = new Acc2();
+            Acc2 roof = new Acc2();
+            Acc[] hroof = { new Acc(), new Acc(), new Acc() };
+            Det det = new Det();
+            Vector3 up = Vector3.up;
+            foreach (Fill f in fills)
+            {
+                if (f.s < c0) continue;
+                if (f.s >= c1) break;
+                float hw = f.w * 0.5f, hd = f.d * 0.5f;
+                Vector3[] P = new Vector3[4];
+                float[] ds = { -hw, hw, hw, -hw }, dl = { -hd, -hd, hd, hd };
+                float g0 = ground(f.s, f.lat), gmin = g0;
+                for (int q = 0; q < 4; q++)
+                {
+                    P[q] = path.Point(f.s + ds[q], f.lat + dl[q]);
+                    gmin = Mathf.Min(gmin, ground(f.s + ds[q], f.lat + dl[q]));
+                }
+                float baseY = g0 - 0.25f, bot = gmin - 2.5f, top = baseY + f.h;
+                for (int q = 0; q < 4; q++) P[q].y = 0f;
+                Vector3 cen3 = (P[0] + P[1] + P[2] + P[3]) * 0.25f;
+                uint hs = f.seed;
+                int vari = (int)(hs % 3);
+                Acc2 wall = fac[f.style * 3 + vari];
+                // 壁（いつもの外壁と同じ貼り方：横 28.8m・縦 28m で 1 枚、屋上のふちに窓の段をそろえる）
+                float run = (hs >> 4) % 29;
+                float vTop = 1.03125f, vBot = 1.03125f - (top - bot) / 28f;
+                for (int q = 0; q < 4; q++)
+                {
+                    Vector3 a = P[q], b = P[(q + 1) % 4];
+                    float len = Vector3.Distance(a, b);
+                    Vector3 mid = (a + b) * 0.5f;
+                    Vector3 outv = mid - cen3; outv.y = 0f; outv.Normalize();
+                    float u0 = run / 28.8f, u1 = (run + len) / 28.8f;
+                    QuadN2(wall, new Vector3(a.x, bot, a.z), new Vector3(b.x, bot, b.z), new Vector3(b.x, top, b.z), new Vector3(a.x, top, a.z),
+                        new Vector2(u0, vBot), new Vector2(u1, vBot), new Vector2(u1, vTop), new Vector2(u0, vTop), outv);
+                    run += len;
+                }
+                List<Vector2> tri = new List<Vector2>();
+                List<Vector4> edges = new List<Vector4>();
+                List<Vector2> eIn = new List<Vector2>();
+                Vector2[] hull = new Vector2[4];
+                for (int q = 0; q < 4; q++) hull[q] = new Vector2(P[q].x, P[q].z);
+                Vector2 cen2 = new Vector2(cen3.x, cen3.z);
+                tri.Add(hull[0]); tri.Add(hull[1]); tri.Add(hull[2]);
+                tri.Add(hull[0]); tri.Add(hull[2]); tri.Add(hull[3]);
+                for (int q = 0; q < 4; q++)
+                {
+                    Vector2 a = hull[q], b = hull[(q + 1) % 4];
+                    edges.Add(new Vector4(a.x, a.y, b.x, b.y));
+                    Vector2 e = (b - a).normalized, n = new Vector2(-e.y, e.x);
+                    if (Vector2.Dot(cen2 - (a + b) * 0.5f, n) < 0f) n = -n;
+                    eIn.Add(n);
+                }
+                bool pitched = f.style == 4;
+                if (!pitched)
+                {
+                    QuadN2(roof, new Vector3(P[0].x, top, P[0].z), new Vector3(P[1].x, top, P[1].z), new Vector3(P[2].x, top, P[2].z), new Vector3(P[3].x, top, P[3].z),
+                        hull[0] / 4f, hull[1] / 4f, hull[2] / 4f, hull[3] / 4f, up);
+                }
+                else
+                {
+                    // 寄棟の屋根（少し軒を出す）
+                    Acc ra = hroof[(int)((hs >> 9) % 3)];
+                    Vector3 ex = (P[1] - P[0]).normalized, ez = (P[3] - P[0]).normalized;
+                    float lx = Vector3.Distance(P[0], P[1]) * 0.5f + 0.45f, lz = Vector3.Distance(P[0], P[3]) * 0.5f + 0.45f;
+                    bool alongX = lx >= lz;
+                    Vector3 ax = alongX ? ex : ez, az = alongX ? ez : ex;
+                    float la = alongX ? lx : lz, lb = alongX ? lz : lx;
+                    float rise = lb * 0.55f;
+                    Vector3 c = new Vector3(cen3.x, top, cen3.z);
+                    Vector3 e00 = c - ax * la - az * lb, e10 = c + ax * la - az * lb, e11 = c + ax * la + az * lb, e01 = c - ax * la + az * lb;
+                    float rl = Mathf.Max(0f, la - lb);
+                    Vector3 r0 = c - ax * rl + up * rise, r1 = c + ax * rl + up * rise;
+                    QuadN(ra, e00, e10, r1, r0, (-az + up).normalized);
+                    QuadN(ra, e11, e01, r0, r1, (az + up).normalized);
+                    TriN(ra, e10, e11, r1, (ax + up).normalized);
+                    TriN(ra, e01, e00, r0, (-ax + up).normalized);
+                    QuadN(ra, e00, e10, e11, e01, -up);   // 軒の裏
+                }
+                DetailCore(tri, edges, eIn, top, f.w * f.d, !pitched, hull, cen2, f.style, hs, baseY, true, det);
+            }
+            castShadows = true;
+            for (int i = 0; i < fac.Length; i++) Emit2("FillWall", parent, fac[i], L2Facade(i / 3, i % 3));
+            Emit2("FillRoof", parent, roof, bm.roof);
+            Material[] hm = HouseRoofMats();
+            for (int i = 0; i < hroof.Length; i++) Emit("FillHouseRoof", parent, hroof[i], hm[i]);
+            Material[] dm = DetMats();
+            Emit("FillCoping", parent, det.conc, dm[0]);
+            Emit("FillMetal", parent, det.metal, dm[1]);
+            Emit("FillAC", parent, det.ac, dm[2]);
+            Emit("FillTank", parent, det.tank, dm[3]);
+            Emit("FillPenthouse", parent, det.pent, dm[4]);
+            castShadows = false;
+        }
+
         /// <summary>この範囲（チャンク）の低い建物を作る。高い建物は BuildSkyline でまとめて作る。</summary>
         public void BuildChunk(Transform parent, float c0, float c1)
         {
@@ -2874,8 +3535,11 @@ namespace DekotoraLegend
                 if (it.l2) { if (l2[it.k].h < SkylineH) l2list.Add(it); }
                 else if (data.h[it.k] < SkylineH) list.Add(it);
             }
+            castShadows = true;
             BuildSet(parent, list, "PlateauBldg");
             BuildL2(parent, l2list, "PlateauLod2");
+            castShadows = false;
+            BuildFills(parent, c0, c1);
         }
 
         /// <summary>高い建物は遠くからも見えるよう、走っている間ずっと表示しておく。</summary>
@@ -2893,7 +3557,7 @@ namespace DekotoraLegend
             BuildSet(t, list, "PlateauTower");
             // LOD2 の高いビルは、多いので 1000 棟ずつに分けて作る
             for (int i = 0; i < l2list.Count; i += 1000)
-                BuildL2(t, l2list.GetRange(i, Mathf.Min(1000, l2list.Count - i)), "PlateauLod2Tower");
+                BuildL2(t, l2list.GetRange(i, Mathf.Min(1000, l2list.Count - i)), "PlateauLod2Tower", true);
         }
 
         const float SkylineH = 40f;
@@ -3044,7 +3708,7 @@ namespace DekotoraLegend
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             MeshRenderer mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         /// <summary>反時計回り（上から見て）の多角形を三角形に分ける。返す順は上から見えるように時計回り。</summary>

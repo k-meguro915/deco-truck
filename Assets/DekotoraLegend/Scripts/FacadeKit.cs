@@ -38,6 +38,42 @@ namespace DekotoraLegend
             return m;
         }
 
+        /// <summary>
+        /// 実写の外壁素材（ambientCG, CC0）。Resources/Facades/acg_名前.png（a = ツヤ）・_n（凹凸）・_e（夜の明かり）。
+        /// 素材 1 枚に横 bays 区画・縦 floors 階が入っている。いつもの外壁（1 枚 = 8 区画 × 8 階）と同じ大きさで見えるよう伸ばし、
+        /// 窓の段が屋上のふちにそろうよう上下をずらす（vwin = 素材の中で窓の真ん中がくる高さ）。
+        /// </summary>
+        public static Material MakeAcg(string name, int bays, int floors, float vwin)
+        {
+            string bn = "Facades/acg_" + name;
+            Texture2D alb = Resources.Load<Texture2D>(bn);
+            Texture2D nrm = Resources.Load<Texture2D>(bn + "_n");
+            Texture2D em = Resources.Load<Texture2D>(bn + "_e");
+            if (alb == null) return null;
+            alb.anisoLevel = 8;
+            if (nrm != null) nrm.anisoLevel = 8;
+            Material m = Prim.MatTex(alb, Color.white, 1.4f, 0.05f, 1f, em);
+            if (nrm != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", nrm);
+                m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            if (m.HasProperty("_SmoothnessTextureChannel"))
+            {
+                m.SetFloat("_SmoothnessTextureChannel", 1f);
+                m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            }
+            Vector2 sc = new Vector2(Cells / (float)bays, Cells / (float)floors);
+            // いつもの外壁では窓の真ん中は 1 階分の下から 0.59 の高さ
+            float off = vwin - 0.59f / floors;
+            m.SetTextureScale("_BaseMap", sc);
+            m.SetTextureOffset("_BaseMap", new Vector2(0f, off));
+            m.mainTextureScale = sc;
+            m.mainTextureOffset = new Vector2(0f, off);
+            return m;
+        }
+
         static float Hash(int x, int y, int s)
         {
             uint h = (uint)(x * 374761393 + y * 668265263 + s * 1442695041);
