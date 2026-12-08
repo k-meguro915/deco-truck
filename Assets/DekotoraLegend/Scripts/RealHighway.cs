@@ -744,13 +744,15 @@ namespace DekotoraLegend
                 // すき間を埋める建物用：ランプは路面の幅だけをよける（本線とランプの間の空き地にも建物を置く）
                 Func<float, float, float, bool> blockedTight = (s, lat, rad) =>
                 {
-                    float lo = leftEdge(s) - 5f, hi = oppOuter(s) + 5f;
-                    if (R.StreetAt(Dat(s)))
+                    // 上下線が離れている所は、2 本の高架の間（中央の空き）にも建物を置く
+                    if (lat + rad > leftEdge(s) - 5f && lat - rad < rightEdge(s) + 5f) return true;
+                    if (lat + rad > oppInner(s) - 5f && lat - rad < oppOuter(s) + 5f) return true;
+                    if (oppInner(s) - rightEdge(s) < 40f && lat + rad > rightEdge(s) && lat - rad < oppInner(s)) return true;
+                    if (R.StreetAt(Dat(s)) && oppShift(s) < 0.5f)   // 下の一般道を作っている所だけよける
                     {
                         float mid = (rightEdge(s) + oppInner(s)) * 0.5f;
-                        lo = Mathf.Min(lo, mid - 22f); hi = Mathf.Max(hi, mid + 22f);
+                        if (lat + rad > mid - 22f && lat - rad < mid + 22f) return true;
                     }
-                    if (lat + rad > lo && lat - rad < hi) return true;
                     if (s > eStart - 120f && s < sA + 20f)
                     {
                         float e = eLat(Mathf.Max(s, eStart));
@@ -3316,7 +3318,7 @@ namespace DekotoraLegend
                     int a = i + di * k, b = j + dj * k;
                     if (a < 0 || a >= ns || b < 0 || b >= nl) return n + 100;   // 調べる範囲の外は「まだ続く」
                     byte o = occ[a * nl + b];
-                    if (o == 1 || o == 3) return n;
+                    if (o == 1 || o == 3 || o == 4) return n;
                     if (o == 2) return -1 - n;                                   // 道路などに当たった（負の数で返す）
                     n++;
                 }
@@ -3371,7 +3373,8 @@ namespace DekotoraLegend
                     // 埋めた所と、その周りの細い路地（1 マス = 3m）
                     for (int a = i - 1; a <= i + w; a++)
                         for (int b = j - 1; b <= j + dep; b++)
-                            if (a >= 0 && a < ns && b >= 0 && b < nl && occ[a * nl + b] == 0) occ[a * nl + b] = 3;
+                            if (a >= 0 && a < ns && b >= 0 && b < nl && occ[a * nl + b] == 0)
+                                occ[a * nl + b] = (byte)(a >= i && a < i + w && b >= j && b < j + dep ? 4 : 3);
                     fills.Add(new Fill
                     {
                         s = sMin + (i + w * 0.5f) * C, lat = -LatMax + (j + dep * 0.5f) * C,
@@ -3381,7 +3384,67 @@ namespace DekotoraLegend
                 }
             }
             fills.Sort((p, q) => p.s.CompareTo(q.s));
-            Debug.Log("[街のすき間] 埋めた建物 " + made + " 棟");
+
+            // ---- 電柱の列：建物に沿った路地を、前後方向・左右方向に探して 30m おきに立てる ----
+            bool[] usedS = new bool[ns * nl], usedL = new bool[ns * nl];
+            Func<int, int, bool> Lane = (a, b) => a >= 0 && a < ns && b >= 0 && b < nl && (occ[a * nl + b] == 0 || occ[a * nl + b] == 3);
+            Func<int, int, bool> Bld = (a, b) => a >= 0 && a < ns && b >= 0 && b < nl && (occ[a * nl + b] == 1 || occ[a * nl + b] == 4);
+            int line = 0;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool alongS = pass == 0;
+                int nA = alongS ? nl : ns, nB = alongS ? ns : nl;
+                for (int a = 0; a < nA; a++)
+                {
+                    int b = 0;
+                    while (b < nB)
+                    {
+                        int ci = alongS ? b : a, cj = alongS ? a : b;
+                        bool[] used = alongS ? usedS : usedL;
+                        bool ok = Lane(ci, cj) && !used[ci * nl + cj]
+                                  && (alongS ? (Bld(ci, cj - 1) || Bld(ci, cj + 1)) : (Bld(ci - 1, cj) || Bld(ci + 1, cj)));
+                        if (!ok) { b++; continue; }
+                        int e = b;
+                        while (e < nB)
+                        {
+                            int ei = alongS ? e : a, ej = alongS ? a : e;
+                            if (!Lane(ei, ej) || used[ei * nl + ej]) break;
+                            e++;
+                        }
+                        int len = e - b;
+                        if (len >= 12)
+                        {
+                            for (int k = b; k < e; k += 10)
+                            {
+                                int pi = alongS ? k : a, pj = alongS ? a : k;
+                                poles.Add(new Pole { s = sMin + (pi + 0.5f) * C, lat = -LatMax + (pj + 0.5f) * C, alongS = alongS, line = line });
+                            }
+                            line++;
+                            // 並んだ平行な列を作らない
+                            for (int k = b; k < e; k++)
+                                for (int q = -4; q <= 4; q++)
+                                {
+                                    int ui = alongS ? k : a + q, uj = alongS ? a + q : k;
+                                    if (ui >= 0 && ui < ns && uj >= 0 && uj < nl) used[ui * nl + uj] = true;
+                                }
+                        }
+                        b = Mathf.Max(e, b + 1);
+                    }
+                }
+            }
+            poles.Sort((p, q) => p.line != q.line ? p.line.CompareTo(q.line) : (p.alongS ? p.s.CompareTo(q.s) : p.lat.CompareTo(q.lat)));
+            Debug.Log("[街のすき間] 埋めた建物 " + made + " 棟 / 電柱 " + poles.Count + " 本");
+
+        }
+
+        struct Pole { public float s, lat; public bool alongS; public int line; }
+        readonly List<Pole> poles = new List<Pole>();
+
+        static Material wireMat, blockMat;
+        static Material WireMat() { return wireMat ?? (wireMat = Prim.Mat(new Color(0.05f, 0.05f, 0.055f), 0f, 0f, 0.3f)); }
+        static Material BlockMat()
+        {
+            return blockMat ?? (blockMat = Prim.MatTex(MeshGen.ConcreteTexture(47, new Color(0.6f, 0.59f, 0.55f)), Color.white, 0f, 0f, 0.1f));
         }
 
         // 戸建ての屋根（瓦・スレート・ガルバリウム）
@@ -3431,19 +3494,65 @@ namespace DekotoraLegend
             Acc2 roof = new Acc2();
             Acc[] hroof = { new Acc(), new Acc(), new Acc() };
             Det det = new Det();
+            Acc block = new Acc();
             Vector3 up = Vector3.up;
+            Transform props = new GameObject("FillProps").transform;
+            props.SetParent(parent, false);
             foreach (Fill f in fills)
             {
                 if (f.s < c0) continue;
                 if (f.s >= c1) break;
-                float hw = f.w * 0.5f, hd = f.d * 0.5f;
+                float hw = f.w * 0.5f, hd = f.d * 0.5f, offS = 0f, offL = 0f;
+                uint hs0 = f.seed;
+                if (f.style == 4)
+                {
+                    // 戸建て：敷地の中に家を少し小さく建て、まわりを庭・駐車場・ブロック塀にする
+                    float iw = Mathf.Max(5.5f, f.w - 2.8f), id = Mathf.Max(5.5f, f.d - 2.8f);
+                    offS = ((int)((hs0 >> 3) % 3) - 1) * (f.w - iw) * 0.35f;
+                    offL = ((int)((hs0 >> 6) % 3) - 1) * (f.d - id) * 0.35f;
+                    hw = iw * 0.5f; hd = id * 0.5f;
+                    float lw = f.w * 0.5f - 0.1f, ld = f.d * 0.5f - 0.1f;
+                    float[] cs = { -lw, lw, lw, -lw }, cl = { -ld, -ld, ld, ld };
+                    int gate = (int)((hs0 >> 11) % 4);
+                    float wy = ground(f.s, f.lat) - 0.25f;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        Vector3 a = path.Point(f.s + cs[q], f.lat + cl[q]), b = path.Point(f.s + cs[(q + 1) % 4], f.lat + cl[(q + 1) % 4]);
+                        a.y = b.y = 0f;
+                        float len = Vector3.Distance(a, b);
+                        Vector3 dir = (b - a) / Mathf.Max(0.01f, len);
+                        float yaw = YawOf(new Vector2(dir.x, dir.z));
+                        if (q == gate && len > 6f)
+                        {
+                            // 門のすき間（3m）
+                            float l1 = (len - 3f) * 0.5f;
+                            Vector3 m1 = a + dir * (l1 * 0.5f), m2 = b - dir * (l1 * 0.5f);
+                            block.Box(new Vector3(m1.x, wy + 0.6f, m1.z), new Vector3(l1, 1.2f, 0.12f), yaw);
+                            block.Box(new Vector3(m2.x, wy + 0.6f, m2.z), new Vector3(l1, 1.2f, 0.12f), yaw);
+                        }
+                        else
+                        {
+                            Vector3 m = (a + b) * 0.5f;
+                            block.Box(new Vector3(m.x, wy + 0.6f, m.z), new Vector3(len, 1.2f, 0.12f), yaw);
+                        }
+                    }
+                    // 庭木（家と反対側の角）
+                    if (CityKit.Ready && (hs0 >> 14) % 10 < 7)
+                    {
+                        float ts = f.s - Mathf.Sign(offS == 0f ? 1f : offS) * (lw - 1.4f), tl = f.lat - Mathf.Sign(offL == 0f ? -1f : offL) * (ld - 1.4f);
+                        Vector3 tp = path.Point(ts, tl);
+                        tp.y = ground(ts, tl) - 0.2f;
+                        float sc = 0.42f + ((hs0 >> 17) % 10) * 0.025f;
+                        CityKit.Place("KitTree", props, tp, Quaternion.Euler(0f, (hs0 % 360), 0f), Vector3.one * sc);
+                    }
+                }
                 Vector3[] P = new Vector3[4];
                 float[] ds = { -hw, hw, hw, -hw }, dl = { -hd, -hd, hd, hd };
                 float g0 = ground(f.s, f.lat), gmin = g0;
                 for (int q = 0; q < 4; q++)
                 {
-                    P[q] = path.Point(f.s + ds[q], f.lat + dl[q]);
-                    gmin = Mathf.Min(gmin, ground(f.s + ds[q], f.lat + dl[q]));
+                    P[q] = path.Point(f.s + offS + ds[q], f.lat + offL + dl[q]);
+                    gmin = Mathf.Min(gmin, ground(f.s + offS + ds[q], f.lat + offL + dl[q]));
                 }
                 float baseY = g0 - 0.25f, bot = gmin - 2.5f, top = baseY + f.h;
                 for (int q = 0; q < 4; q++) P[q].y = 0f;
@@ -3507,9 +3616,49 @@ namespace DekotoraLegend
                     TriN(ra, e01, e00, r0, (-ax + up).normalized);
                     QuadN(ra, e00, e10, e11, e01, -up);   // 軒の裏
                 }
-                DetailCore(tri, edges, eIn, top, f.w * f.d, !pitched, hull, cen2, f.style, hs, baseY, true, det);
+                DetailCore(tri, edges, eIn, top, hw * hd * 4f, !pitched, hull, cen2, f.style, hs, baseY, true, det);
+            }
+            // 電柱と電線
+            if (CityKit.Ready && poles.Count > 0)
+            {
+                List<Vector3> wv = new List<Vector3>();
+                List<int> wt = new List<int>();
+                Pole prev = default(Pole);
+                Vector3 prevP = Vector3.zero;
+                bool hasPrev = false;
+                foreach (Pole pl in poles)
+                {
+                    Vector3 p = path.Point(pl.s, pl.lat);
+                    p.y = ground(pl.s, pl.lat) - 0.15f;
+                    bool inRange = pl.s >= c0 && pl.s < c1;
+                    Quaternion rot = path.Rotation(pl.s) * (pl.alongS ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f));
+                    if (inRange)
+                    {
+                        CityKit.Place("KitDenchu", props, p, rot, Vector3.one);
+                        if (hasPrev && prev.line == pl.line && Vector3.Distance(prevP, p) < 45f)
+                            CityKit.Wires(props, prevP, p, rot * Vector3.right, null, wv, wt);
+                    }
+                    prev = pl; prevP = p; hasPrev = true;
+                }
+                if (wv.Count > 0)
+                {
+                    Mesh wm = new Mesh();
+                    wm.name = "FillWires";
+                    wm.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                    wm.SetVertices(wv);
+                    wm.SetTriangles(wt, 0);
+                    wm.RecalculateNormals();
+                    wm.RecalculateBounds();
+                    GameObject wg = new GameObject("FillWires");
+                    wg.transform.SetParent(props, false);
+                    wg.AddComponent<MeshFilter>().sharedMesh = wm;
+                    MeshRenderer wr = wg.AddComponent<MeshRenderer>();
+                    wr.sharedMaterial = WireMat();
+                    wr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
             }
             castShadows = true;
+            Emit("FillBlockWall", parent, block, BlockMat());
             for (int i = 0; i < fac.Length; i++) Emit2("FillWall", parent, fac[i], L2Facade(i / 3, i % 3));
             Emit2("FillRoof", parent, roof, bm.roof);
             Material[] hm = HouseRoofMats();

@@ -260,107 +260,77 @@ def build(var):
         "block": mat("block", (0.6, 0.58, 0.54), 0.1),
         "green_paint": mat("greenpaint", (0.2, 0.42, 0.22), 0.3),
     }
-    RW, SW = 8.0, 3.5          # 幹線道路の半幅、歩道の幅
-    # ---- 幹線道路（x = 0 の縦、y = 0 の横。縁をまたぐ）----
-    rect(-RW, -2, RW, T + 2, 0, 0.0, M["asph"])
-    rect(-2, -RW, T + 2, RW, 0, 0.0, M["asph"])
-    rect(-RW, -RW, T + RW, T + RW, -0.01, 0.0, M["asph"])     # 下地
-    # 補修跡
-    for i in range(10):
+    # ---- 住宅地：生活道路（幅 6m、縁を回る）と、真ん中の細い路地（幅 4.5m）----
+    #      幹線道路の絵は広場のように見えたので、白線と側溝だけの細い道にした
+    HW = 3.0
+    rect(-HW, -2, HW, T + 2, 0, 0.0, M["asph_old"])
+    rect(-2, -HW, T + 2, HW, 0, 0.0, M["asph_old"])
+    for i in range(14):                                               # 補修跡
         if rng.random() < 0.5:
-            cx, cy = rng.uniform(-6, 6), rng.uniform(10, 86)
+            cx, cy = rng.uniform(-2.5, 2.5), rng.uniform(4, 92)
         else:
-            cx, cy = rng.uniform(10, 86), rng.uniform(-6, 6)
-        w, h = rng.uniform(0.8, 3), rng.uniform(0.8, 4)
-        rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, 0, 0.002, M["patch"])
-    # 区画線：中央の黄色（2本）、車線の白破線、外側線
-    for o in (-0.12, 0.12):
-        rect(o - 0.075, RW + 4, o + 0.075, T - RW - 4, 0, 0.003, M["yellow"])
-        rect(RW + 4, o - 0.075, T - RW - 4, o + 0.075, 0, 0.003, M["yellow"])
-    for o in (-3.5, 3.5):
-        dashed(o, RW + 4, o, T - RW - 4, 0.15, 5.0, 5.0, M["paint"])
-        dashed(RW + 4, o, T - RW - 4, o, 0.15, 5.0, 5.0, M["paint"])
-    for o in (-6.9, 6.9):
-        rect(o - 0.075, RW + 4, o + 0.075, T - RW - 4, 0, 0.003, M["paint"])
-        rect(RW + 4, o - 0.075, T - RW - 4, o + 0.075, 0, 0.003, M["paint"])
-    # 交差点：横断歩道・停止線・矢印
-    zebra(0, RW + 2.0, True, 2 * RW - 0.6, 4.0, M["paint"])
-    zebra(0, T - RW - 2.0, True, 2 * RW - 0.6, 4.0, M["paint"])
-    zebra(RW + 2.0, 0, False, 2 * RW - 0.6, 4.0, M["paint"])
-    zebra(T - RW - 2.0, 0, False, 2 * RW - 0.6, 4.0, M["paint"])
-    rect(0.2, RW + 4.6, RW - 0.4, RW + 5.0, 0, 0.003, M["paint"])
-    rect(-RW + 0.4, T - RW - 5.0, -0.2, T - RW - 4.6, 0, 0.003, M["paint"])
-    rect(RW + 4.6, -RW + 0.4, RW + 5.0, -0.2, 0, 0.003, M["paint"])
-    rect(T - RW - 5.0, 0.2, T - RW - 4.6, RW - 0.4, 0, 0.003, M["paint"])
-    for o in (1.75, 5.25):
-        arrow(o, RW + 9, 0.0, M["paint"])
-        arrow(-o, T - RW - 9, math.pi, M["paint"])
-        arrow(RW + 9, -o, -math.pi / 2, M["paint"])
-        arrow(T - RW - 9, o, math.pi / 2, M["paint"])
+            cx, cy = rng.uniform(4, 92), rng.uniform(-2.5, 2.5)
+        w, h = rng.uniform(0.6, 2.2), rng.uniform(0.6, 3)
+        rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, 0, 0.002, rng.choice((M["patch"], M["asph"])))
+    # 白い外側線（交差点では切る）
+    for o in (-2.55, 2.55):
+        rect(o - 0.075, HW + 1.5, o + 0.075, T - HW - 1.5, 0, 0.003, M["paint"])
+        rect(HW + 1.5, o - 0.075, T - HW - 1.5, o + 0.075, 0, 0.003, M["paint"])
+    # 交差点の十字の点線
+    for o in (-1.2, 1.2):
+        dashed(-HW, o, HW, o, 0.1, 0.45, 0.45, M["paint"])
+        dashed(o, -HW, o, HW, 0.1, 0.45, 0.45, M["paint"])
+    # L 型側溝（道の両はしのコンクリート）と、ふた
+    for o in (-HW - 0.45, HW):
+        rect(o, HW, o + 0.45, T - HW, 0, 0.05, M["curb"])
+        rect(HW, o, T - HW, o + 0.45, 0, 0.05, M["curb"])
+    for k in range(8):
+        g = HW + 4 + k * 11.5
+        for (gx0, gy0, gx1, gy1) in ((HW + 0.05, g, HW + 0.4, g + 0.6), (-HW - 0.4, g, -HW - 0.05, g + 0.6),
+                                     (g, HW + 0.05, g + 0.6, HW + 0.4), (g, -HW - 0.4, g + 0.6, -HW - 0.05)):
+            rect(gx0, gy0, gx1, gy1, 0.05, 0.056, M["iron"])
     # マンホール
-    for (cx, cy) in ((-3.5, 30), (3.5, 62), (30, -3.5), (64, 3.5), (0.0, 48), (48, 0.0)):
+    for (cx, cy) in ((0.6, 27), (-0.6, 66), (31, 0.6), (70, -0.6)):
         disc(cx, cy, 0.32, 0.0, 0.006, M["iron"], 24)
         disc(cx, cy, 0.26, 0.006, 0.008, M["iron"], 24)
-    # ---- 歩道（縁石・平板・植え込み・側溝のふた）----
-    for (x0, y0, x1, y1, vert) in ((RW, RW + SW, RW + SW, T - RW - SW, True), (T - RW - SW, RW + SW, T - RW, T - RW - SW, True),
-                                   (RW + SW, RW, T - RW - SW, RW + SW, False), (RW + SW, T - RW - SW, T - RW - SW, T - RW, False)):
-        pass
-    walks = [(RW, RW, RW + SW, T - RW), (T - RW - SW, RW, T - RW, T - RW), (RW, RW, T - RW, RW + SW), (RW, T - RW - SW, T - RW, T - RW)]
-    for k, (x0, y0, x1, y1) in enumerate(walks):
-        paving(x0, y0, x1, y1, 0.15, M["pave"] if (k + var) % 2 == 0 else M["pave2"], M["joint"])
-    # 縁石（車道側）と、切り下げ（交差点の角）
-    rect(RW - 0.18, RW + 4.5, RW, T - RW - 4.5, 0, 0.17, M["curb"])
-    rect(T - RW, RW + 4.5, T - RW + 0.18, T - RW - 4.5, 0, 0.17, M["curb"])
-    rect(RW + 4.5, RW - 0.18, T - RW - 4.5, RW, 0, 0.17, M["curb"])
-    rect(RW + 4.5, T - RW, T - RW - 4.5, T - RW + 0.18, 0, 0.17, M["curb"])
-    # 植え込み（歩道の車道寄り）と側溝のふた
-    for i in range(6):
-        a = RW + 10 + i * 12.5
-        rect(RW + 0.2, a, RW + 1.2, a + 6.5, 0.15, 0.32, M["hedge"])
-        rect(T - RW - 1.2, a, T - RW - 0.2, a + 6.5, 0.15, 0.32, M["hedge"])
-        rect(a, RW + 0.2, a + 6.5, RW + 1.2, 0.15, 0.32, M["hedge"])
-        rect(a, T - RW - 1.2, a + 6.5, T - RW - 0.2, 0.15, 0.32, M["hedge"])
-        g = a + 8.5
-        for (gx0, gy0, gx1, gy1) in ((RW - 0.6, g, RW - 0.2, g + 1.0), (T - RW + 0.2, g, T - RW + 0.6, g + 1.0), (g, RW - 0.6, g + 1.0, RW - 0.2),
-                                     (g, T - RW + 0.2, g + 1.0, T - RW + 0.6)):
-            rect(gx0, gy0, gx1, gy1, 0, 0.004, M["iron"])
-            for s in range(6):                                        # 格子
-                yy = gy0 + (gy1 - gy0) * (s + 0.5) / 6 if (gy1 - gy0) > (gx1 - gx0) else None
-                if yy is not None:
-                    rect(gx0, yy - 0.02, gx1, yy + 0.02, 0.004, 0.006, M["joint"])
-                else:
-                    xx = gx0 + (gx1 - gx0) * (s + 0.5) / 6
-                    rect(xx - 0.02, gy0, xx + 0.02, gy1, 0.004, 0.006, M["joint"])
-    # ---- 内側：生活道路（幅6m、白い外側線、緑の路側帯は一部）----
-    L0, L1 = RW + SW, T - RW - SW
-    mid = T / 2
-    rect(mid - 3, L0, mid + 3, L1, 0, 0.0, M["asph_old"])
-    rect(L0, mid - 3, L1, mid + 3, 0, 0.0, M["asph_old"])
-    for o in (-2.4, 2.4):
-        rect(mid + o - 0.07, L0, mid + o + 0.07, mid - 3, 0, 0.003, M["paint"])
-        rect(mid + o - 0.07, mid + 3, mid + o + 0.07, L1, 0, 0.003, M["paint"])
-        rect(L0, mid + o - 0.07, mid - 3, mid + o + 0.07, 0, 0.003, M["paint"])
-        rect(mid + 3, mid + o - 0.07, L1, mid + o + 0.07, 0, 0.003, M["paint"])
-    if var != 1:
-        rect(mid + 2.47, L0, mid + 3, mid - 3, 0, 0.003, M["green_paint"])
-    for o in (-1.0, 1.0):                                             # 交差点の十字の点線（徐行）
-        dashed(mid - 3, mid + o, mid + 3, mid + o, 0.1, 0.5, 0.5, M["paint"])
     # 止まれの停止線
-    rect(mid - 3, L0 + 0.5, mid, L0 + 0.85, 0, 0.003, M["paint"])
-    rect(mid, L1 - 0.85, mid + 3, L1 - 0.5, 0, 0.003, M["paint"])
-    # ---- 4つの区画の中身 ----
-    lots = [(L0, L0, mid - 3, mid - 3), (mid + 3, L0, L1, mid - 3), (L0, mid + 3, mid - 3, L1), (mid + 3, mid + 3, L1, L1)]
-    kinds = [["parking", "houses", "slab", "park"], ["houses", "parking", "gravel", "houses"], ["slab", "houses", "parking", "gravel"]][var]
-    for (x0, y0, x1, y1), kd in zip(lots, kinds):
-        x0, y0, x1, y1 = x0 + 0.3, y0 + 0.3, x1 - 0.3, y1 - 0.3
+    rect(-HW, HW + 1.0, 0, HW + 1.35, 0, 0.003, M["paint"])
+    rect(HW + 1.0, 0, HW + 1.35, HW, 0, 0.003, M["paint"])
+    # ---- 真ん中の路地（縦は通り抜け、横は片側だけの行き止まり。碁盤の目に見えないように）----
+    mid = T / 2 + (var - 1) * 6.0
+    LW = 2.25
+    L0, L1 = HW + 0.45, T - HW - 0.45
+    rect(mid - LW, L0, mid + LW, L1, 0, 0.0, M["asph_old"])
+    for o in (-1.9, 1.9):
+        rect(mid + o - 0.06, L0 + 2, mid + o + 0.06, L1 - 2, 0, 0.003, M["paint"])
+    ymid = T / 2 - (var - 1) * 8.0
+    side = var % 2
+    xa, xb = (L0, mid - LW) if side == 0 else (mid + LW, L1)
+    rect(xa, ymid - LW, xb, ymid + LW, 0, 0.0, M["asph_old"])
+    for o in (-1.9, 1.9):
+        rect(xa + 1, ymid + o - 0.06, xb - 1, ymid + o + 0.06, 0, 0.003, M["paint"])
+    # ---- 区画の中身（ほとんど家の敷地。駐車場・砂利・空き地を少し）----
+    blocks = []
+    if side == 0:
+        blocks = [(L0, L0, mid - LW, ymid - LW), (L0, ymid + LW, mid - LW, L1), (mid + LW, L0, L1, L1)]
+    else:
+        blocks = [(L0, L0, mid - LW, L1), (mid + LW, L0, L1, ymid - LW), (mid + LW, ymid + LW, L1, L1)]
+    kinds = [["houses", "parking", "houses"], ["houses", "houses", "gravel"], ["slab", "houses", "houses"]][var]
+    for (x0, y0, x1, y1), kd in zip(blocks, kinds):
+        x0, y0, x1, y1 = x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2
         if kd == "parking":
-            parking(x0, y0, x1, y1, rng, M)
+            # 小さな月極駐車場＋残りは家
+            px1 = min(x1, x0 + 18)
+            parking(x0, y0, px1, min(y1, y0 + 22), rng, M)
+            houses(x0, min(y1, y0 + 22) + 0.2, x1, y1, rng, M)
+            if px1 < x1 - 11:
+                houses(px1 + 0.2, y0, x1, min(y1, y0 + 22), rng, M)
         elif kd == "slab":
-            slab(x0, y0, x1, y1, M)
+            slab(x0, y0, min(x1, x0 + 16), y1, M)
+            houses(min(x1, x0 + 16) + 0.2, y0, x1, y1, rng, M)
         elif kd == "gravel":
-            gravel(x0, y0, x1, y1, rng, M)
-        elif kd == "park":
-            park(x0, y0, x1, y1, rng, M)
+            gravel(x0, y0, x1, min(y1, y0 + 14), rng, M)
+            houses(x0, min(y1, y0 + 14) + 0.2, x1, y1, rng, M)
         else:
             houses(x0, y0, x1, y1, rng, M)
 
