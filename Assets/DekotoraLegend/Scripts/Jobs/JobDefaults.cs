@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -38,7 +38,7 @@ namespace DekotoraLegend
             j.sortOrder = order;
             j.displayName = name;
             j.cargoName = cargo;
-            j.destination = dest;
+            j.destinationId = DestinationDefaults.IdOf(dest);
             j.description = desc;
             j.reward = reward;
             j.penalty = penalty;

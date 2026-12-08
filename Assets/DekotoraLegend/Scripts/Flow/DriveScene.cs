@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 using Text = UnityEngine.UI.Text;
 using Button = UnityEngine.UI.Button;
@@ -10,10 +10,12 @@ namespace DekotoraLegend
     /// カメラ・月明かり・月・画面（DriveCanvas：計器・ナビ・ミラー・一時停止・結果）はシーンに置いたオブジェクト。
     /// 町（道・建物・車）とトラックは再生時に組み立てる（町は手続きで作るため）。
     /// シーンはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作れる。
-    /// 中身は SampleScene の GameManager の走行部分と同じ（ライバル・無線・高速道路はまだ移していない）。
+    /// 中身は SampleScene の GameManager の走行部分と同じ（ライバル・無線はまだ移していない）。
+    /// 長距離便（実在の高速道路）は DriveScene.Highway.cs：町の代わりに高速の区間を組み立てて走り、
+    /// 届け先に町の届け先が付いていれば、IC を降りた後に町へ移って続きを走る。
     /// 仕事を受けずにこのシーンから再生したときは、町の最初の仕事で走る（動作確認用）。
     /// </summary>
-    public class DriveScene : MonoBehaviour
+    public partial class DriveScene : MonoBehaviour
     {
         enum Phase { Driving, Paused, Result }
 
@@ -131,7 +133,8 @@ namespace DekotoraLegend
 
             NaviMap.ClearMapData();
             course = CourseBuilder.Build(transform);
-            SkylineRing.Create(transform, new Color(0.035f, 0.04f, 0.085f));
+            skyline = SkylineRing.Create(transform, new Color(0.035f, 0.04f, 0.085f)).gameObject;
+            RememberTown();
             truck = TruckController.Create(transform);
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);
@@ -152,6 +155,7 @@ namespace DekotoraLegend
             rainFx = RainFX.Attach(gameObject, truck, sceneCamera);
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+            if (job != null && job.highway) EnterHighway();   // 長距離便：町を隠して高速の区間を作る
             navi = NaviMap.Create(transform, course, truck.transform);
             ShowNaviInCab();   // 運転席の視点では右上の地図を隠すので、車内のナビ画面に映す
             NightVisuals.Setup(sceneCamera, truck.transform, transform, CourseBuilder.RoadMaterials);
@@ -165,7 +169,7 @@ namespace DekotoraLegend
             EnvironmentPreset preset = TimeOfDay.Preset;
             environment.Apply(preset);
             rainFx.SetWeather(state.weather);
-            CityLights city = CityLights.Apply(transform, preset != null ? preset.cityLights : 1f, truck.transform);
+            city = CityLights.Apply(transform, preset != null ? preset.cityLights : 1f, truck.transform);
             environment.Changed += p => { if (city != null) city.SetLevel(p.cityLights); };   // 時間帯が移る途中・街灯の色を変えたときも合わせる
 
             // 再生時に作られる絵（地図・ミラー）を画面に貼る
@@ -207,6 +211,18 @@ namespace DekotoraLegend
         // =====================================================================
         // 進行
         // =====================================================================
+        /// <summary>依頼の届け先の道筋の番号（届け先が見つからなければ 0）。</summary>
+        int CourseIndexOf(JobDef j)
+        {
+            DestinationData d = DestinationCatalog.Get(j.destinationId);
+            if (d == null)
+            {
+                Debug.LogWarning("[DriveScene] 依頼「" + j.name + "」の届け先 ID「" + j.destinationId + "」がありません。道筋 0 で走ります。");
+                return 0;
+            }
+            return Mathf.Clamp(d.courseIndex, 0, Mathf.Max(0, course.destinations.Count - 1));
+        }
+
         void StartDriving()
         {
             if (gm.Strapped) state.money -= Tuning.StrapPrice;
@@ -220,7 +236,7 @@ namespace DekotoraLegend
                 car.running = true;
             }
             truck.SetParked(false);
-            course.Select((int)job.destination);
+            if (hw == null) course.Select(CourseIndexOf(job));   // 高速の区間は道筋が1本だけ
             truck.AutoRoute = course.route;
             truck.AutoSpeed = course.routeSpeed;
             truck.AutoStopIndex = course.routeStopIndex;
@@ -268,7 +284,7 @@ namespace DekotoraLegend
             if (photo.Active) return;
 
             elapsed += Time.deltaTime;
-            state.fatigue = Mathf.Min(100f, state.fatigue + Tuning.FatiguePerSecond * Time.deltaTime);
+            state.fatigue = Mathf.Min(100f, state.fatigue + Tuning.FatiguePerSecond * fatigueScale * Time.deltaTime);
 
             if (GameInput.CameraPressed) cam.ToggleDriveView();
             if (GameInput.MirrorPressed)
@@ -302,6 +318,8 @@ namespace DekotoraLegend
             if (Vector3.Dot(truck.transform.up, Vector3.up) < 0.3f) rolledTimer += Time.deltaTime; else rolledTimer = 0f;
             if (rolledTimer > 3f) { Finish(false, "横転してしまった"); return; }
 
+            // 長距離便で町の届け先が付いていれば、IC を降りた先で町へ移る（納品はまだ）
+            if (truck.InDeliveryZone && hw != null && townAfter != null) { GoToTown(); return; }
             if (truck.InDeliveryZone && truck.SpeedKmh < 3f) Finish(true, null);
         }
 
@@ -319,6 +337,7 @@ namespace DekotoraLegend
             // 一時停止のまま抜けても、次のシーンが止まらないようにする
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            TruckController.FuelScale = 1f;   // 高速の燃費の倍率を残さない
         }
 
         void Finish(bool delivered, string failReason)
@@ -341,6 +360,7 @@ namespace DekotoraLegend
         /// <summary>給油所・休憩所：停まっている間に給油・休憩する。</summary>
         void UpdateService()
         {
+            UpdateAutoRest();
             ServiceZone z = ServiceZone.Current;
             serviceText = null;
             if (z == null) { serviceFuelBought = 0f; serviceYen = 0; return; }

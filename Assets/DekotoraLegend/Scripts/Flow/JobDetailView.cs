@@ -59,9 +59,10 @@ namespace DekotoraLegend
                 weatherText.gameObject.SetActive(s.raining);
                 weatherText.text = "今夜は" + Weather.NameOf(s.weather) + "：報酬 " + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
             }
-            string dest = j.highway ? j.destLabel : Destinations.Name(j.destination);
-            string place = j.highway ? j.destPlace : Destinations.Place(j.destination);
-            if (destText != null) destText.text = dest
+            string dest = Destinations.Name(j);
+            string place = Destinations.Place(j);
+            string route = HighwayJobs.RouteLine(j);     // 長距離便は「東京IC → 名古屋IC」
+            if (destText != null) destText.text = (route ?? dest)
                 + (string.IsNullOrEmpty(place) ? "" : "\n<size=19><color=#ccd1e0>" + place + "</color></size>")
                 + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "");
             if (cargoText != null) cargoText.text = j.cargoName;
@@ -86,9 +87,9 @@ namespace DekotoraLegend
 
             if (acceptButton != null) acceptButton.gameObject.SetActive(!locked);
             if (lockBox != null) lockBox.SetActive(locked);
-            if (lockedText != null) lockedText.text = "人気 " + j.requiredPopularity + " で受けられる（いま " + s.Popularity + "）";
-            if (lockFill != null)
-                lockFill.anchorMax = new Vector2(Mathf.Clamp01((float)s.Popularity / Mathf.Max(1, j.requiredPopularity)), 1f);
+            JobGenerator.Lock l = JobGenerator.LockOf(j, s);
+            if (lockedText != null) lockedText.text = locked ? l.detail : "";
+            if (lockFill != null) lockFill.anchorMax = new Vector2(l.progress, 1f);
         }
     }
 }

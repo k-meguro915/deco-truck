@@ -71,7 +71,7 @@ namespace DekotoraLegend
             // ---- 依頼の札 ----
             if (jobTitle != null) jobTitle.text = j.name;
             if (jobReward != null) jobReward.text = FlowUI.Yen(j.reward);
-            if (jobDest != null) jobDest.text = j.highway ? j.destLabel : Destinations.Name(j.destination);
+            if (jobDest != null) jobDest.text = HighwayJobs.RouteLine(j) ?? Destinations.Name(j);
             if (jobTime != null) jobTime.text = "納期 " + FlowUI.Time(j.timeLimitSec);
             if (jobWeight != null) jobWeight.text = j.cargoName + " " + (j.cargoKg / 1000f).ToString("F1") + "t";
             if (jobFragility != null)

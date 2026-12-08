@@ -491,7 +491,7 @@ namespace DekotoraLegend
             }
             if (summaryText != null)
                 summaryText.text = "納期 " + FlowUI.Time(pending.timeLimitSec) + "　報酬 " + FlowUI.Yen(pending.reward)
-                    + "　届け先 " + (pending.highway ? pending.destLabel : Destinations.Name(pending.destination));
+                    + "　届け先 " + Destinations.Name(pending);
             if (fuelWarningText != null)
             {
                 fuelWarningText.gameObject.SetActive(state.fuel < 8f);

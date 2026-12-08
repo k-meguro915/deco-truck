@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -12,6 +12,23 @@ namespace DekotoraLegend
     /// </summary>
     public static class JobGenerator
     {
+        /// <summary>
+        /// CSV の長距離便（高速の届け先の依頼）を一覧に並べるか。ふだんは並べる。
+        /// エディタでは、メニュー「依頼 → 確認用：長距離便を車庫に並べる」のチェックを外すと、町の依頼だけになる。
+        /// </summary>
+        public static bool IncludeHighway
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return UnityEditor.EditorPrefs.GetBool(IncludeHighwayPref, true);
+#else
+                return true;
+#endif
+            }
+        }
+        public const string IncludeHighwayPref = "DekotoraLegend.IncludeHighway";
+
         /// <summary>案件選択に並べる町の依頼（雨の夜の条件を入れたもの）。人気が足りないものも含む。</summary>
         public static List<JobDef> Board(PlayerState state)
         {
@@ -19,6 +36,7 @@ namespace DekotoraLegend
             foreach (JobData d in JobCatalog.All)
             {
                 if (!d.available) continue;
+                if (d.IsHighway && !IncludeHighway) continue;
                 list.Add(Weathered(d.ToJob(), state.raining));
             }
             return list;
@@ -27,7 +45,64 @@ namespace DekotoraLegend
         /// <summary>人気が足りなくて、まだ受けられない依頼か。</summary>
         public static bool IsLocked(JobDef j, PlayerState state)
         {
-            return state.Popularity < j.requiredPopularity;
+            return LockOf(j, state).locked;
+        }
+
+        /// <summary>受けられない依頼の、わけと解放までの進み具合。</summary>
+        public struct Lock
+        {
+            public bool locked;
+            /// <summary>一覧の1行に出す短い文（例「静岡IC 発：信頼 90 で解放」）。</summary>
+            public string brief;
+            /// <summary>詳細に出す文（足りないものを全部、いまの値つきで）。</summary>
+            public string detail;
+            /// <summary>解放までの進み具合（0〜1。足りないもののうち一番遠いもの）。</summary>
+            public float progress;
+        }
+
+        /// <summary>
+        /// 依頼を受けられるか調べる：依頼の必要な人気と、長距離便は出発IC の解放（出発ICの解放表の信頼・人気）。
+        /// </summary>
+        public static Lock LockOf(JobDef j, PlayerState s)
+        {
+            Lock l = new Lock { progress = 1f };
+            List<string> need = new List<string>();
+            string prefix = "";
+            int trustNeed = 0, popNeed = j.requiredPopularity;
+            if (j.highway)
+            {
+                string origin = HighwayJobs.OriginLabel(j);
+                OriginIcTable t = OriginIcTable.Load();
+                OriginIcTable.Entry e = t != null && origin != null ? t.Find(origin) : null;
+                if (e == null)
+                {
+                    l.locked = true;
+                    l.progress = 0f;
+                    l.brief = (origin ?? "出発IC") + " 発の便はまだ受けられない";
+                    l.detail = (origin ?? "出発IC") + " は出発ICの解放表に無い";
+                    return l;
+                }
+                prefix = origin + " 発：";
+                trustNeed = e.requiredTrust;
+                popNeed = Mathf.Max(popNeed, e.requiredPopularity);
+            }
+            if (s.trust < trustNeed)
+            {
+                need.Add("信頼 " + trustNeed + "（いま " + s.trust + "）");
+                l.progress = Mathf.Min(l.progress, (float)s.trust / Mathf.Max(1, trustNeed));
+            }
+            if (s.Popularity < popNeed)
+            {
+                need.Add("人気 " + popNeed + "（いま " + s.Popularity + "）");
+                l.progress = Mathf.Min(l.progress, (float)s.Popularity / Mathf.Max(1, popNeed));
+            }
+            l.locked = need.Count > 0;
+            if (!l.locked) return l;
+            l.progress = Mathf.Clamp01(l.progress);
+            string first = need[0].Substring(0, need[0].IndexOf('（'));
+            l.brief = prefix + first + (need.Count > 1 ? " ほか" : "") + " で解放";
+            l.detail = (prefix.Length > 0 ? prefix.Replace("：", "の便は ") : "") + string.Join("・", need) + " で受けられる";
+            return l;
         }
 
         /// <summary>動作確認用：一覧の最初の依頼（Garage を通らずに Drive_Town から再生したとき）。</summary>
@@ -83,7 +158,7 @@ namespace DekotoraLegend
         }
 
         /// <summary>区間を走るのにかかる目安の秒数（首都高は 60km/h、東名・名神は約 77km/h。ランプの分も足す）。</summary>
-        static float HighwayDriveSec(HighwayRoute r, float s0, float s1)
+        public static float HighwayDriveSec(HighwayRoute r, float s0, float s1)
         {
             float lo = Mathf.Min(s0, s1), hi = Mathf.Max(s0, s1);
             float sh = Mathf.Max(0f, Mathf.Min(hi, r.ShutoEnd) - Mathf.Max(lo, 0f));
