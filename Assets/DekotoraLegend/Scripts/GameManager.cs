@@ -547,14 +547,20 @@ namespace DekotoraLegend
             {
                 int fine = job.penalty / 2;
                 if (rival != null) { state.rivalLosses++; state.rivalStreak = 0; }
-                state.money -= fine + safety;
-                state.trust -= 15;
+                // 大破したらレッカーで運び、応急修理をする（損傷100%のままだと、次も出発してすぐ「大破」で終わる）
+                int tow = 0;
+                if (state.damage >= 100f) { tow = Tuning.TowPrice; state.damage = Tuning.TowRepairDamage; }
+                state.money -= fine + safety + tow;
+                // 信頼は 0 より下げない（0 未満だと最初の便まで受けられなくなり、先へ進めなくなる）
+                int trustLoss = Mathf.Min(15, Mathf.Max(0, state.trust));
+                state.trust -= trustLoss;
                 resultTitle = "配送失敗";
                 resultLines.Add(failReason);
                 resultLines.Add("");
                 resultLines.Add("<color=#ff6655>違約金　-" + Yen(fine) + "</color>");
                 if (safety > 0) resultLines.Add("<color=#ff6655>保安コスト　-" + Yen(safety) + "</color>");
-                resultLines.Add("信頼　-15");
+                if (tow > 0) resultLines.Add("<color=#ff6655>レッカー・応急修理　-" + Yen(tow) + "（損傷 " + Tuning.TowRepairDamage.ToString("F0") + "% まで直した）</color>");
+                resultLines.Add("信頼　-" + trustLoss);
             }
 
             resultLines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");

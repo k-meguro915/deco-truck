@@ -591,6 +591,15 @@ namespace DekotoraLegend
             Func<float, float, float> dropAt = (s, lat) => Mathf.Max(0f, roadY(s) - groundAt(s, lat) - 0.2f);
             List<Vector3> ec = new List<Vector3>();
             float eStart = Mathf.Max(0f, sA - eLen);
+            // 下の一般道を作る所：データで一般道がある所と、首都高の入口・出口ランプの上がり口（データの一般道の外でも、ランプは下の道から上がる）
+            Func<float, bool> streetAt = s => R.StreetAt(Dat(s)) || (shutoA && s > eStart - 200f && s < sA + 40f) || (shutoB && s > sB - 40f && s < sB + 600f);
+            // 一般道の幅：ふだんは高架の真下に片側 15m。ランプが道の外に出る所は、ランプの上がり口まで道を広げる
+            Func<float, float> streetMid = s => (rightEdge(s) + oppInner(s)) * 0.5f;
+            Func<float, float> rampW = s => (shutoA ? SS(eStart - 200f, eStart - 90f, s) * (1f - SS(sA - 60f, sA + 30f, s)) : 0f)
+                + (shutoB ? SS(sB - 30f, sB + 60f, s) * (1f - SS(sB + 480f, sB + 590f, s)) : 0f);
+            Func<float, float> rampLatAt = s => s < (sA + sB) * 0.5f ? eLat(Mathf.Clamp(s, eStart, sA)) : xLat(Mathf.Clamp(s, sB, sB + 400f));
+            Func<float, float> streetLo = s => { float m = streetMid(s) - 15f; return Mathf.Min(m, Mathf.Lerp(m, rampLatAt(s) - 9f, Mathf.Clamp01(rampW(s)))); };
+            Func<float, float> streetHi = s => { float m = streetMid(s) + 15f; return Mathf.Max(m, Mathf.Lerp(m, rampLatAt(s) + 9f, Mathf.Clamp01(rampW(s)))); };
             for (float s = eStart; s <= sA + 0.01f; s += 10f)
             {
                 Vector3 p = M.Point(s, eLat(s));
@@ -727,10 +736,9 @@ namespace DekotoraLegend
                 Func<float, float, float, bool> blocked = (s, lat, rad) =>
                 {
                     float lo = leftEdge(s) - 5f, hi = oppOuter(s) + 5f;
-                    if (R.StreetAt(Dat(s)))
+                    if (streetAt(s))
                     {
-                        float mid = (rightEdge(s) + oppInner(s)) * 0.5f;
-                        lo = Mathf.Min(lo, mid - 22f); hi = Mathf.Max(hi, mid + 22f);
+                        lo = Mathf.Min(lo, streetLo(s) - 7f); hi = Mathf.Max(hi, streetHi(s) + 7f);
                     }
                     if (lat + rad > lo && lat - rad < hi) return true;
                     if (s > eStart - 120f && s < sA + 20f)
@@ -752,10 +760,9 @@ namespace DekotoraLegend
                     if (lat + rad > leftEdge(s) - 5f && lat - rad < rightEdge(s) + 5f) return true;
                     if (lat + rad > oppInner(s) - 5f && lat - rad < oppOuter(s) + 5f) return true;
                     if (oppInner(s) - rightEdge(s) < 40f && lat + rad > rightEdge(s) && lat - rad < oppInner(s)) return true;
-                    if (R.StreetAt(Dat(s)) && oppShift(s) < 0.5f)   // 下の一般道を作っている所だけよける
+                    if (streetAt(s))   // 下の一般道（国道246号など）
                     {
-                        float mid = (rightEdge(s) + oppInner(s)) * 0.5f;
-                        if (lat + rad > mid - 22f && lat - rad < mid + 22f) return true;
+                        if (lat + rad > streetLo(s) - 7f && lat - rad < streetHi(s) + 7f) return true;
                     }
                     if (s > eStart - 120f && s < sA + 20f)
                     {
@@ -856,8 +863,10 @@ namespace DekotoraLegend
                     ExtrudeF("ShutoWall", ch, M, seg.x, seg.y, s => leftEdge(s) - 0.3f, MeshGen.PlateProfile(1.0f, 2.0f, 0.1f), soundWall, false, false);
 
                 // 首都高：下を走る一般道（国道246号・六本木通り）
-                foreach (Vector2 seg in Runs(c0, c1, s => shutoAt(s) && R.StreetAt(Dat(s)) && bridgeAt(s) && oppShift(s) < 0.5f))
-                    BuildStreetBelow(ch, M, seg.x, seg.y, s => (rightEdge(s) + oppInner(s)) * 0.5f, roadY, groundAt, streetMat, walkMat, steel, lampHead, carHead, carTail, streamer, rng);
+                //   上下線が離れている入口の前後も作る（ランプは一般道の真ん中から上がっていく。そこには車を置かない）
+                foreach (Vector2 seg in Runs(c0, c1, s => shutoAt(s) && streetAt(s) && bridgeAt(s)))
+                    BuildStreetBelow(ch, M, seg.x, seg.y, streetMid, streetLo, streetHi, roadY, groundAt, streetMat, walkMat, steel, lampHead, carHead, carTail, streamer, rng,
+                        s => s > eStart - 120f && s < sA + 20f ? eLat(Mathf.Max(s, eStart)) : (s > sB - 20f && s < sB + 540f ? xLat(Mathf.Min(s, sB + 400f)) : float.NaN));
                 // 首都高：建物の下をくぐる所
                 foreach (Vector2 seg in Runs(c0, c1, s => R.CoverAt(Dat(s))))
                     BuildCover(ch, M, seg.x, seg.y, s => leftEdge(s) - 1.5f, s => oppOuter(s) + 1.5f, winMats[0], concrete, streamer);
@@ -1492,27 +1501,27 @@ namespace DekotoraLegend
         }
 
         /// <summary>高架の下の一般道（片側3車線＋歩道。街灯と車の明かり）。</summary>
-        static void BuildStreetBelow(Transform ch, RoadPath M, float s0, float s1, Func<float, float> mid, Func<float, float> roadY,
+        static void BuildStreetBelow(Transform ch, RoadPath M, float s0, float s1, Func<float, float> mid, Func<float, float> lo, Func<float, float> hi, Func<float, float> roadY,
             Func<float, float, float> groundAt, Material street, Material walk, Material steel, Material lampHead, Material head, Material tail,
-            HighwayStreamer streamer, System.Random rng)
+            HighwayStreamer streamer, System.Random rng, Func<float, float> rampLat = null)
         {
             Func<float, float> dy = s => groundAt(s, mid(s)) - roadY(s) + 0.05f;
-            StripF("Street", ch, M, s0, s1, s => mid(s) - 15f, s => mid(s) + 15f, dy, 20f, street, false, 6f);
-            StripF("Walk", ch, M, s0, s1, s => mid(s) - 21f, s => mid(s) - 15f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
-            StripF("Walk", ch, M, s0, s1, s => mid(s) + 15f, s => mid(s) + 21f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
+            StripF("Street", ch, M, s0, s1, lo, hi, dy, 20f, street, false, 6f);
+            StripF("Walk", ch, M, s0, s1, s => lo(s) - 6f, lo, s => dy(s) + 0.18f, 20f, walk, false, 6f);
+            StripF("Walk", ch, M, s0, s1, hi, s => hi(s) + 6f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
             for (float s = Mathf.Ceil(s0 / 40f) * 40f; s < s1; s += 40f)
             {
                 Quaternion rot = M.Rotation(s);
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float lat = mid(s) + side * 15.8f;
+                    float lat = (side < 0 ? lo(s) : hi(s)) + side * 0.8f;
                     Vector3 b = M.Point(s, lat, dy(s));
                     if (CityKit.Ready)
                     {
                         CityKit.Place("KitStreetLamp", ch, b, side < 0 ? rot * Quaternion.Euler(0f, 180f, 0f) : rot, Vector3.one);
                         // 歩道の街路樹（街灯の間）
                         Quaternion tr = rot * Quaternion.Euler(0f, (s * 37f) % 360f, 0f);
-                        CityKit.Place("KitTree", ch, M.Point(s + 20f, mid(s + 20f) + side * 18.5f, dy(s + 20f) + 0.18f), tr, Vector3.one * (0.85f + ((s * 13f) % 7f) / 20f));
+                        CityKit.Place("KitTree", ch, M.Point(s + 20f, (side < 0 ? lo(s + 20f) : hi(s + 20f)) + side * 3.5f, dy(s + 20f) + 0.18f), tr, Vector3.one * (0.85f + ((s * 13f) % 7f) / 20f));
                     }
                     else
                     {
@@ -1527,6 +1536,11 @@ namespace DekotoraLegend
             {
                 int lane = rng.Next(6);
                 float lat = mid(s) + (lane < 3 ? -12.5f + lane * 4f : 4.5f + (lane - 3) * 4f);
+                if (rampLat != null)
+                {
+                    float rl = rampLat(s);
+                    if (!float.IsNaN(rl) && Mathf.Abs(lat - rl) < 8f) continue;   // ランプの上がり口
+                }
                 bool forward = lane < 3;   // 左側は同じ向き（テールランプが見える）
                 Quaternion rot = M.Rotation(s);
                 Vector3 b = M.Point(s, lat, dy(s));
@@ -2674,6 +2688,23 @@ namespace DekotoraLegend
         class Det
         {
             public readonly Acc conc = new Acc(), metal = new Acc(), ac = new Acc(), tank = new Acc(), pent = new Acc();
+            public readonly Acc[] hroof = { new Acc(), new Acc(), new Acc() };   // 戸建ての勾配屋根（色違い 3 つ）
+        }
+
+        /// <summary>寄棟の屋根。c = 軒の高さの中心、ax = 長い向き、az = 短い向き、la・lb = 軒先までの半分の長さ。</summary>
+        static void HipRoof(Acc ra, Vector3 c, Vector3 ax, Vector3 az, float la, float lb)
+        {
+            Vector3 up = Vector3.up;
+            if (lb > la) { Vector3 t = ax; ax = az; az = t; float f = la; la = lb; lb = f; }
+            float rise = lb * 0.55f;
+            Vector3 e00 = c - ax * la - az * lb, e10 = c + ax * la - az * lb, e11 = c + ax * la + az * lb, e01 = c - ax * la + az * lb;
+            float rl = Mathf.Max(0f, la - lb);
+            Vector3 r0 = c - ax * rl + up * rise, r1 = c + ax * rl + up * rise;
+            QuadN(ra, e00, e10, r1, r0, (-az + up).normalized);
+            QuadN(ra, e11, e01, r0, r1, (az + up).normalized);
+            TriN(ra, e10, e11, r1, (ax + up).normalized);
+            TriN(ra, e01, e00, r0, (-ax + up).normalized);
+            QuadN(ra, e00, e10, e11, e01, -up);   // 軒の裏
         }
         static Material[] detMats;
         static Material[] DetMats()
@@ -2778,6 +2809,35 @@ namespace DekotoraLegend
             System.Random rng = new System.Random((int)(hs & 0x7fffffff));
             Func<float> R = () => (float)rng.NextDouble();
             Vector3 up = Vector3.up;
+
+            if (flatRoof && style == 4)
+            {
+                // 平屋根の戸建て：形が四角に近ければ寄棟の屋根を載せる（日本の住宅地らしく）
+                float lmax = 0f; Vector2 md = Vector2.right;
+                for (int i = 0; i < edgeData.Count; i++)
+                {
+                    Vector4 ed = edgeData[i];
+                    if (float.IsNaN(ed.x)) continue;
+                    Vector2 a2 = new Vector2(ed.x, ed.y), b2 = new Vector2(ed.z, ed.w);
+                    float len = Vector2.Distance(a2, b2);
+                    if (len > lmax) { lmax = len; md = (b2 - a2) / len; }
+                }
+                Vector2 sd = new Vector2(-md.y, md.x);
+                float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
+                foreach (Vector2 p in tri)
+                {
+                    float pa = Vector2.Dot(p, md), pb = Vector2.Dot(p, sd);
+                    a0 = Mathf.Min(a0, pa); a1 = Mathf.Max(a1, pa); b0 = Mathf.Min(b0, pb); b1 = Mathf.Max(b1, pb);
+                }
+                float wA = a1 - a0, wB = b1 - b0;
+                if (wA > 3f && wB > 3f && wA < 30f && wB < 30f && flatArea > wA * wB * 0.8f)
+                {
+                    Vector2 c2 = md * ((a0 + a1) * 0.5f) + sd * ((b0 + b1) * 0.5f);
+                    HipRoof(det.hroof[(int)((hs >> 9) % 3)], new Vector3(c2.x, top, c2.y), new Vector3(md.x, 0f, md.y), new Vector3(sd.x, 0f, sd.y),
+                        wA * 0.5f + 0.45f, wB * 0.5f + 0.45f);
+                    flatRoof = false;   // パラペットや屋上の設備は付けない
+                }
+            }
 
             if (flatRoof)
             {
@@ -3173,6 +3233,8 @@ namespace DekotoraLegend
             Emit(name + "AC", parent, det.ac, dm[2]);
             Emit(name + "Tank", parent, det.tank, dm[3]);
             Emit(name + "Penthouse", parent, det.pent, dm[4]);
+            Material[] hm2 = HouseRoofMats();
+            for (int i = 0; i < det.hroof.Length; i++) Emit(name + "HouseRoof", parent, det.hroof[i], hm2[i]);
         }
 
         static void AddL2(Acc2 acc, Vector3[] vv, Vector3[] nn, Vector2[] uu, byte[] d, int io, int count)
@@ -3503,7 +3565,6 @@ namespace DekotoraLegend
             Acc2[] fac = new Acc2[15];
             for (int i = 0; i < fac.Length; i++) fac[i] = new Acc2();
             Acc2 roof = new Acc2();
-            Acc[] hroof = { new Acc(), new Acc(), new Acc() };
             Det det = new Det();
             Acc block = new Acc();
             Vector3 up = Vector3.up;
@@ -3610,22 +3671,9 @@ namespace DekotoraLegend
                 else
                 {
                     // 寄棟の屋根（少し軒を出す）
-                    Acc ra = hroof[(int)((hs >> 9) % 3)];
                     Vector3 ex = (P[1] - P[0]).normalized, ez = (P[3] - P[0]).normalized;
-                    float lx = Vector3.Distance(P[0], P[1]) * 0.5f + 0.45f, lz = Vector3.Distance(P[0], P[3]) * 0.5f + 0.45f;
-                    bool alongX = lx >= lz;
-                    Vector3 ax = alongX ? ex : ez, az = alongX ? ez : ex;
-                    float la = alongX ? lx : lz, lb = alongX ? lz : lx;
-                    float rise = lb * 0.55f;
-                    Vector3 c = new Vector3(cen3.x, top, cen3.z);
-                    Vector3 e00 = c - ax * la - az * lb, e10 = c + ax * la - az * lb, e11 = c + ax * la + az * lb, e01 = c - ax * la + az * lb;
-                    float rl = Mathf.Max(0f, la - lb);
-                    Vector3 r0 = c - ax * rl + up * rise, r1 = c + ax * rl + up * rise;
-                    QuadN(ra, e00, e10, r1, r0, (-az + up).normalized);
-                    QuadN(ra, e11, e01, r0, r1, (az + up).normalized);
-                    TriN(ra, e10, e11, r1, (ax + up).normalized);
-                    TriN(ra, e01, e00, r0, (-ax + up).normalized);
-                    QuadN(ra, e00, e10, e11, e01, -up);   // 軒の裏
+                    HipRoof(det.hroof[(int)((hs >> 9) % 3)], new Vector3(cen3.x, top, cen3.z), ex, ez,
+                        Vector3.Distance(P[0], P[1]) * 0.5f + 0.45f, Vector3.Distance(P[0], P[3]) * 0.5f + 0.45f);
                 }
                 DetailCore(tri, edges, eIn, top, hw * hd * 4f, !pitched, hull, cen2, f.style, hs, baseY, true, det);
             }
@@ -3673,7 +3721,7 @@ namespace DekotoraLegend
             for (int i = 0; i < fac.Length; i++) Emit2("FillWall", parent, fac[i], L2Facade(i / 3, i % 3));
             Emit2("FillRoof", parent, roof, bm.roof);
             Material[] hm = HouseRoofMats();
-            for (int i = 0; i < hroof.Length; i++) Emit("FillHouseRoof", parent, hroof[i], hm[i]);
+            for (int i = 0; i < det.hroof.Length; i++) Emit("FillHouseRoof", parent, det.hroof[i], hm[i]);
             Material[] dm = DetMats();
             Emit("FillCoping", parent, det.conc, dm[0]);
             Emit("FillMetal", parent, det.metal, dm[1]);

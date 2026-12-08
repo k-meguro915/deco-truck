@@ -93,6 +93,8 @@ namespace DekotoraLegend
         public const float HandlingKgPerPoint = 250f; // 8t を超えた分、この重さごとにハンドリング -1
         public const int FuelPricePerLiter = 180;
         public const int RepairPricePerPercent = 1500;
+        public const int TowPrice = 30000;            // 大破したときのレッカー・応急修理代
+        public const float TowRepairDamage = 40f;     // 応急修理のあとに残る損傷（%）
         public const int StrapPrice = 5000;
         public const int RestPrice = 3000;
 
