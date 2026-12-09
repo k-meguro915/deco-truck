@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -110,11 +110,11 @@ namespace DekotoraLegend
     public static class CourseBuilder
     {
         // ---- 本線の横方向の寸法（中心線からの距離。右がプラス）----
-        const float MainHalf = 6.9f;                  // 路肩2.0 + 3.6×3 + 路肩1.0 = 13.8m
+        internal const float MainHalf = 6.9f;                  // 路肩2.0 + 3.6×3 + 路肩1.0 = 13.8m
         public const float Lane1 = -3.1f, Lane2 = 0.5f, Lane3 = 4.1f;
         const float WallLat = 7.2f;
         const float OppInner = 7.5f, OppOuter = 21.3f;
-        const float RampHalf = 3.25f;
+        internal const float RampHalf = 3.25f;
         const float RampWall = 3.55f;
         const float DeckHeight = 8f;
 
@@ -138,17 +138,17 @@ namespace DekotoraLegend
             Transform root = new GameObject("Course").transform;
             root.SetParent(parent, false);
 
+            BuildTimer bt = new BuildTimer("町のコース（CourseBuilder）");
             BuildPaths();
+            bt.Mark("道筋の計算");
             gantryS.Clear();
             signSpots.Clear();
             RoadPath M = mainPath, E = entryPath, X = exitPath;
 
             // ---- マテリアル ----
-            Texture2D roadEm, rampEm;
-            Texture2D roadTex = MeshGen.RoadTextureHQ(MainHalf * 2f, new[] { 2.0f, 12.8f }, new[] { 5.6f, 9.2f }, 1, out roadEm);
-            Texture2D roadNrm = MeshGen.LastRoadNormal;
-            Texture2D rampTex = MeshGen.RoadTextureHQ(RampHalf * 2f, new[] { 0.5f, 6.0f }, new float[0], 2, out rampEm);
-            Texture2D rampNrm = MeshGen.LastRoadNormal;
+            Texture2D roadEm, rampEm, roadNrm, rampNrm;
+            Texture2D roadTex = BakedTextures.Road("course_main", out roadEm, out roadNrm);
+            Texture2D rampTex = BakedTextures.Road("course_ramp", out rampEm, out rampNrm);
             // 路面：艶は場所ごと（タイヤの通り道・白線・補修跡）、細かい凹凸付き
             Material mainRoad = MeshGen.ApplyRoadSurface(Prim.MatTex(roadTex, Color.white, 1f, 0f, 0.22f, roadEm), roadNrm);
             Material rampRoad = MeshGen.ApplyRoadSurface(Prim.MatTex(rampTex, Color.white, 1f, 0f, 0.22f, rampEm), rampNrm);
@@ -165,6 +165,7 @@ namespace DekotoraLegend
             Material bumpMat = Prim.Mat(new Color(0.95f, 0.8f, 0.1f), 0.6f);
             Material steel = Prim.Mat(new Color(0.32f, 0.34f, 0.36f), 0f, 0.7f, 0.5f);
 
+            bt.Mark("道路・コンクリートの絵（材質）");
             // ---- 地面 ----
             Prim.Box("Ground", root, new Vector3(100f, -0.9f, 1250f), new Vector3(3000f, 1f, 4600f), ground, true);
 
@@ -360,15 +361,21 @@ namespace DekotoraLegend
             // =================================================================
             // 照明・街並み・交通
             // =================================================================
+            bt.Mark("架空の高速（路面・壁・標識・車庫）");
             BuildLamps(root, steel);
+            bt.Mark("街灯");
             BuildCity(root);
+            bt.Mark("高速沿いの街（BuildCity）");
             BuildTraffic(root, info, sTaper, sNarrowEnd);
+            bt.Mark("高速の車");
             // カーナビの地図に載せる道路（高速の上下線・入口・出口）。下道は TownBuilder が載せる
             NaviMap.AddRoad(Line(M, 0f, M.Length, 0f), MainHalf * 2f);
             NaviMap.AddRoad(Line(M, 0f, M.Length, (OppInner + OppOuter) * 0.5f), OppOuter - OppInner);
             NaviMap.AddRoad(Line(E, 0f, E.Length, 0f), RampHalf * 2f);
             NaviMap.AddRoad(Line(X, X.SAtZ(ExitOpenZ), X.SAtZ(TownBuilder.StartZ), 0f), RampHalf * 2f);
+            bt.Mark("ナビの道");
             TownBuilder.Result town = TownBuilder.Build(root, info, steel);
+            bt.Mark("下道の町（TownBuilder）");
             RoadMaterials = new[] { mainRoad, rampRoad, town.roadMaterial };
 
             // ---- 高速の部分の道筋（届け先によらず同じ）----
@@ -448,6 +455,8 @@ namespace DekotoraLegend
             }
             info.Select(0);
 
+            bt.Mark("届け先ごとの道順");
+            bt.Log(root);
             return info;
         }
 
@@ -636,6 +645,7 @@ namespace DekotoraLegend
         {
             Material head = Prim.Mat(new Color(1f, 0.9f, 0.7f), 7f);
             Color warm = new Color(1f, 0.87f, 0.66f);
+            LampGlow.Builder glow = new LampGlow.Builder();   // 照明灯の光の玉（遠くの照明も光の列に見せる）
 
             // 本線：中央分離帯から両側へ腕を出す照明柱
             for (float s = 10f; s < mainPath.Length; s += 45f)
@@ -648,13 +658,16 @@ namespace DekotoraLegend
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(-3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), head);
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), head);
                 SpotLamp(root, basePos + rot * new Vector3(-3.4f, 10.7f, 0f), warm, 30f, 75f);
+                glow.Add(basePos + rot * new Vector3(-3.6f, 10.8f, 0f), warm);
+                glow.Add(basePos + rot * new Vector3(3.6f, 10.8f, 0f), warm);
             }
             // ランプと一般道
-            RampLamps(root, entryPath, 15f, entryPath.Length - 20f, steel, head, warm);
-            RampLamps(root, exitPath, exitPath.SAtZ(ExitOpenZ) + 20f, exitPath.SAtZ(RampFootZ), steel, head, warm);
+            RampLamps(root, entryPath, 15f, entryPath.Length - 20f, steel, head, warm, glow);
+            RampLamps(root, exitPath, exitPath.SAtZ(ExitOpenZ) + 20f, exitPath.SAtZ(RampFootZ), steel, head, warm, glow);
+            glow.Build(root);
         }
 
-        static void RampLamps(Transform root, RoadPath path, float s0, float s1, Material steel, Material head, Color color)
+        static void RampLamps(Transform root, RoadPath path, float s0, float s1, Material steel, Material head, Color color, LampGlow.Builder glow)
         {
             for (float s = s0; s < s1; s += 40f)
             {
@@ -672,6 +685,7 @@ namespace DekotoraLegend
                 Prim.Box("LampArm", root, basePos + rot * new Vector3(1.4f, 8f, 0f), rot, new Vector3(2.8f, 0.12f, 0.12f), steel);
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(2.8f, 7.9f, 0f), rot, new Vector3(0.9f, 0.14f, 0.4f), head);
                 SpotLamp(root, basePos + rot * new Vector3(2.8f, 7.7f, 0f), color, 24f, 55f);
+                glow.Add(basePos + rot * new Vector3(2.8f, 7.8f, 0f), color, 0.75f);
             }
         }
 

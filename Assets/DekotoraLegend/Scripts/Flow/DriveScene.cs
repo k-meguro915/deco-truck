@@ -131,10 +131,14 @@ namespace DekotoraLegend
             if (timeText == null && meters == null && digitaco == null)
                 Debug.LogWarning("[DriveScene] 走行の UI がありません。メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作ってください。");
 
+            BuildTimer bt = new BuildTimer("走行画面の起動" + (job != null && job.highway ? "（長距離便）" : "（町）"));
             NaviMap.ClearMapData();
             course = CourseBuilder.Build(transform);
+            bt.Mark("町のコース（道・建物・車）");
             skyline = SkylineRing.Create(transform, new Color(0.035f, 0.04f, 0.085f)).gameObject;
+            bt.Mark("遠景のビル（スカイライン）");
             RememberTown();
+            bt.Mark("町の地図を覚える");
             truck = TruckController.Create(transform);
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);
@@ -145,6 +149,7 @@ namespace DekotoraLegend
             cam.targetBody = truck.Body;
             cam.cam = sceneCamera;
 
+            bt.Mark("トラック・ミラー・カメラ");
             SignPainter painter = SignPainter.Create(transform);
             painter.Custom = CustomDesign.Load();
             styler = TruckStyler.Attach(truck, painter);
@@ -155,7 +160,9 @@ namespace DekotoraLegend
             rainFx = RainFX.Attach(gameObject, truck, sceneCamera);
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+            bt.Mark("デコの見た目・電飾・効果");
             if (job != null && job.highway) EnterHighway();   // 長距離便：町を隠して高速の区間を作る
+            bt.Mark("高速の組み立て（EnterHighway）");
             navi = NaviMap.Create(transform, course, truck.transform);
             ShowNaviInCab();   // 運転席の視点では右上の地図を隠すので、車内のナビ画面に映す
             NightVisuals.Setup(sceneCamera, truck.transform, transform, CourseBuilder.RoadMaterials);
@@ -163,6 +170,7 @@ namespace DekotoraLegend
             audio.truck = truck;
 
             // 時間帯の環境プリセット（空・光・霧・映り込み・画面の仕上げ）・雨・街の明かり（雨はプリセットに重ねるので順番は自由）
+            bt.Mark("ナビ・夜の見た目・音");
             TimeOfDay.Load();
             if (environment == null) environment = SceneEnvironment.FindOrCreate(sceneCamera, mainLight, moon);
             else environment.Bind(sceneCamera, mainLight, moon);
@@ -179,6 +187,8 @@ namespace DekotoraLegend
             SetActive(pausePanel, false);
             SetActive(resultPanel, false);
             SetActive(toast, false);
+            bt.Mark("空・光・雨・街の明かり・画面");
+            bt.Log(transform);
         }
 
         void Start()
@@ -190,7 +200,9 @@ namespace DekotoraLegend
                 gm.AcceptJob(job, LoadBalance.Center, false);
                 ShowToast("（仕事を受けずに始めたので「" + job.name + "」で走ります）");
             }
+            BuildTimer bt = new BuildTimer("走り出しの準備（StartDriving）");
             StartDriving();
+            bt.Log(null);
         }
 
         static void SetActive(GameObject go, bool on)

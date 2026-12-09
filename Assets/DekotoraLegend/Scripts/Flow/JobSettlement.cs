@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -36,7 +36,9 @@ namespace DekotoraLegend
             int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
 
             state.money += r.income;
+            int trustBefore = state.trust;
             state.trust += trustDelta;
+            trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
             state.fame += fameDelta;
             state.deliveries++;
 

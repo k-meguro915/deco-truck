@@ -515,7 +515,9 @@ namespace DekotoraLegend
                 if (rivalPenalty > 0) trustDelta -= 2;
 
                 state.money += income;
+                int trustBefore = state.trust;
                 state.trust += trustDelta;
+                trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
                 state.fame += fameDelta;
                 state.deliveries++;
 

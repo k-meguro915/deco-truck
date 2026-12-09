@@ -117,7 +117,13 @@ namespace DekotoraLegend
     public class PlayerState
     {
         public int money = Tuning.StartMoney;
-        public int trust = 0;        // 信頼
+        /// <summary>信頼。下限は 0（マイナスにはならない。失敗が続いても町の依頼は受けられる）。</summary>
+        public int trust
+        {
+            get { return trustValue; }
+            set { trustValue = Mathf.Max(0, value); }
+        }
+        int trustValue = 0;
         public int fame = 0;         // 配送実績で積み上がる評判（人気に加算）
         public float fuel = Tuning.StartFuel;
         public float damage = 0f;    // 車両損傷 0-100
