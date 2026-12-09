@@ -298,6 +298,11 @@ namespace DekotoraLegend
         const float Pre = 560f;                            // 入口IC より手前に作る長さ
         const float Post = 640f;                           // 出口IC より先に作る長さ
         const float ChunkLen = 400f;
+        // 照明柱：位置を決める刻み（首都高はこの 5 倍 = 30m、東名は 6 倍 = 36m おき）・照明を付ける街の度合い・JCT の前後の距離
+        const float LampStep = 6f;
+        const float LampUrban = 0.3f;
+        const float LampNearJoint = 500f;
+        static readonly Color LampWarm = new Color(1f, 0.87f, 0.66f);
         const float TaperLen = 80f;
         // SA・PA の形（中心からの距離）
         const float RestDiverge = 210f;    // 本線から分かれる所・戻る所
@@ -647,6 +652,7 @@ namespace DekotoraLegend
                 ExtrudeF("EntryWallIn", t, E, 0f, eGore, es => -sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
                 EndCap(t, E, 1f, -3.2f, 3.2f, concrete);
                 Tollgate(t, E, 6f, A.Place + " 料金所", steel, signGreen);
+                RampLamps(t, E, 40f, E.Length - 10f, es => sideA * (eHalf(es) + 0.6f), -sideA, steel, lampHead, streamer);
             }
             // 出口ランプと物流センター
             Vector3 yardCenter;
@@ -658,6 +664,7 @@ namespace DekotoraLegend
                 ExtrudeF("ExitWallOut", t, X, 0f, X.Length - 40f, xs => sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
                 float xGore = 125f * X.Length / 400f;
                 ExtrudeF("ExitWallIn", t, X, xGore, X.Length - 40f, xs => -sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
+                RampLamps(t, X, 20f, X.Length - 45f, xs => sideB * (xHalf(xs) + 0.6f), -sideB, steel, lampHead, streamer);
 
                 // 物流センター（ランプの突き当たり）
                 float ys = X.Length;
@@ -803,6 +810,7 @@ namespace DekotoraLegend
                 Transform ch = new GameObject("Chunk_" + Mathf.RoundToInt(c0)).transform;
                 ch.SetParent(root, false);
                 streamer.AddChunk(ch.gameObject, c0, c1);
+                LampGlow.Builder glow = new LampGlow.Builder();   // このかたまりの照明灯の光の玉
 
                 // 路面（首都高の2車線と東名の3車線で、白線の違う路面にする）
                 foreach (Vector2 seg in Runs(c0, c1, s => w3(s) < 0.5f))
@@ -875,13 +883,17 @@ namespace DekotoraLegend
                 MeshGen.BoxesAlong("Delineators", ch, M, left, reflectorWhite);
                 MeshGen.BoxesAlong("Delineators", ch, M, median, reflectorAmber);
 
-                // 照明（街の中・IC の前後）
-                for (float s = Mathf.Ceil(c0 / 45f) * 45f; s < c1; s += 45f)
+                // 照明（街の中・IC の前後）：中央分離帯の両腕の照明柱。首都高は間を詰め、左の壁にも片腕の照明柱を互い違いに立てる
+                for (float s = Mathf.Ceil(c0 / LampStep) * LampStep; s < c1; s += LampStep)
                 {
-                    if (inTunnel(s)) continue;
-                    bool want = urbanAt(s) > 0.42f || icZone(s);
-                    if (!want) foreach (HighwayRoute.Joint j in R.Joints) if (Mathf.Abs(Loc(j.s) - s) < 320f) { want = true; break; }
+                    if (inTunnel(s) || R.CoverAt(Dat(s))) continue;   // 建物の下をくぐる所は天井の照明だけ
+                    bool sh = shutoAt(s);
+                    bool want = sh || urbanAt(s) > LampUrban || icZone(s);
+                    if (!want) foreach (HighwayRoute.Joint j in R.Joints) if (Mathf.Abs(Loc(j.s) - s) < LampNearJoint) { want = true; break; }
                     if (!want) continue;
+                    // 首都高は 30m おき、東名は 36m おき（LampStep = 6m の刻みで間引く）
+                    int k = Mathf.RoundToInt(s / LampStep);
+                    if (k % (sh ? 5 : 6) != 0) continue;
                     Quaternion rot = M.Rotation(s);
                     Vector3 basePos = M.Point(s, rightEdge(s) + 0.3f, 0f);
                     if (CityKit.Ready) CityKit.Place("KitLampDouble", ch, basePos, rot, Vector3.one);
@@ -893,6 +905,20 @@ namespace DekotoraLegend
                         Prim.Box("LampHead", ch, basePos + rot * new Vector3(3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), lampHead);
                     }
                     streamer.AddLamp(basePos + rot * new Vector3(-3.4f, 10.7f, 0f), new Color(1f, 0.87f, 0.66f));
+                    glow.Add(basePos + rot * new Vector3(-3.6f, 10.8f, 0f), LampWarm);
+                    glow.Add(basePos + rot * new Vector3(3.6f, 10.8f, 0f), LampWarm);
+                    // 首都高：左の壁の片腕の照明柱（中央分離帯の柱と柱の真ん中）
+                    float sl = s + (sh ? 15f : 0f);
+                    if (sh && sl < c1 && shutoAt(sl) && !leftWallOpen(sl) && !inTunnel(sl) && !R.CoverAt(Dat(sl)))
+                    {
+                        Quaternion rl = M.Rotation(sl);
+                        Vector3 bl = M.Point(sl, leftEdge(sl) - 0.5f, 0f);
+                        Prim.Box("LampPole", ch, bl + Vector3.up * 5f, rl, new Vector3(0.2f, 10f, 0.2f), steel);
+                        Prim.Box("LampArm", ch, bl + rl * new Vector3(1.3f, 10f, 0f), rl, new Vector3(2.6f, 0.13f, 0.13f), steel);
+                        Prim.Box("LampHead", ch, bl + rl * new Vector3(2.6f, 9.9f, 0f), rl, new Vector3(1.0f, 0.15f, 0.42f), lampHead);
+                        streamer.AddLamp(bl + rl * new Vector3(2.6f, 9.7f, 0f), new Color(1f, 0.87f, 0.66f));
+                        glow.Add(bl + rl * new Vector3(2.6f, 9.8f, 0f), LampWarm);
+                    }
                 }
 
                 // トンネル
@@ -1065,6 +1091,7 @@ namespace DekotoraLegend
                     Vector3 p = M.Point(s, leftEdge(s) - 0.45f, 1.45f);
                     Board(ch, p, rot, 0.7f, 0.42f, signGreen, new[] { km.ToString("F1") }, new[] { 0.22f });
                 }
+                glow.Build(ch);
             }
 
             bt.Mark("本線のかたまり " + Mathf.CeilToInt(L / ChunkLen) + " 個（路面・地面・壁など）");
@@ -1412,6 +1439,7 @@ namespace DekotoraLegend
                 ServiceZone.Create(t, M.Point(rc, -90f, 1.5f), M.Rotation(rc), new Vector3(72f, 3f, rs1 - rs0), ServiceZone.Kind.Rest, r.Label);
             }
             // 照明
+            LampGlow.Builder lotGlow = new LampGlow.Builder();
             for (float ss = s0 - RestPark + 20f; ss < s0 + RestPark; ss += 50f)
                 foreach (float lat in new[] { -70f, -112f })
                 {
@@ -1419,7 +1447,9 @@ namespace DekotoraLegend
                     Prim.Box("LotPole", t, bp + Vector3.up * 6f, M.Rotation(ss), new Vector3(0.25f, 12f, 0.25f), steel);
                     Prim.Box("LotLamp", t, bp + Vector3.up * 12f, M.Rotation(ss), new Vector3(1.4f, 0.2f, 1.4f), lampHead);
                     streamer.AddLamp(bp + Vector3.up * 11.6f, new Color(1f, 0.9f, 0.75f));
+                    lotGlow.Add(bp + Vector3.up * 11.8f, new Color(1f, 0.9f, 0.75f), 1.1f);
                 }
+            lotGlow.Build(t);
 
             // 標識：手前の予告と、分かれ目
             RoadsideBoard(t, M, d - 260f, -12.6f, 2.2f, steel, signMat,
@@ -1497,6 +1527,7 @@ namespace DekotoraLegend
             HighwayStreamer streamer, System.Random rng)
         {
             Func<float, float> dy = s => groundAt(s, mid(s)) - roadY(s) + 0.05f;
+            LampGlow.Builder glow = new LampGlow.Builder();
             StripF("Street", ch, M, s0, s1, s => mid(s) - 15f, s => mid(s) + 15f, dy, 20f, street, false, 6f);
             StripF("Walk", ch, M, s0, s1, s => mid(s) - 21f, s => mid(s) - 15f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
             StripF("Walk", ch, M, s0, s1, s => mid(s) + 15f, s => mid(s) + 21f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
@@ -1519,9 +1550,11 @@ namespace DekotoraLegend
                         Prim.Box("StreetLampPole", ch, b + Vector3.up * 4f, rot, new Vector3(0.18f, 8f, 0.18f), steel);
                         Prim.Box("StreetLampHead", ch, b + Vector3.up * 8f + rot * new Vector3(-side * 1.2f, 0f, 0f), rot, new Vector3(1.6f, 0.15f, 0.4f), lampHead);
                     }
+                    glow.Add(b + Vector3.up * 7.9f + rot * new Vector3(-side * 1.2f, 0f, 0f), new Color(1f, 0.85f, 0.65f), 0.7f);
                 }
                 if (Mathf.RoundToInt(s / 40f) % 3 == 0) streamer.AddLamp(M.Point(s, mid(s), dy(s) + 7.5f), new Color(1f, 0.85f, 0.65f));
             }
+            glow.Build(ch, "LampGlowStreet");
             // 走っている車（止まって見えるが、夜は明かりの列に見える）
             for (float s = s0 + (float)rng.NextDouble() * 12f; s < s1; s += 9f + (float)rng.NextDouble() * 16f)
             {
@@ -2165,6 +2198,24 @@ namespace DekotoraLegend
             l.type = LightType.Spot; l.spotAngle = 140f; l.range = 18f; l.intensity = 40f; l.color = new Color(0.9f, 0.95f, 1f);
         }
 
+        /// <summary>ランプの外側の壁に、片腕の照明柱を 30m おきに立てる（腕は道の側 inward へ出す）。</summary>
+        static void RampLamps(Transform parent, RoadPath path, float s0, float s1, Func<float, float> lat, float inward, Material steel, Material head, HighwayStreamer streamer)
+        {
+            LampGlow.Builder glow = new LampGlow.Builder();
+            for (float s = s0; s < s1; s += 30f)
+            {
+                Quaternion rot = path.Rotation(s);
+                Vector3 b = path.Point(s, lat(s), 0f);
+                Vector3 h = rot * new Vector3(inward * 2.4f, 0f, 0f);
+                Prim.Box("LampPole", parent, b + Vector3.up * 4.5f, rot, new Vector3(0.2f, 9f, 0.2f), steel);
+                Prim.Box("LampArm", parent, b + h * 0.5f + Vector3.up * 9f, rot, new Vector3(2.4f, 0.12f, 0.12f), steel);
+                Prim.Box("LampHead", parent, b + h + Vector3.up * 8.9f, rot, new Vector3(0.9f, 0.14f, 0.4f), head);
+                if (streamer != null) streamer.AddLamp(b + h + Vector3.up * 8.7f, LampWarm);
+                glow.Add(b + h + Vector3.up * 8.8f, LampWarm, 0.8f);
+            }
+            glow.Build(parent);
+        }
+
         static void LampPost(Transform parent, Vector3 basePos, Quaternion rot, Material steel, Material head, HighwayStreamer streamer)
         {
             Prim.Box("LampPole", parent, basePos + Vector3.up * 5f, rot, new Vector3(0.2f, 10f, 0.2f), steel);
@@ -2253,7 +2304,7 @@ namespace DekotoraLegend
                 mainS[i] = Mathf.Min(M.Length, i * 20f);
                 mainPts[i] = M.Point(mainS[i], 0f);
             }
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 20; i++)   // 照明柱を詰めたので、路面を照らすライトも少し増やす（14 → 20）
             {
                 GameObject go = new GameObject("PoolLight");
                 go.transform.SetParent(transform, false);

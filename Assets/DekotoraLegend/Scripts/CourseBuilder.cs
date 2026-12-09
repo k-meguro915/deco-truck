@@ -645,6 +645,7 @@ namespace DekotoraLegend
         {
             Material head = Prim.Mat(new Color(1f, 0.9f, 0.7f), 7f);
             Color warm = new Color(1f, 0.87f, 0.66f);
+            LampGlow.Builder glow = new LampGlow.Builder();   // 照明灯の光の玉（遠くの照明も光の列に見せる）
 
             // 本線：中央分離帯から両側へ腕を出す照明柱
             for (float s = 10f; s < mainPath.Length; s += 45f)
@@ -657,13 +658,16 @@ namespace DekotoraLegend
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(-3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), head);
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(3.6f, 10.9f, 0f), rot, new Vector3(1.1f, 0.16f, 0.45f), head);
                 SpotLamp(root, basePos + rot * new Vector3(-3.4f, 10.7f, 0f), warm, 30f, 75f);
+                glow.Add(basePos + rot * new Vector3(-3.6f, 10.8f, 0f), warm);
+                glow.Add(basePos + rot * new Vector3(3.6f, 10.8f, 0f), warm);
             }
             // ランプと一般道
-            RampLamps(root, entryPath, 15f, entryPath.Length - 20f, steel, head, warm);
-            RampLamps(root, exitPath, exitPath.SAtZ(ExitOpenZ) + 20f, exitPath.SAtZ(RampFootZ), steel, head, warm);
+            RampLamps(root, entryPath, 15f, entryPath.Length - 20f, steel, head, warm, glow);
+            RampLamps(root, exitPath, exitPath.SAtZ(ExitOpenZ) + 20f, exitPath.SAtZ(RampFootZ), steel, head, warm, glow);
+            glow.Build(root);
         }
 
-        static void RampLamps(Transform root, RoadPath path, float s0, float s1, Material steel, Material head, Color color)
+        static void RampLamps(Transform root, RoadPath path, float s0, float s1, Material steel, Material head, Color color, LampGlow.Builder glow)
         {
             for (float s = s0; s < s1; s += 40f)
             {
@@ -681,6 +685,7 @@ namespace DekotoraLegend
                 Prim.Box("LampArm", root, basePos + rot * new Vector3(1.4f, 8f, 0f), rot, new Vector3(2.8f, 0.12f, 0.12f), steel);
                 Prim.Box("LampHead", root, basePos + rot * new Vector3(2.8f, 7.9f, 0f), rot, new Vector3(0.9f, 0.14f, 0.4f), head);
                 SpotLamp(root, basePos + rot * new Vector3(2.8f, 7.7f, 0f), color, 24f, 55f);
+                glow.Add(basePos + rot * new Vector3(2.8f, 7.8f, 0f), color, 0.75f);
             }
         }
 
