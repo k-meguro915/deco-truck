@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -91,6 +91,7 @@ namespace DekotoraLegend
                 if (StreetLight.IsLamp(l.transform)) l.color = StreetLight.TintLight(baseColor[l]);
             }
             HighwayStreamer.LampsOn = on;
+            LampGlow.SetLevel(level);   // 照明灯の光の玉
         }
 
         /// <summary>光り方を変えてよい複製（光らない材質なら null）。</summary>
