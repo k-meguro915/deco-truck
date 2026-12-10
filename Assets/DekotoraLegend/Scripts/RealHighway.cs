@@ -296,7 +296,7 @@ namespace DekotoraLegend
         const float AuxLat = -9.15f, AuxHalf = 2.25f;     // 加速・減速車線（路肩込みで 4.5m。トラックが壁に擦らない幅）
         const float RampOut = 28f;                         // ランプが本線から離れる量
         const float Pre = 560f;                            // 入口IC より手前に作る長さ
-        const float Post = 640f;                           // 出口IC より先に作る長さ
+        const float Post = 820f;                           // 出口IC より先に作る長さ
         const float ChunkLen = 400f;
         const float TaperLen = 80f;
         // SA・PA の形（中心からの距離）
@@ -314,6 +314,8 @@ namespace DekotoraLegend
             public HighwayStreamer streamer;
             public float lengthKm;          // 実際の距離（km）
             public float gameLength;        // ゲーム内の道のり（m）
+            public int tollYen;             // 高速料金（大型車・ETC。出口の料金所で精算）
+            public float jamDelaySec;       // 事故・渋滞で遅れるぶん（秒）。届け先が納期を延ばしてくれる
             public readonly List<RestStop> rests = new List<RestStop>();
         }
 
@@ -332,6 +334,27 @@ namespace DekotoraLegend
 
         static float SS(float a, float b, float x) { return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, x)); }
 
+        /// <summary>
+        /// 高速料金（大型車・ETC）のめやす。首都高は距離制（上限あり）、東名・名神は「150円＋24.6円/km」に大型車の 1.65 倍と消費税。
+        /// </summary>
+        /// <summary>テスト用：0 以上なら事故・渋滞の種類を固定する（-1 でふだんどおり）。</summary>
+        public static int DebugIncident = -1;
+
+        public static int TollYen(HighwayRoute R, int fromJ, int toJ)
+        {
+            HighwayRoute.Joint A = R.Joints[fromJ], B = R.Joints[toJ];
+            float dir = B.s >= A.s ? 1f : -1f;
+            float sIn = A.InS(dir), sOut = B.OutS(dir);
+            float lo = Mathf.Min(sIn, sOut), hi = Mathf.Max(sIn, sOut);
+            float shutoEnd = R.ShutoN > 0 ? R.ShutoEnd : lo;
+            float kmShuto = R.ShutoN > 0 && lo < shutoEnd ? R.RealKmBetween(lo, Mathf.Min(hi, shutoEnd)) : 0f;
+            float kmNexco = hi > shutoEnd ? R.RealKmBetween(Mathf.Max(lo, shutoEnd), hi) : 0f;
+            int fee = 0;
+            if (kmShuto > 0.01f) fee += Mathf.Clamp(Mathf.RoundToInt((500f + 55f * kmShuto) / 10f) * 10, 650, 2600);
+            if (kmNexco > 0.01f) fee += Mathf.RoundToInt((150f + 24.6f * kmNexco) * 1.65f * 1.1f / 10f) * 10;
+            return fee;
+        }
+
         public static Result Build(Transform parent, HighwayRoute R, int fromJ, int toJ, Material mainRoad, Material rampRoad)
         {
             HighwayRoute.Joint A = R.Joints[fromJ], B = R.Joints[toJ];
@@ -341,7 +364,7 @@ namespace DekotoraLegend
             int sideA = A.InSide(dir) == 0 ? -1 : A.InSide(dir);
             int sideB = B.OutSide(dir) == 0 ? -1 : B.OutSide(dir);
             bool shutoA = R.IsShuto(sIn), shutoB = R.IsShuto(sOut);
-            float eLen = shutoA ? 430f : 300f;          // 入口ランプの長さ（首都高は下の道から上がる）
+            float eLen = 430f;                          // 入口ランプの長さ（下の道から上がる）
             float d0 = sIn - dir * Mathf.Max(Pre, eLen + 260f);
             float d1 = sOut + dir * Post;
             float total = Mathf.Abs(d1 - d0);
@@ -388,6 +411,7 @@ namespace DekotoraLegend
             res.root = rootGo;
             res.lengthKm = R.RealKmBetween(sIn, sOut);
             res.gameLength = sB - sA;
+            res.tollYen = TollYen(R, fromJ, toJ);
 
             // ---- マテリアル ----
             Material concrete = Prim.MatTex(MeshGen.ConcreteTexture(3, new Color(0.42f, 0.42f, 0.44f)), Color.white, 0f, 0f, 0.25f);
@@ -591,18 +615,24 @@ namespace DekotoraLegend
             Func<float, float, float> dropAt = (s, lat) => Mathf.Max(0f, roadY(s) - groundAt(s, lat) - 0.2f);
             List<Vector3> ec = new List<Vector3>();
             float eStart = Mathf.Max(0f, sA - eLen);
-            // 首都高の入口：ランプの手前に、下の一般道を走る区間を付ける（一般道から料金所を通って高速に入る）
-            float ePre = shutoA ? Mathf.Clamp(eStart - 60f, 0f, 170f) : 0f;
+            // 入口：ランプの手前に、下の一般道を走る区間を付ける（一般道から料金所を通って高速に入る）
+            float ePre = Mathf.Clamp(eStart - 60f, 0f, 170f);
             float eS0 = eStart - ePre;
+            // 出口：ランプを下りたら料金所を通り、下の一般道を少し走って物流センターへ
+            const float XRamp = 400f, XPost = 170f;
+            float xEnd = sB + XRamp + XPost;
+            Func<float, float> xRoadLat = s => xLat(Mathf.Min(s, sB + XRamp)) + sideB * 22f * SS(sB + XRamp, sB + XRamp + 80f, s);
             // 下の一般道を作る所：データで一般道がある所と、首都高の入口・出口ランプの上がり口（データの一般道の外でも、ランプは下の道から上がる）
-            Func<float, bool> streetAt = s => R.StreetAt(Dat(s)) || (shutoA && s > eS0 - 60f && s < sA + 40f) || (shutoB && s > sB - 40f && s < sB + 600f);
+            Func<float, bool> streetAt = s => R.StreetAt(Dat(s)) || (shutoA && s > eS0 - 60f && s < sA + 40f) || (shutoB && s > sB - 40f && s < xEnd + 200f);
             // 一般道の幅：ふだんは高架の真下に片側 15m。ランプが道の外に出る所は、ランプの上がり口まで道を広げる
             Func<float, float> streetMid = s => (rightEdge(s) + oppInner(s)) * 0.5f;
             Func<float, float> rampW = s => (shutoA ? SS(eS0 - 60f, eS0 - 10f, s) * (1f - SS(sA - 60f, sA + 30f, s)) : 0f)
-                + (shutoB ? SS(sB - 30f, sB + 60f, s) * (1f - SS(sB + 480f, sB + 590f, s)) : 0f);
+                + (shutoB ? SS(sB - 30f, sB + 60f, s) * (1f - SS(sB + XRamp + 20f, sB + XRamp + 70f, s)) : 0f);
             Func<float, float> rampLatAt = s => s < (sA + sB) * 0.5f ? eLat(Mathf.Clamp(s, eStart, sA)) : xLat(Mathf.Clamp(s, sB, sB + 400f));
             Func<float, float> streetLo = s => { float m = streetMid(s) - 15f; return Mathf.Min(m, Mathf.Lerp(m, rampLatAt(s) - 9f, Mathf.Clamp01(rampW(s)))); };
             Func<float, float> streetHi = s => { float m = streetMid(s) + 15f; return Mathf.Max(m, Mathf.Lerp(m, rampLatAt(s) + 9f, Mathf.Clamp01(rampW(s)))); };
+            // 下の道の車がよける所（ランプの上がり口・下り口）
+            Func<float, float> streetRampLat = s => s > eS0 - 40f && s < sA + 20f ? eLat(Mathf.Max(s, eStart)) : (s > sB - 20f && s < sB + XRamp + 60f ? xRoadLat(s) : float.NaN);
             for (float s = eS0; s < eStart - 0.01f; s += 10f)
             {
                 Vector3 p = M.Point(s, eLat(eStart));
@@ -612,7 +642,7 @@ namespace DekotoraLegend
             for (float s = eStart; s <= sA + 0.01f; s += 10f)
             {
                 Vector3 p = M.Point(s, eLat(s));
-                if (shutoA) p.y -= dropAt(s, eLat(s)) * SS(sA - 170f, eStart + 70f, s);
+                p.y -= dropAt(s, eLat(s)) * SS(sA - 170f, eStart + 70f, s);
                 ec.Add(p);
             }
             // 最後の点は必ず合流点ちょうどに（10m 刻みの端数で、ランプの終わりと本線の間に隙間ができていた）
@@ -623,14 +653,16 @@ namespace DekotoraLegend
             Func<float, float> eHalf = es => Mathf.Lerp(3.0f, AuxHalf, SS(sA - 140f, sA - 80f, eMain(es)));
 
             List<Vector3> xc = new List<Vector3>();
-            for (float s = sB; s <= sB + 400.01f; s += 10f)
+            for (float s = sB; s <= xEnd + 0.01f; s += 10f)
             {
-                Vector3 p = M.Point(s, xLat(s));
-                if (shutoB) p.y -= dropAt(s, xLat(s)) * SS(sB + 170f, sB + 360f, s);
+                float xl = xRoadLat(s);
+                Vector3 p = M.Point(s, xl);
+                p.y -= dropAt(s, xl) * SS(sB + 170f, sB + 360f, s);
                 xc.Add(p);
             }
             RoadPath X = new RoadPath(xc, 3f);
-            Func<float, float> xMain = xs => sB + xs * 400f / Mathf.Max(1f, X.Length);
+            Func<float, float> xMain = xs => sB + xs * (xEnd - sB) / Mathf.Max(1f, X.Length);
+            float xFoot = XRamp * X.Length / Mathf.Max(1f, xEnd - sB);   // ランプを下りきった所（X の上の距離）
             Func<float, float> xHalf = xs => Mathf.Lerp(AuxHalf, 3.0f, SS(sB + 80f, sB + 140f, xMain(xs)));
 
             Vector2[] barrier = MeshGen.BarrierProfile();
@@ -654,6 +686,9 @@ namespace DekotoraLegend
             for (int ri = 0; ri < restS.Count; ri++)
                 BuildRest(root, M, restS[ri], restInfo[ri], res, rampRoad, concrete, steel, lampHead, signGreen, streamer, barrier);
 
+            // 料金所の位置（ランプの上の距離）
+            float eToll = ePre > 1f ? eFoot + 6f : 70f;
+            float xToll = xFoot - 12f;
             // 入口ランプ（スタート地点の料金所から）
             {
                 Transform t = new GameObject("EntryRamp").transform;
@@ -661,7 +696,11 @@ namespace DekotoraLegend
                 StripF("Entry", t, E, 0f, E.Length, es => -eHalf(es), es => eHalf(es), es => 0f, 20f, rampRoad, true);
                 // 一般道を走る区間：はみ出しても落ちないよう、一般道の幅で走れる面を敷く
                 if (ePre > 1f)
-                    StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -13f, es => 13f, es => -0.04f, 20f, streetMat, true);
+                {
+                    float sw = shutoA ? 13f : 7.5f;
+                    StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -sw, es => sw, es => -0.04f, 20f, streetMat, true);
+                    if (!shutoA) DressStreet(t, E, 0f, eFoot - 10f, sw, walkMat, streamer);
+                }
                 ExtrudeF("EntryDeck", t, E, eFoot, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
                 // 外側の壁は最後まで、本線側の壁は分かれ目まで（一般道の区間には壁を作らない）
                 ExtrudeF("EntryWallOut", t, E, eFoot, E.Length, es => sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
@@ -669,7 +708,7 @@ namespace DekotoraLegend
                 ExtrudeF("EntryWallIn", t, E, eFoot, eGore, es => -sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
                 if (ePre <= 1f) EndCap(t, E, 1f, -3.2f, 3.2f, concrete);
                 // 料金所はランプの上がり口。スタートはその少し手前
-                Tollgate(t, E, ePre > 1f ? eFoot + 6f : 70f, A.Place + " 料金所", steel, signGreen);
+                Tollgate(t, E, eToll, A.Place + " 料金所", steel, signGreen, false);
             }
             // 出口ランプと物流センター
             Vector3 yardCenter;
@@ -677,10 +716,17 @@ namespace DekotoraLegend
                 Transform t = new GameObject("ExitRamp").transform;
                 t.SetParent(root, false);
                 StripF("Exit", t, X, 0f, X.Length, xs => -xHalf(xs), xs => xHalf(xs), xs => 0f, 20f, rampRoad, true);
-                ExtrudeF("ExitDeck", t, X, 0f, X.Length, xs => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
-                ExtrudeF("ExitWallOut", t, X, 0f, X.Length - 40f, xs => sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
-                float xGore = 125f * X.Length / 400f;
-                ExtrudeF("ExitWallIn", t, X, xGore, X.Length - 40f, xs => -sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
+                ExtrudeF("ExitDeck", t, X, 0f, xFoot, xs => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
+                ExtrudeF("ExitWallOut", t, X, 0f, xFoot - 30f, xs => sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
+                float xGore = 125f * X.Length / (xEnd - sB);
+                ExtrudeF("ExitWallIn", t, X, xGore, xFoot - 30f, xs => -sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
+                // 下りきった所に料金所。その先は一般道（はみ出しても落ちないよう、道の幅で走れる面を敷く）
+                {
+                    float sw = shutoB ? 13f : 7.5f;
+                    StripF("ExitStreet", t, X, xFoot - 30f, X.Length, xs => -sw, xs => sw, xs => -0.04f, 20f, streetMat, true);
+                    DressStreet(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer);
+                }
+                Tollgate(t, X, xToll, B.Place + " 料金所", steel, signGreen, true);
 
                 // 物流センター（ランプの突き当たり）
                 float ys = X.Length;
@@ -760,9 +806,9 @@ namespace DekotoraLegend
                         float e = eLat(Mathf.Max(s, eStart));
                         if (lat + rad > Mathf.Min(0f, e - 16f) && lat - rad < Mathf.Max(0f, e + 16f)) return true;
                     }
-                    if (s > sB - 20f && s < sB + 540f)
+                    if (s > sB - 20f && s < xEnd + 140f)
                     {
-                        float x = xLat(Mathf.Min(s, sB + 400f));
+                        float x = xRoadLat(s);
                         if (lat + rad > Mathf.Min(0f, x - 48f) && lat - rad < Mathf.Max(0f, x + 48f)) return true;
                     }
                     return false;
@@ -783,9 +829,9 @@ namespace DekotoraLegend
                         float e = eLat(Mathf.Max(s, eStart));
                         if (lat + rad > e - 14f && lat - rad < e + 14f) return true;
                     }
-                    if (s > sB - 20f && s < sB + 540f)
+                    if (s > sB - 20f && s < xEnd + 140f)
                     {
-                        float x = xLat(Mathf.Min(s, sB + 400f));
+                        float x = xRoadLat(s);
                         if (lat + rad > Mathf.Min(0f, x - 48f) && lat - rad < Mathf.Max(0f, x + 48f)) return true;   // 出口の先は物流センター
                     }
                     return false;
@@ -880,7 +926,7 @@ namespace DekotoraLegend
                 //   上下線が離れている入口の前後も作る（ランプは一般道の真ん中から上がっていく。そこには車を置かない）
                 foreach (Vector2 seg in Runs(c0, c1, s => shutoAt(s) && streetAt(s) && bridgeAt(s)))
                     BuildStreetBelow(ch, M, seg.x, seg.y, streetMid, streetLo, streetHi, roadY, groundAt, streetMat, walkMat, steel, lampHead, carHead, carTail, streamer, rng,
-                        s => s > eS0 - 40f && s < sA + 20f ? eLat(Mathf.Max(s, eStart)) : (s > sB - 20f && s < sB + 540f ? xLat(Mathf.Min(s, sB + 400f)) : float.NaN));
+                        streetRampLat);
                 // 首都高：建物の下をくぐる所
                 foreach (Vector2 seg in Runs(c0, c1, s => R.CoverAt(Dat(s))))
                     BuildCover(ch, M, seg.x, seg.y, s => leftEdge(s) - 1.5f, s => oppOuter(s) + 1.5f, winMats[0], concrete, streamer);
@@ -998,7 +1044,7 @@ namespace DekotoraLegend
                         for (float s = Mathf.Ceil(c0 / 34f) * 34f + side * 17f; s < c1; s += 34f)
                         {
                             bool ok = shutoAt(s) && bridgeAt(s) && !inTunnel(s) && !R.CoverAt(Dat(s)) && !icZone(s)
-                                      && !(s > eS0 - 60f && s < sA + 60f) && !(s > sB - 60f && s < sB + 560f)
+                                      && !(s > eS0 - 60f && s < sA + 60f) && !(s > sB - 60f && s < xEnd + 160f)
                                       && roadY(s) - groundAt(s, 0f) > 7f;
                             if (ok) foreach (HighwayRoute.Joint j in R.Joints) if (Mathf.Abs(Loc(j.s) - s) < 260f) { ok = false; break; }
                             if (!ok) { hasPrev = false; continue; }
@@ -1062,7 +1108,10 @@ namespace DekotoraLegend
                         float o = side < 0 ? -(46f + (float)rng.NextDouble() * 50f) : 38f + (float)rng.NextDouble() * 60f;
                         Vector3 pos, tan, right;
                         M.Sample(s, out pos, out tan, out right);
-                        if (!inTunnel(s))
+                        // 入口・出口の一般道と物流センターの上には建てない
+                        bool onStreet = (s > eS0 - 60f && s < sA + 20f && Mathf.Abs(o - eLat(Mathf.Max(s, eStart))) < 34f)
+                            || (s > sB - 20f && s < xEnd + 140f && Mathf.Abs(o - xRoadLat(s)) < 50f);
+                        if (!inTunnel(s) && !onStreet)
                         {
                             Vector3 p = pos + right * o;
                             p.y = terrainY(s, o) - 0.4f;
@@ -1179,10 +1228,49 @@ namespace DekotoraLegend
             // =================================================================
             CourseInfo info = new CourseInfo();
             res.info = info;
+            // ---- この便の事故・渋滞（ときどき起きる。1：事故で左車線規制と渋滞、2：自然渋滞）----
+            int incKind = 0;
+            float incS = -1f, jamLen = 0f;
+            {
+                float a0 = mergeB + 500f, a1 = exitA - 800f;
+                if (a1 - a0 > 300f)
+                {
+                    float r = UnityEngine.Random.value;
+                    incKind = r < 0.45f ? 1 : (r < 0.7f ? 2 : 0);
+                    if (DebugIncident >= 0) incKind = DebugIncident;
+                    if (incKind > 0)
+                    {
+                        incS = Mathf.Lerp(a0, a1, UnityEngine.Random.Range(0.35f, 0.85f));
+                        for (int k = 0; k < 12 && (inTunnel(incS) || restZone(incS) || R.CoverAt(Dat(incS))); k++) incS -= 120f;
+                        if (incS < a0 || inTunnel(incS) || restZone(incS)) incKind = 0;
+                        jamLen = Mathf.Clamp((incS - mergeB) * 0.55f, 250f, 800f);
+                        res.jamDelaySec = jamLen * (1f / 6.5f - 1f / 16.7f) + 25f;
+                        Debug.Log("[事故・渋滞] " + (incKind == 1 ? "事故" : "渋滞") + "　本線 " + Mathf.RoundToInt(incS - sA) + " m 地点、渋滞 " + Mathf.RoundToInt(jamLen) + " m");
+                    }
+                }
+            }
+            // 渋滞の区間の速さ（m/s）。外は制限なし
+            Func<float, float> jamSpeed = s =>
+            {
+                if (incKind == 0) return 99f;
+                float head = incKind == 1 ? incS + 40f : incS;
+                if (s > head + 60f || s < incS - jamLen - 160f) return 99f;
+                float slow = incKind == 1 ? 6f : 7f;
+                if (s > head) return Mathf.Lerp(slow, 25f, (s - head) / 60f);
+                if (s < incS - jamLen) return Mathf.Lerp(25f, slow, (s - (incS - jamLen - 160f)) / 160f);
+                return slow;
+            };
+            // 事故の車線（いちばん左）を避ける
+            Func<float, float, float> avoidAccident = (s, lane) =>
+            {
+                if (incKind != 1 || lane > CourseBuilder.Lane1 + 1.5f) return lane;
+                float w = SS(incS - 330f, incS - 210f, s) * (1f - SS(incS + 40f, incS + 120f, s));
+                return Mathf.Lerp(lane, CourseBuilder.Lane2, w);
+            };
             List<Vector3> route = new List<Vector3>();
             List<float> speed = new List<float>();
             float eFrom = ePre > 1f ? Mathf.Max(4f, eFoot - 70f) : 8f;   // 料金所の少し手前から
-            AddRoute(route, speed, E, eFrom, E.Length - 2f, es => 0f, es => 17f);
+            AddRoute(route, speed, E, eFrom, E.Length - 2f, es => 0f, es => Mathf.Abs(es - eToll) < 30f ? 8f : 17f);
             Func<float, float> playerLane = s =>
             {
                 // 右側の出入口では、右の車線から合流・右の車線から出る
@@ -1198,10 +1286,10 @@ namespace DekotoraLegend
                 return auxSide(sideB, s);
             };
             int mainFrom = route.Count;
-            AddRoute(route, speed, M, sA, sB, playerLane, s => Mathf.Min(s > exitA ? 17f : (s < mergeB ? 20f : 24f), shutoAt(s) ? 16.7f : 99f));   // 首都高は 60km/h
+            AddRoute(route, speed, M, sA, sB, s => avoidAccident(s, playerLane(s)), s => Mathf.Min(Mathf.Min(s > exitA ? 17f : (s < mergeB ? 20f : 24f), shutoAt(s) ? 16.7f : 99f), jamSpeed(s)));   // 首都高は 60km/h
             int mainTo = route.Count;
             Func<float, int> mainIndexAt = sq => mainFrom + Mathf.Clamp(Mathf.RoundToInt((sq - sA) / Mathf.Max(1f, sB - sA) * (mainTo - mainFrom - 1)), 0, mainTo - mainFrom - 1);
-            AddRoute(route, speed, X, 3f, X.Length, xs => 0f, xs => xs > X.Length - 60f ? 5f : 12f);
+            AddRoute(route, speed, X, 3f, X.Length, xs => 0f, xs => xs > X.Length - 60f ? 5f : (Mathf.Abs(xs - xToll) < 25f ? 7f : 12f));
             // 物流センターの中の納品場所まで
             {
                 Vector3 endPos, endTan, endRight;
@@ -1270,9 +1358,27 @@ namespace DekotoraLegend
                 if (s < exitB) return Mathf.Lerp(outLane, auxSide(sideB, s), SS(exitA, exitB, s));
                 return auxSide(sideB, s);
             };
-            AddRoute(rr, rs, E, eFrom, E.Length - 2f, es => 0f, es => CourseInfo.RivalStartSpeed);
-            AddRoute(rr, rs, M, sA, sB, rivalLane, s => Mathf.Min(s > exitA - 40f ? 18f : CourseInfo.RivalMainSpeed, shutoAt(s) ? 18f : 99f));
-            AddRoute(rr, rs, X, 3f, X.Length, xs => 0f, xs => 12f);
+            Func<float, float> rivalLaneInc = s => avoidAccident(s, rivalLane(s));
+            List<float> room = new List<float>();
+            AddRoute(rr, rs, E, eFrom, E.Length - 2f, es => 0f, es => Mathf.Abs(es - eToll) < 30f ? 8f : CourseInfo.RivalStartSpeed);
+            while (room.Count < rr.Count) room.Add(0f);
+            // 追い越しに使える横の幅（右に車線があれば右、なければ左。合流・出口・SA の近く、事故の手前では追い越さない）
+            Func<float, float> passRoom = s =>
+            {
+                if (s < mergeB + 80f || s > exitA - 520f || restZone(s) || inTunnel(s)) return 0f;
+                if (incKind > 0 && s > incS - 420f && s < incS + 80f) return 0f;
+                float rl = rivalLaneInc(s), right = rightLane(s);
+                if (right - rl > 2.5f) return right - rl;
+                if (rl - CourseBuilder.Lane1 > 2.5f) return CourseBuilder.Lane1 - rl;
+                return 0f;
+            };
+            {
+                int n0 = rr.Count;
+                AddRoute(rr, rs, M, sA, sB, rivalLaneInc, s => Mathf.Min(Mathf.Min(s > exitA - 40f ? 18f : CourseInfo.RivalMainSpeed, shutoAt(s) ? 18f : 99f), jamSpeed(s)));
+                int n = rr.Count - n0;
+                for (int i = 0; i < n; i++) room.Add(passRoom(Mathf.Lerp(sA, sB, (float)i / Mathf.Max(1, n - 1))));
+            }
+            AddRoute(rr, rs, X, 3f, X.Length, xs => 0f, xs => Mathf.Abs(xs - xToll) < 25f ? 7f : 12f);
             {
                 Vector3 endPos, endTan, endRight;
                 X.Sample(X.Length, out endPos, out endTan, out endRight);
@@ -1283,6 +1389,8 @@ namespace DekotoraLegend
             }
             info.rivalRoute = rr.ToArray();
             info.rivalSpeed = rs.ToArray();
+            while (room.Count < rr.Count) room.Add(0f);
+            info.rivalPassRoom = room.ToArray();
 
             // カーナビの案内
             info.cues.Add(new NaviCue(Nearest(info.route, M.Point(mergeA, auxSide(sideA, mergeA))), "本線に合流", sideA < 0 ? NaviIcon.KeepRight : NaviIcon.KeepLeft));
@@ -1302,6 +1410,13 @@ namespace DekotoraLegend
                     r.Label + (r.kind == 1 ? "　給油・休憩は左" : "　休憩は左"), NaviIcon.Straight));
             }
             info.cues.Add(new NaviCue(info.route.Length - 6, B.Place + "物流センター", NaviIcon.Goal));
+            if (incKind > 0)
+            {
+                float cs = Mathf.Max(mergeB + 20f, incS - jamLen - 450f);
+                info.cues.Add(new NaviCue(Nearest(info.route, M.Point(cs, CourseBuilder.Lane1)),
+                    incKind == 1 ? "事故渋滞　左車線規制" : "渋滞　この先 " + Mathf.RoundToInt(jamLen / 100f) * 100 + "m",
+                    incKind == 1 ? NaviIcon.KeepRight : NaviIcon.Straight));
+            }
             info.cues.Sort((a, b) => a.index.CompareTo(b.index));
 
             // 通り過ぎ判定
@@ -1333,7 +1448,117 @@ namespace DekotoraLegend
             bt.Mark("道順・案内・地図");
             // 交通
             BuildTraffic(root, info, streamer, M, sA, sB, L, w3, s => oppInner(s) + 0.1f + rightBase(s), shutoA && shutoB ? 0.72f : 1f);
+            if (incKind > 0)
+            {
+                Vector3 ip, it, ir;
+                M.Sample(incS, out ip, out it, out ir);
+                GameObject ig = new GameObject("Incident");
+                ig.transform.SetParent(root, false);
+                HighwayIncident hi = ig.AddComponent<HighwayIncident>();
+                List<Vector3> pts = new List<Vector3>();
+                for (float s = incS - jamLen - 200f; s <= incS + 140f; s += 10f) pts.Add(M.Point(s, 0f));
+                hi.Init(pts.ToArray(), incS - jamLen - 200f, 10f, s => jamSpeed(s), leftEdge(incS) - 2f, rightEdge(incS) + 2f);
+                if (incKind == 1) BuildAccident(ig.transform, M, incS, steel);
+                // 道路情報板（事故・渋滞の知らせ）
+                float gs = Mathf.Max(sA + 60f, incS - jamLen - 700f);
+                Transform gt = streamer.ChunkAt(gs);
+                Material ledBack = Prim.Mat(new Color(0.03f, 0.03f, 0.035f), 0f, 0f, 0.4f);
+                Transform holder = new GameObject("InfoBoard").transform;
+                holder.SetParent(gt, false);
+                Gantry(holder, M, gs, steel, ledBack,
+                    incKind == 1 ? new[] { "事故　左車線規制", "この先 渋滞 " + Mathf.RoundToInt(jamLen / 100f) / 10f + "km" } : new[] { "この先 渋滞", Mathf.RoundToInt(jamLen / 100f) / 10f + "km　速度注意" },
+                    new[] { 0.9f, 0.75f }, leftEdge(gs), rightEdge(gs) + 1.2f, "");
+                foreach (TextMesh tm in holder.GetComponentsInChildren<TextMesh>()) tm.color = new Color(1f, 0.62f, 0.12f);
+            }
+            // 下の一般道の信号（押しボタン式の横断歩道。ランプの近くには置かない）
+            List<float> crossS = new List<float>();
+            List<TrafficSignal> crossSig = new List<TrafficSignal>();
+            if (R.ShutoN > 0)
+            {
+                Transform sigRoot = new GameObject("StreetSignals").transform;
+                sigRoot.SetParent(root, false);
+                Material white = Prim.Mat(new Color(0.88f, 0.88f, 0.86f), 0f, 0f, 0.35f);
+                float last = -1e6f;
+                for (float s = 120f; s < L - 120f; s += 10f)
+                {
+                    if (s - last < 330f) continue;
+                    bool ok = true;
+                    for (float q = s - 30f; q <= s + 30f && ok; q += 10f)
+                        ok = shutoAt(q) && streetAt(q) && bridgeAt(q) && !R.CoverAt(Dat(q)) && rampW(q) < 0.01f
+                            && !(q > eS0 - 120f && q < sA + 60f) && !(q > sB - 60f && q < xEnd + 220f);
+                    if (!ok) continue;
+                    last = s;
+                    Transform ch = streamer.ChunkAt(s);
+                    float mid = streetMid(s), lo = streetLo(s), hi2 = streetHi(s);
+                    float dy = groundAt(s, mid) - roadY(s) + 0.07f;
+                    Quaternion rot = M.Rotation(s);
+                    // 横断歩道（縞は道の向きに長い）と停止線
+                    for (float x = lo + 0.5f; x < hi2 - 0.3f; x += 0.9f)
+                        Prim.Box("Crosswalk", ch, M.Point(s, x + 0.22f, dy), rot, new Vector3(0.45f, 0.02f, 4f), white);
+                    Prim.Box("StopLine", ch, M.Point(s - 5f, (lo + mid) * 0.5f, dy), rot, new Vector3(mid - lo, 0.02f, 0.45f), white);
+                    Prim.Box("StopLine", ch, M.Point(s + 5f, (mid + hi2) * 0.5f, dy), rot, new Vector3(hi2 - mid, 0.02f, 0.45f), white);
+                    GameObject sg = new GameObject("StreetSignal");
+                    sg.transform.SetParent(sigRoot, false);
+                    TrafficSignal sig = sg.AddComponent<TrafficSignal>();
+                    sig.offset = (s * 0.37f) % 32f;
+                    Vector3 pa, ta, ra;
+                    M.Sample(s, out pa, out ta, out ra);
+                    sig.AddHead(TrafficSignal.NS, M.Point(s + 4f, lo - 1.2f, dy), ta, mid - lo + 1.2f - 2f);
+                    sig.AddHead(TrafficSignal.NS, M.Point(s - 4f, hi2 + 1.2f, dy), -ta, hi2 - mid + 1.2f - 2f);
+                    crossS.Add(s);
+                    crossSig.Add(sig);
+                }
+            }
+            // 雨の路面：本線・ランプ・下の道に、濡れた照り返しを重ねる
+            NightVisuals.AddWetRoads(root, mainRoad, road2, rampRoad, streetMat);
+            // 動かない物（路面・壁・建物・街灯など）を、かたまりごとにまとめて描く（描画の回数を減らす）
+            foreach (Transform c in root)
+                if (c.name.StartsWith("Chunk_")) StaticBatchingUtility.Combine(c.gameObject);
+            bt.Mark("まとめて描く準備");
             streamer.Init(M, info);
+            // 下の一般道を走る車（左側の 3 車線は同じ向き、右側の 3 車線は向こうから来る）
+            {
+                float[] offs = { -12.5f, -8.5f, -4.5f, 4.5f, 8.5f, 12.5f };
+                List<Vector3[]> lanes = new List<Vector3[]>();
+                List<float[]> laneS = new List<float[]>();
+                for (int k = 0; k < offs.Length; k++)
+                {
+                    List<Vector3> cur = null;
+                    List<float> curS = null;
+                    for (float s = 0f; s <= L + 0.01f; s += 5f)
+                    {
+                        float lat = streetMid(s) + offs[k];
+                        bool ok = shutoAt(s) && streetAt(s) && bridgeAt(s);
+                        if (ok)
+                        {
+                            float rl = streetRampLat(s);
+                            if (!float.IsNaN(rl) && Mathf.Abs(lat - rl) < 8f) ok = false;
+                        }
+                        if (ok)
+                        {
+                            if (cur == null) { cur = new List<Vector3>(); curS = new List<float>(); }
+                            cur.Add(M.Point(s, lat, groundAt(s, streetMid(s)) - roadY(s) + 0.05f));
+                            curS.Add(s);
+                        }
+                        if ((!ok || s + 5f > L) && cur != null)
+                        {
+                            if (cur.Count >= 12)
+                            {
+                                if (k >= 3) { cur.Reverse(); curS.Reverse(); }
+                                lanes.Add(cur.ToArray());
+                                laneS.Add(curS.ToArray());
+                            }
+                            cur = null;
+                        }
+                    }
+                }
+                if (lanes.Count > 0)
+                {
+                    StreetTraffic st = rootGo.AddComponent<StreetTraffic>();
+                    st.Init(lanes, streamer, 40);
+                    st.SetSignals(laneS, crossS, crossSig);
+                }
+            }
             bt.Mark("交通・表示の初期化");
             bt.Log(root, "ゲーム内 " + Mathf.RoundToInt(L) + " m・実距離 " + Mathf.RoundToInt(R.RealKmBetween(sIn, sOut)) + " km");
             return res;
@@ -1543,26 +1768,202 @@ namespace DekotoraLegend
                         Prim.Box("StreetLampHead", ch, b + Vector3.up * 8f + rot * new Vector3(-side * 1.2f, 0f, 0f), rot, new Vector3(1.6f, 0.15f, 0.4f), lampHead);
                     }
                 }
-                if (Mathf.RoundToInt(s / 40f) % 3 == 0) streamer.AddLamp(M.Point(s, mid(s), dy(s) + 7.5f), new Color(1f, 0.85f, 0.65f));
+                streamer.AddLamp(M.Point(s, mid(s), dy(s) + 7.5f), new Color(1f, 0.85f, 0.65f));
             }
-            // 走っている車（止まって見えるが、夜は明かりの列に見える）
-            for (float s = s0 + (float)rng.NextDouble() * 12f; s < s1; s += 9f + (float)rng.NextDouble() * 16f)
+            // 自販機（夜は明るく光る）と街灯の光だまり
+            NightDress(ch, M, s0, s1, s => lo(s) - 5.3f, s => hi(s) + 5.3f, s => dy(s) + 0.18f, s => side => side < 0 ? lo(s) - 0.8f : hi(s) + 0.8f, rng);
+        }
+
+        /// <summary>事故現場：左車線にぶつかった車 2 台、矢印板の標識車、パトカー、斜めに並べたパイロン。</summary>
+        static void BuildAccident(Transform t, RoadPath M, float s, Material steel)
+        {
+            float lane = CourseBuilder.Lane1;
+            Quaternion rot = M.Rotation(s);
+            bool night = !TimeOfDay.IsDay;
+            // ぶつかった 2 台（当たり判定あり。一般車はこの手前で止まる）
+            GameObject wreck = new GameObject("Wreck");
+            wreck.transform.SetParent(t, false);
+            wreck.transform.SetPositionAndRotation(M.Point(s, lane, 0f), rot);
+            Prim.Box("WreckCarA", wreck.transform, new Vector3(0.2f, 0.75f, 0f), Quaternion.Euler(0f, 28f, 0f), new Vector3(1.8f, 1.4f, 4.4f), Prim.Mat(new Color(0.8f, 0.8f, 0.82f), 0f, 0.5f, 0.6f));
+            Prim.Box("WreckCarB", wreck.transform, new Vector3(-0.35f, 0.75f, 6.4f), Quaternion.Euler(0f, -17f, 4f), new Vector3(1.8f, 1.4f, 4.6f), Prim.Mat(new Color(0.1f, 0.15f, 0.35f), 0f, 0.5f, 0.6f));
+            for (int k = 0; k < 6; k++)
+                Prim.Box("Debris", wreck.transform, new Vector3(-1.2f + k * 0.5f, 0.05f, 2.6f + (k % 3) * 0.7f), Quaternion.Euler(0f, k * 47f, 0f), new Vector3(0.4f, 0.06f, 0.25f), Prim.Mat(new Color(0.2f, 0.2f, 0.22f)));
+            BoxCollider wc = wreck.AddComponent<BoxCollider>();
+            wc.center = new Vector3(0f, 1f, 3.2f);
+            wc.size = new Vector3(3.0f, 2f, 11.5f);
+            Rigidbody wr = wreck.AddComponent<Rigidbody>();
+            wr.isKinematic = true;
+            wreck.AddComponent<Obstacle>();
+
+            // 標識車（後ろに光る矢印板。右へ寄れ）
+            GameObject sign = new GameObject("SignTruck");
+            sign.transform.SetParent(t, false);
+            sign.transform.SetPositionAndRotation(M.Point(s - 34f, lane, 0f), M.Rotation(s - 34f));
+            Prim.Box("Body", sign.transform, new Vector3(0f, 1.5f, 0f), Quaternion.identity, new Vector3(2.2f, 2.4f, 6.4f), Prim.Mat(new Color(0.95f, 0.78f, 0.1f), 0f, 0.2f, 0.5f));
+            Prim.Box("Board", sign.transform, new Vector3(0f, 3.4f, -3.0f), Quaternion.identity, new Vector3(2.0f, 1.5f, 0.12f), Prim.Mat(new Color(0.04f, 0.04f, 0.04f)));
+            Material amber = Prim.Mat(new Color(1f, 0.6f, 0.08f), 6f);
+            List<Renderer> arrow = new List<Renderer>();
+            arrow.Add(Prim.Box("Arrow", sign.transform, new Vector3(0f, 3.4f, -3.08f), Quaternion.identity, new Vector3(1.2f, 0.16f, 0.02f), amber).GetComponent<Renderer>());
+            arrow.Add(Prim.Box("Arrow", sign.transform, new Vector3(0.45f, 3.57f, -3.08f), Quaternion.Euler(0f, 0f, -40f), new Vector3(0.5f, 0.16f, 0.02f), amber).GetComponent<Renderer>());
+            arrow.Add(Prim.Box("Arrow", sign.transform, new Vector3(0.45f, 3.23f, -3.08f), Quaternion.Euler(0f, 0f, 40f), new Vector3(0.5f, 0.16f, 0.02f), amber).GetComponent<Renderer>());
+            BoxCollider sc = sign.AddComponent<BoxCollider>();
+            sc.center = new Vector3(0f, 1.5f, 0f);
+            sc.size = new Vector3(2.2f, 3f, 6.4f);
+            sign.AddComponent<Rigidbody>().isKinematic = true;
+            sign.AddComponent<Obstacle>();
+            HazardBlinker ba = sign.AddComponent<HazardBlinker>();
+            ba.targets = arrow.ToArray();
+            ba.period = 1.0f;
+
+            // パトカー（赤色灯が回る）
+            GameObject pc = new GameObject("PoliceCar");
+            pc.transform.SetParent(t, false);
+            pc.transform.SetPositionAndRotation(M.Point(s + 16f, lane - 0.2f, 0f), M.Rotation(s + 16f) * Quaternion.Euler(0f, -8f, 0f));
+            Prim.Box("Lower", pc.transform, new Vector3(0f, 0.55f, 0f), Quaternion.identity, new Vector3(1.8f, 0.6f, 4.6f), Prim.Mat(new Color(0.04f, 0.04f, 0.05f), 0f, 0.5f, 0.7f));
+            Prim.Box("Upper", pc.transform, new Vector3(0f, 1.12f, -0.2f), Quaternion.identity, new Vector3(1.75f, 0.55f, 2.6f), Prim.Mat(new Color(0.95f, 0.95f, 0.96f), 0f, 0.4f, 0.7f));
+            Renderer bar = Prim.Box("LightBar", pc.transform, new Vector3(0f, 1.48f, -0.1f), Quaternion.identity, new Vector3(1.3f, 0.16f, 0.35f), Prim.Mat(new Color(1f, 0.05f, 0.03f), 8f)).GetComponent<Renderer>();
+            BoxCollider pcc = pc.AddComponent<BoxCollider>();
+            pcc.center = new Vector3(0f, 0.8f, 0f);
+            pcc.size = new Vector3(1.8f, 1.6f, 4.6f);
+            pc.AddComponent<Rigidbody>().isKinematic = true;
+            pc.AddComponent<Obstacle>();
+            HazardBlinker bp = pc.AddComponent<HazardBlinker>();
+            bp.targets = new[] { bar };
+            bp.period = 0.5f;
+            if (night)
             {
-                int lane = rng.Next(6);
-                float lat = mid(s) + (lane < 3 ? -12.5f + lane * 4f : 4.5f + (lane - 3) * 4f);
-                if (rampLat != null)
+                Light l = new GameObject("PoliceLight").AddComponent<Light>();
+                l.transform.SetParent(pc.transform, false);
+                l.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+                l.type = LightType.Point;
+                l.color = new Color(1f, 0.1f, 0.05f);
+                l.range = 16f;
+                l.intensity = 14f;
+                l.shadows = LightShadows.None;
+                bp.lamp = l;
+                Light la = new GameObject("ArrowLight").AddComponent<Light>();
+                la.transform.SetParent(sign.transform, false);
+                la.transform.localPosition = new Vector3(0f, 3.4f, -4.5f);
+                la.type = LightType.Point;
+                la.color = new Color(1f, 0.6f, 0.1f);
+                la.range = 14f;
+                la.intensity = 10f;
+                la.shadows = LightShadows.None;
+                ba.lamp = la;
+            }
+
+            // パイロン：左の壁から車線の中ほどまで斜めに並べて、右の車線へ寄せる
+            Material cone = Prim.Mat(new Color(1f, 0.35f, 0.05f), 0.6f);
+            Material band = Prim.Mat(new Color(0.95f, 0.95f, 0.95f), 0.4f);
+            for (float q = s - 130f; q <= s + 30f; q += 6f)
+            {
+                float w = Mathf.Clamp01((q - (s - 130f)) / 80f);
+                float lat = Mathf.Lerp(lane - 1.7f, lane + 1.9f, w);
+                Vector3 b = M.Point(q, lat, 0f);
+                Prim.Cylinder("Cone", t, b + Vector3.up * 0.35f, 0.32f, 0.7f, cone);
+                Prim.Cylinder("ConeBand", t, b + Vector3.up * 0.48f, 0.27f, 0.1f, band);
+            }
+        }
+
+        /// <summary>一般道の歩道・街灯・並木（東名側の料金所まわりなど）。</summary>
+        static void DressStreet(Transform t, RoadPath P, float a, float b, float hw, Material walk, HighwayStreamer streamer)
+        {
+            if (b - a < 10f) return;
+            StripF("Walk", t, P, a, b, s => -hw - 3.5f, s => -hw, s => 0.14f, 20f, walk, true, 6f);
+            StripF("Walk", t, P, a, b, s => hw, s => hw + 3.5f, s => 0.14f, 20f, walk, true, 6f);
+            System.Random rng = new System.Random(Mathf.RoundToInt(a * 7f + b));
+            for (float s = a + 6f; s < b; s += 36f)
+            {
+                Quaternion rot = P.Rotation(s);
+                for (int side = -1; side <= 1; side += 2)
                 {
-                    float rl = rampLat(s);
-                    if (!float.IsNaN(rl) && Mathf.Abs(lat - rl) < 8f) continue;   // ランプの上がり口
+                    Vector3 basePos = P.Point(s, side * (hw + 0.6f), 0.14f);
+                    if (CityKit.Ready)
+                    {
+                        CityKit.Place("KitStreetLamp", t, basePos, side < 0 ? rot * Quaternion.Euler(0f, 180f, 0f) : rot, Vector3.one);
+                        if (s + 18f < b) CityKit.Place("KitTree", t, P.Point(s + 18f, side * (hw + 2.4f), 0.14f), rot * Quaternion.Euler(0f, (s * 37f) % 360f, 0f), Vector3.one * 0.9f);
+                    }
+                    else Prim.Box("StreetLampPole", t, basePos + Vector3.up * 4f, rot, new Vector3(0.18f, 8f, 0.18f), Prim.Mat(new Color(0.5f, 0.5f, 0.52f), 0f, 0.6f, 0.4f));
                 }
-                bool forward = lane < 3;   // 左側は同じ向き（テールランプが見える）
-                Quaternion rot = M.Rotation(s);
-                Vector3 b = M.Point(s, lat, dy(s));
-                Prim.Box("StreetCar", ch, b + Vector3.up * 0.75f, rot, new Vector3(1.75f, 1.3f, 4.4f), Prim.Mat(new Color(0.08f, 0.08f, 0.09f), 0f, 0.5f, 0.6f));
-                Material m = forward ? tail : head;
-                float z = forward ? -2.22f : 2.22f;
-                Prim.Box("CarLight", ch, b + rot * new Vector3(-0.62f, 0.75f, z), rot, new Vector3(0.3f, 0.14f, 0.05f), m);
-                Prim.Box("CarLight", ch, b + rot * new Vector3(0.62f, 0.75f, z), rot, new Vector3(0.3f, 0.14f, 0.05f), m);
+                streamer.AddLamp(P.Point(s, 0f, 7.5f), new Color(1f, 0.85f, 0.65f));
+            }
+            NightDress(t, P, a, b, s => -hw - 3.2f, s => hw + 3.2f, s => 0.14f, s => side => side * (hw + 0.6f), rng);
+        }
+
+        static Material glowMat;
+        /// <summary>夜の街灯の下の光だまり（足し算で明るくする丸いぼかし）。</summary>
+        static Material GlowMat()
+        {
+            if (glowMat != null)
+            {
+                if (glowMat.HasProperty("_EmissionColor")) glowMat.SetColor("_EmissionColor", new Color(1f, 0.72f, 0.42f) * 0.55f * (1f + 1.3f * NightVisuals.Wetness));
+                return glowMat;
+            }
+            const int n = 64;
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dz = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dz * dz);
+                    float g = Mathf.Clamp01(1f - r);
+                    g = g * g * (3f - 2f * g);
+                    byte v = (byte)Mathf.RoundToInt(g * 255f);
+                    px[y * n + x] = new Color32(v, v, v, v);
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            Material m = Prim.MatGlass(new Color(0f, 0f, 0f, 1f), 0f);
+            m.mainTexture = tex;
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_EmissionColor"))
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetColor("_EmissionColor", new Color(1f, 0.72f, 0.42f) * 0.55f);
+                if (m.HasProperty("_EmissionMap")) m.SetTexture("_EmissionMap", tex);
+            }
+            m.renderQueue = 3010;
+            if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", new Color(1f, 0.72f, 0.42f) * 0.55f * (1f + 1.3f * NightVisuals.Wetness));
+            glowMat = m;
+            return m;
+        }
+
+        /// <summary>歩道の自販機（夜は光る）と、夜の街灯の下の光だまり。</summary>
+        static void NightDress(Transform t, RoadPath P, float a, float b, Func<float, float> leftOuter, Func<float, float> rightOuter, Func<float, float> h,
+            Func<float, Func<int, float>> lampLat, System.Random rng)
+        {
+            bool night = !TimeOfDay.IsDay;
+            Color[] vend = { new Color(0.92f, 0.92f, 0.95f), new Color(0.75f, 0.1f, 0.1f), new Color(0.1f, 0.3f, 0.75f), new Color(0.1f, 0.55f, 0.3f) };
+            for (float s = Mathf.Ceil(a / 70f) * 70f + 23f; s < b; s += 70f)
+            {
+                if (rng.NextDouble() < 0.35) continue;
+                int side = rng.NextDouble() < 0.5 ? -1 : 1;
+                float lat = side < 0 ? leftOuter(s) : rightOuter(s);
+                Quaternion rot = P.Rotation(s) * Quaternion.Euler(0f, side < 0 ? 90f : -90f, 0f);
+                int cnt = 1 + rng.Next(2);
+                for (int k = 0; k < cnt; k++)
+                {
+                    Color c = vend[rng.Next(vend.Length)];
+                    Prim.Box("Vending", t, P.Point(s + k * 1.05f, lat, h(s) + 0.92f), rot, new Vector3(1.0f, 1.84f, 0.8f), Prim.Mat(c, night ? 1.1f : 0.08f, 0f, 0.5f));
+                }
+            }
+            if (!night) return;
+            Material g = GlowMat();
+            for (float s = Mathf.Ceil(a / 40f) * 40f; s < b; s += 40f)
+            {
+                Quaternion flat = P.Rotation(s) * Quaternion.Euler(90f, 0f, 0f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    GameObject q = Prim.Quad("LampGlow", t, P.Point(s, lampLat(s)(side) - side * 2.5f, h(s) + 0.06f), flat, 11f, 11f, g);
+                    MeshRenderer r = q.GetComponent<MeshRenderer>();
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    r.receiveShadows = false;
+                }
             }
         }
 
@@ -2174,7 +2575,7 @@ namespace DekotoraLegend
             Prim.Box("Portal", parent, path.Point(s, 7.6f, 0f) + Vector3.up * 4.5f, rot, new Vector3(0.9f, 9f, 1.2f), mat);
         }
 
-        static void Tollgate(Transform parent, RoadPath path, float s, string name, Material steel, Material sign)
+        static void Tollgate(Transform parent, RoadPath path, float s, string name, Material steel, Material sign, bool exit = false)
         {
             Quaternion rot = path.Rotation(s);
             Prim.Box("TollRoof", parent, path.Point(s, 0f, 6.2f), rot, new Vector3(14f, 0.8f, 8f), Prim.Mat(new Color(0.75f, 0.78f, 0.8f), 0f, 0.3f, 0.4f));
@@ -2185,6 +2586,18 @@ namespace DekotoraLegend
                 Prim.Box("TollBooth", parent, path.Point(s, i * 4.6f, 1.2f), rot, new Vector3(1.4f, 2.4f, 4f), Prim.Mat(new Color(0.85f, 0.85f, 0.9f), 0.2f));
             }
             Board(parent, path.Point(s, 0f, 7.4f) + rot * new Vector3(0f, 0f, -4.1f), rot, 9f, 1.4f, sign, new[] { name }, new[] { 0.8f });
+            // ETC 専用の表示（紫）と、開け閉めするバー
+            Board(parent, path.Point(s, 0f, 5.0f) + rot * new Vector3(0f, 0f, -4.15f), rot, 3.6f, 0.9f, Prim.Mat(new Color(0.42f, 0.12f, 0.62f), 0.5f), new[] { "ETC専用" }, new[] { 0.55f });
+            for (int i = -1; i <= 1; i += 2)
+                Prim.Box("TollIsland", parent, path.Point(s, i * 4.6f, 0.12f), rot, new Vector3(1.8f, 0.24f, 9f), Prim.Mat(new Color(0.9f, 0.75f, 0.1f), 0f, 0f, 0.3f));
+            GameObject pivot = new GameObject("EtcBar");
+            pivot.transform.SetParent(parent, false);
+            pivot.transform.SetPositionAndRotation(path.Point(s + 3f, -3.7f, 1.0f), rot);
+            Material yellow = Prim.Mat(new Color(1f, 0.82f, 0.1f), 0.3f), black = Prim.Mat(new Color(0.06f, 0.06f, 0.06f));
+            for (int k = 0; k < 6; k++)
+                Prim.Box("EtcBarPart", pivot.transform, new Vector3(0.45f + k * 0.9f, 0f, 0f), Quaternion.identity, new Vector3(0.9f, 0.12f, 0.08f), k % 2 == 0 ? yellow : black);
+            Prim.Box("EtcPost", parent, path.Point(s + 3f, -4.05f, 0.55f), rot, new Vector3(0.5f, 1.1f, 0.5f), Prim.Mat(new Color(0.85f, 0.85f, 0.88f)));
+            pivot.AddComponent<TollBar>().exit = exit;
             GameObject lg = new GameObject("TollLight");
             lg.transform.SetParent(parent, false);
             lg.transform.position = path.Point(s, 0f, 5.5f);
@@ -2410,6 +2823,302 @@ namespace DekotoraLegend
             }
         }
     }
+
+    // =========================================================================
+    // 料金所の ETC バー：トラックが近づくと上がり、通ると「ピンポーン」と鳴る
+    // =========================================================================
+    public class TollBar : MonoBehaviour
+    {
+        /// <summary>出口の料金所か（出口で高速料金を精算する）。</summary>
+        public bool exit;
+        /// <summary>トラックがバーを通り過ぎたときに呼ばれる（引数：出口か）。</summary>
+        public static System.Action<bool> Passed;
+        bool passed;
+        HighwayStreamer streamer;
+        Quaternion baseRot;
+        float angle, nextCheck;
+        bool open, chimed;
+        static AudioClip chime;
+
+        void Start()
+        {
+            streamer = GetComponentInParent<HighwayStreamer>();
+            baseRot = transform.rotation;
+        }
+
+        static AudioClip Chime()
+        {
+            if (chime != null) return chime;
+            const int rate = 44100;
+            float len = 0.62f;
+            float[] d = new float[Mathf.RoundToInt(rate * len)];
+            for (int i = 0; i < d.Length; i++)
+            {
+                float tt = (float)i / rate;
+                float f = tt < 0.2f ? 1046.5f : 784f;            // ピン・ポーン
+                float t0 = tt < 0.2f ? tt : tt - 0.2f;
+                float env = Mathf.Exp(-t0 * (tt < 0.2f ? 9f : 5f)) * Mathf.Clamp01(t0 * 400f);
+                d[i] = Mathf.Sin(2f * Mathf.PI * f * tt) * env * 0.35f;
+            }
+            chime = AudioClip.Create("EtcChime", d.Length, 1, rate, false);
+            chime.SetData(d, 0);
+            return chime;
+        }
+
+        void Update()
+        {
+            if (streamer == null || streamer.Truck == null) return;
+            if (Time.time >= nextCheck)
+            {
+                nextCheck = Time.time + 0.1f;
+                Vector3 d = streamer.Truck.position - transform.position;
+                Vector3 f = baseRot * Vector3.forward, r = baseRot * Vector3.right;
+                float along = Vector3.Dot(d, f), side = Vector3.Dot(d, r);
+                bool near = along > -30f && along < 10f && side > -4f && side < 12f && Mathf.Abs(d.y) < 8f;
+                if (near && !open)
+                {
+                    open = true;
+                    if (!chimed && along > -22f)
+                    {
+                        chimed = true;
+                        AudioSource.PlayClipAtPoint(Chime(), streamer.Truck.position + Vector3.up * 2f, 0.8f);
+                    }
+                }
+                else if (!near && open && along > 10f) open = false;
+                if (!near && along < -40f) { chimed = false; passed = false; }
+                if (!passed && along > 0.5f && along < 12f && side > -4f && side < 12f && Mathf.Abs(d.y) < 8f)
+                {
+                    passed = true;
+                    if (Passed != null) Passed(exit);
+                }
+            }
+            float target = open ? 82f : 0f;
+            angle = Mathf.MoveTowards(angle, target, (open ? 110f : 60f) * Time.deltaTime);
+            transform.rotation = baseRot * Quaternion.Euler(0f, 0f, angle);
+        }
+    }
+
+    // =========================================================================
+    // 高速の事故・渋滞：区間の中の一般車（とライバル）の速さを抑える
+    // =========================================================================
+    public class HighwayIncident : MonoBehaviour
+    {
+        Vector3[] pts;
+        float s0, step, latMin, latMax;
+        Func<float, float> cap;
+
+        public void Init(Vector3[] pts, float s0, float step, Func<float, float> cap, float latMin, float latMax)
+        {
+            this.pts = pts; this.s0 = s0; this.step = step; this.cap = cap; this.latMin = latMin; this.latMax = latMax;
+            TrafficCar.SpeedCap = Cap;
+        }
+
+        void OnDestroy()
+        {
+            if (TrafficCar.SpeedCap == (Func<Vector3, float>)Cap) TrafficCar.SpeedCap = null;
+        }
+
+        float Cap(Vector3 p)
+        {
+            if (pts == null || pts.Length < 2) return 999f;
+            int best = -1;
+            float bd = float.MaxValue;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                float dx = pts[i].x - p.x, dz = pts[i].z - p.z;
+                float d = dx * dx + dz * dz;
+                if (d < bd) { bd = d; best = i; }
+            }
+            if (bd > 70f * 70f) return 999f;
+            Vector3 tan = pts[Mathf.Min(pts.Length - 1, best + 1)] - pts[Mathf.Max(0, best - 1)];
+            tan.y = 0f;
+            tan.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, tan);
+            Vector3 rel = p - pts[best];
+            float lat = Vector3.Dot(rel, right);
+            if (lat < latMin || lat > latMax) return 999f;   // 反対車線は関係ない
+            return cap(s0 + best * step + Vector3.Dot(rel, tan));
+        }
+    }
+
+    /// <summary>赤色灯・矢印板の点滅。</summary>
+    public class HazardBlinker : MonoBehaviour
+    {
+        public Renderer[] targets;
+        public Light lamp;
+        public float period = 0.8f;
+        bool shown = true;
+
+        void Update()
+        {
+            bool on = Mathf.Repeat(Time.time, period) < period * 0.55f;
+            if (on == shown) return;
+            shown = on;
+            if (targets != null) foreach (Renderer r in targets) if (r != null) r.enabled = on;
+            if (lamp != null) lamp.enabled = on;
+        }
+    }
+
+    // =========================================================================
+    // 首都高の下の一般道を走る車（トラックの近くだけを走らせ、遠くへ行ったら入れ替える）
+    // =========================================================================
+    public class StreetTraffic : MonoBehaviour
+    {
+        class Lane { public Vector3[] p; public float[] c; public float len; }
+        class Car { public Transform t; public int lane = -1; public float d, v, vMax; }
+        float[][] stopD;
+        TrafficSignal[][] stopSig;
+
+        /// <summary>信号の停止線（車線ごとの、車線の始まりからの距離）を決める。laneS は各点の本線の距離。</summary>
+        public void SetSignals(List<float[]> laneS, List<float> crossS, List<TrafficSignal> sigs)
+        {
+            if (lanes == null || crossS.Count == 0) return;
+            stopD = new float[lanes.Length][];
+            stopSig = new TrafficSignal[lanes.Length][];
+            for (int li = 0; li < lanes.Length; li++)
+            {
+                float[] ss = laneS[li];
+                bool fwd = ss.Length > 1 && ss[1] > ss[0];
+                List<float> d = new List<float>();
+                List<TrafficSignal> g = new List<TrafficSignal>();
+                for (int k = 0; k < crossS.Count; k++)
+                {
+                    float stopAt = fwd ? crossS[k] - 5f : crossS[k] + 5f;
+                    for (int i = 1; i < ss.Length; i++)
+                        if (fwd ? ss[i] >= stopAt : ss[i] <= stopAt)
+                        {
+                            d.Add(lanes[li].c[i]);
+                            g.Add(sigs[k]);
+                            break;
+                        }
+                }
+                stopD[li] = d.ToArray();
+                stopSig[li] = g.ToArray();
+            }
+        }
+
+        Lane[] lanes;
+        readonly List<Car> cars = new List<Car>();
+        HighwayStreamer streamer;
+        readonly System.Random rng = new System.Random(11);
+        float nextSpawn;
+
+        public void Init(List<Vector3[]> pts, HighwayStreamer s, int count)
+        {
+            streamer = s;
+            lanes = new Lane[pts.Count];
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Lane l = new Lane { p = pts[i], c = new float[pts[i].Length] };
+                for (int k = 1; k < l.p.Length; k++) l.c[k] = l.c[k - 1] + Vector3.Distance(l.p[k - 1], l.p[k]);
+                l.len = l.c[l.c.Length - 1];
+                lanes[i] = l;
+            }
+            bool night = !TimeOfDay.IsDay;
+            Color[] paint = { new Color(0.92f, 0.92f, 0.93f), new Color(0.05f, 0.05f, 0.06f), new Color(0.6f, 0.62f, 0.65f), new Color(0.12f, 0.18f, 0.4f), new Color(0.55f, 0.08f, 0.08f), new Color(0.3f, 0.3f, 0.32f) };
+            Material glass = Prim.Mat(new Color(0.08f, 0.1f, 0.12f), 0f, 0.2f, 0.9f);
+            Material head = Prim.Mat(new Color(1f, 0.95f, 0.85f), night ? 4f : 0.2f);
+            Material tail = Prim.Mat(new Color(0.9f, 0.05f, 0.03f), night ? 3f : 0.3f);
+            for (int i = 0; i < count; i++)
+            {
+                GameObject go = new GameObject("StreetCar");
+                go.transform.SetParent(transform, false);
+                bool van = rng.NextDouble() < 0.2;
+                Material body = Prim.Mat(paint[rng.Next(paint.Length)], 0f, 0.5f, 0.7f);
+                float len = van ? 4.8f : 4.4f;
+                Prim.Box("Body", go.transform, new Vector3(0f, 0.68f, 0f), Quaternion.identity, new Vector3(1.75f, 0.9f, len), body);
+                if (van) Prim.Box("Cabin", go.transform, new Vector3(0f, 1.5f, -0.2f), Quaternion.identity, new Vector3(1.7f, 0.85f, len - 1.0f), body);
+                else Prim.Box("Cabin", go.transform, new Vector3(0f, 1.38f, -0.25f), Quaternion.identity, new Vector3(1.6f, 0.55f, 2.3f), glass);
+                Prim.Box("Head", go.transform, new Vector3(0f, 0.78f, len * 0.5f + 0.01f), Quaternion.identity, new Vector3(1.5f, 0.16f, 0.04f), head);
+                Prim.Box("Tail", go.transform, new Vector3(0f, 0.85f, -len * 0.5f - 0.01f), Quaternion.identity, new Vector3(1.5f, 0.14f, 0.04f), tail);
+                foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                go.SetActive(false);
+                cars.Add(new Car { t = go.transform, vMax = 9f + (float)rng.NextDouble() * 5f });
+            }
+        }
+
+        void Place(Car car)
+        {
+            Lane l = lanes[car.lane];
+            int lo = 0, hi = l.c.Length - 1;
+            while (hi - lo > 1) { int m = (lo + hi) / 2; if (l.c[m] <= car.d) lo = m; else hi = m; }
+            float tt = Mathf.InverseLerp(l.c[lo], l.c[hi], car.d);
+            Vector3 p = Vector3.Lerp(l.p[lo], l.p[hi], tt);
+            Vector3 dir = l.p[hi] - l.p[lo];
+            car.t.position = p;
+            if (dir.sqrMagnitude > 1e-4f) car.t.rotation = Quaternion.LookRotation(dir, Vector3.up);
+        }
+
+        bool TrySpawn(Car car, Vector3 truck)
+        {
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                int li = rng.Next(lanes.Length);
+                Lane l = lanes[li];
+                float d = (float)rng.NextDouble() * l.len;
+                int k = Mathf.Clamp(Mathf.RoundToInt(d / Mathf.Max(1f, l.len) * (l.p.Length - 1)), 0, l.p.Length - 1);
+                float dist = Vector3.Distance(l.p[k], truck);
+                if (dist < 140f || dist > 650f) continue;
+                bool clear = true;
+                foreach (Car o in cars) if (o != car && o.lane == li && Mathf.Abs(o.d - d) < 14f) { clear = false; break; }
+                if (!clear) continue;
+                car.lane = li; car.d = d; car.v = car.vMax * 0.8f;
+                Place(car);
+                car.t.gameObject.SetActive(true);
+                return true;
+            }
+            return false;
+        }
+
+        void Update()
+        {
+            if (lanes == null || streamer == null || streamer.Truck == null) return;
+            Vector3 truck = streamer.Truck.position;
+            float dt = Time.deltaTime;
+            bool spawnNow = Time.time >= nextSpawn;
+            if (spawnNow) nextSpawn = Time.time + 0.4f;
+            int spawned = 0;
+            foreach (Car car in cars)
+            {
+                if (car.lane < 0)
+                {
+                    if (spawnNow && spawned < 3 && TrySpawn(car, truck)) spawned++;
+                    continue;
+                }
+                // 前の車・トラックとの間をあける
+                float gap = 999f;
+                foreach (Car o in cars)
+                    if (o != car && o.lane == car.lane && o.d > car.d && o.d - car.d < gap) gap = o.d - car.d;
+                Vector3 toTruck = truck - car.t.position;
+                float ahead = Vector3.Dot(toTruck, car.t.forward), lateral = Mathf.Abs(Vector3.Dot(toTruck, car.t.right));
+                if (ahead > 0f && lateral < 3.2f && Mathf.Abs(toTruck.y) < 4f) gap = Mathf.Min(gap, ahead - 4f);
+                // 信号：赤（止まれる距離の黄）なら停止線の手前で止まる
+                if (stopD != null)
+                {
+                    float[] sd = stopD[car.lane];
+                    for (int k = 0; k < sd.Length; k++)
+                    {
+                        float dd = sd[k] - car.d - 2.2f;
+                        if (dd < -0.5f || dd > 45f) continue;
+                        if (stopSig[car.lane][k] == null || stopSig[car.lane][k].CanGo(TrafficSignal.NS, dd)) continue;
+                        gap = Mathf.Min(gap, dd + 6.5f);
+                    }
+                }
+                float target = gap < 9f ? 0f : Mathf.Min(car.vMax, (gap - 9f) * 0.6f);
+                car.v = Mathf.MoveTowards(car.v, target, (target < car.v ? 7f : 2.5f) * dt);
+                car.d += car.v * dt;
+                Lane l = lanes[car.lane];
+                if (car.d >= l.len - 0.5f || (car.t.position - truck).sqrMagnitude > 760f * 760f)
+                {
+                    car.lane = -1;
+                    car.t.gameObject.SetActive(false);
+                    continue;
+                }
+                Place(car);
+            }
+        }
+    }
+
 
     // =========================================================================
     // SA・PA の「給油」「休憩」の場所。トラックが中にいる間、GameManager が停車を見て処理する

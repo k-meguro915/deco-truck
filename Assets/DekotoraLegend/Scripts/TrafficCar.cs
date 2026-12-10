@@ -14,6 +14,8 @@ namespace DekotoraLegend
         public bool running;
         public bool sensor = true;
         public float startDistance;
+        /// <summary>場所ごとの速さの上限（m/s）。高速の事故・渋滞の区間で使う。null なら制限なし。</summary>
+        public static System.Func<Vector3, float> SpeedCap;
         /// <summary>道筋の始まりから走った距離。</summary>
         public float Traveled { get { return traveled; } }
 
@@ -276,6 +278,7 @@ namespace DekotoraLegend
                     target = Mathf.Min(target, stopSpeed);
                 }
             }
+            if (SpeedCap != null) target = Mathf.Min(target, SpeedCap(body.position));
             float rate = target < speed ? 9f : 3f;
             bool nowBraking = target < speed - 0.5f || (speed < 0.5f && target < 1f);
             speed = Mathf.MoveTowards(speed, target, rate * Time.fixedDeltaTime);

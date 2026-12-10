@@ -27,6 +27,8 @@ namespace DekotoraLegend
         /// <summary>ライバルの本線の速さ（m/s）。約108km/h</summary>
         public const float RivalMainSpeed = 30f;
         public int rivalGoalIndex;
+        /// <summary>ライバルの道筋の点ごとに、追い越しで横へ出られる幅（m。右が正、左が負、0 は出ない）。高速だけ。</summary>
+        public float[] rivalPassRoom;
 
         /// <summary>届け先ひとつぶんの道筋。Select で上の route などに入れ替える。</summary>
         public class DestCourse

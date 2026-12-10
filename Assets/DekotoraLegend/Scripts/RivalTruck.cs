@@ -5,7 +5,8 @@ namespace DekotoraLegend
     /// <summary>
     /// ライバルのデコトラ「銀河丸」。同じ商店街を目指して競争する。
     /// 決まった道筋（高速は主に中央車線、出口の手前で左車線へ）をなぞって走り、
-    /// 信号を守り、前の車がいれば車間をあけて減速する。追い越しはしない。
+    /// 信号を守り、前の車がいれば車間をあけて減速する。高速では、遅い車（プレイヤーも）に詰まると、
+    /// 隣の車線が空いていれば出て追い越し、抜いたら元の車線へ戻る。
     /// 物理では動かさない（キネマティック）。プレイヤーがぶつかると、プレイヤー側が損傷する。
     /// </summary>
     public class RivalTruck : MonoBehaviour
@@ -24,6 +25,9 @@ namespace DekotoraLegend
         int goalIndex;
 
         Rigidbody body;
+        /// <summary>道筋の点ごとの、追い越しで横へ出られる幅（右が正）。null なら追い越さない。</summary>
+        public float[] passRoom;
+        float offset, targetOffset, blockedTime, clearTime;
         float traveled;
         float speed;
         float launchAt = -1f;
@@ -88,6 +92,7 @@ namespace DekotoraLegend
             launchAt = -1f;
             speed = 0f;
             traveled = startDistance;
+            offset = targetOffset = blockedTime = clearTime = 0f;
             Place(true);
         }
 
@@ -104,6 +109,45 @@ namespace DekotoraLegend
             Running = false;
             launchAt = -1f;
             speed = 0f;
+        }
+
+        /// <summary>前が詰まっていて、隣の車線が空いていれば出る。抜き終わって元の車線が空けば戻る。</summary>
+        void UpdatePassing(float cruise, float want, float dt, int i0)
+        {
+            float room = passRoom != null && passRoom.Length > 0 ? passRoom[Mathf.Clamp(i0, 0, passRoom.Length - 1)] : 0f;
+            bool blocked = want < cruise - 4f && cruise > 12f;
+            if (Mathf.Abs(room) < 2.5f)
+            {
+                // 横へ出られない所（合流・出口の近く）では元の車線へ
+                if (targetOffset != 0f && LaneClear(0f)) targetOffset = 0f;
+                blockedTime = 0f;
+            }
+            else if (targetOffset == 0f)
+            {
+                blockedTime = blocked ? blockedTime + dt : 0f;
+                if (blockedTime > 1.0f && LaneClear(room)) { targetOffset = room; clearTime = 0f; }
+            }
+            else
+            {
+                // 追い越し中：前が空いていて、元の車線に誰もいなければ戻る
+                clearTime = blocked ? 0f : clearTime + dt;
+                if (clearTime > 3f && LaneClear(0f)) targetOffset = 0f;
+            }
+            offset = Mathf.MoveTowards(offset, targetOffset, 1.5f * dt);
+        }
+
+        /// <summary>道筋から lat (m) 横の車線に、前後の車がいないか。</summary>
+        bool LaneClear(float lat)
+        {
+            Vector3 right = transform.right;
+            Vector3 c = transform.position + right * (lat - offset) + Vector3.up * 1.5f + transform.forward * 4f;
+            Collider[] hits = Physics.OverlapBox(c, new Vector3(1.3f, 1.2f, 14f), transform.rotation, ~0, QueryTriggerInteraction.Ignore);
+            foreach (Collider h in hits)
+            {
+                if (h.attachedRigidbody == null || h.attachedRigidbody == body) continue;
+                return false;
+            }
+            return true;
         }
 
         int IndexAt(float d)
@@ -135,6 +179,14 @@ namespace DekotoraLegend
             Vector3 fwd = ahead - behind;
             if (fwd.sqrMagnitude < 1e-4f) fwd = transform.forward;
             Quaternion rot = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            if (Mathf.Abs(offset) > 0.01f)
+            {
+                Vector3 right = Vector3.Cross(Vector3.up, fwd).normalized;
+                p += right * offset;
+                // 車線を移っている間は、少しだけ斜めを向く
+                float lean = Mathf.Clamp((targetOffset - offset) * 0.06f, -0.12f, 0.12f);
+                rot = rot * Quaternion.Euler(0f, lean * Mathf.Rad2Deg, 0f);
+            }
             if (snap || body == null)
             {
                 transform.SetPositionAndRotation(p, rot);
@@ -173,6 +225,9 @@ namespace DekotoraLegend
                     want = Mathf.Min(want, d < 1f ? 0f : Mathf.Sqrt(2f * 3f * (d - 1f)));
                 }
             }
+            float cruise = want;
+            // 事故・渋滞の区間は、一般車と同じく遅く走る
+            if (TrafficCar.SpeedCap != null) { want = Mathf.Min(want, TrafficCar.SpeedCap(transform.position)); cruise = want; }
             // 前の車（一般車・プレイヤー）。車幅ぶんの箱を前へ飛ばして調べる
             RaycastHit hit;
             Vector3 eye = transform.position + Vector3.up * 1.3f + transform.forward * 5.6f;
@@ -187,6 +242,11 @@ namespace DekotoraLegend
                 for (float a = 6f; a <= 30f; a += 3f)
                 {
                     Vector3 q = PointAt(traveled + a);
+                    if (Mathf.Abs(offset) > 0.01f)
+                    {
+                        Vector3 f2 = PointAt(traveled + a + 3f) - PointAt(traveled + a - 3f);
+                        if (f2.sqrMagnitude > 1e-4f) q += Vector3.Cross(Vector3.up, f2).normalized * offset;
+                    }
                     Vector3 rel = Player.position - q;
                     rel.y = 0f;
                     if (rel.sqrMagnitude < 3.2f * 3.2f)
@@ -197,6 +257,8 @@ namespace DekotoraLegend
                     }
                 }
             }
+
+            UpdatePassing(cruise, want, dt, i0);
 
             // 大型トラックらしく発進はゆっくり。速度が乗ってからの合流加速は力強く（ランプで本線の速さまで上げる）
             float rate = want < speed ? 6f : (speed < 10f ? 2.2f : 3.2f);

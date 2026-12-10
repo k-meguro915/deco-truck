@@ -111,7 +111,6 @@ public static class RoadDataFetcher
             });
             File.WriteAllText(udone, $"ok {ok} skip {skip} fail {fail} bytes {bytes} {DateTime.Now}");
             return;
-            File.WriteAllText(udone, $"ok {ok} fail {fail} {DateTime.Now}");
         }
         catch (Exception e) { File.WriteAllText(udone, "error " + e); }
         finally { busy = false; }

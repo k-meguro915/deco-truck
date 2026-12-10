@@ -41,6 +41,38 @@ namespace DekotoraLegend
         }
 
         /// <summary>雨の夜は路面の照り返しを強くする（0：ふだん、1：雨）。</summary>
+        /// <summary>今の路面の濡れ（0：ふだん、1：雨）。</summary>
+        public static float Wetness { get { return wetness; } }
+
+        /// <summary>
+        /// あとから作った道（実在の高速など）の路面にも、濡れた照り返しを重ねる。
+        /// 走行シーンの準備（Setup）で照り返しが用意されているときだけ効く。
+        /// </summary>
+        public static void AddWetRoads(Transform root, params Material[] roadMaterials)
+        {
+            if (wetMaterial == null || root == null) return;
+            foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool isRoad = false;
+                foreach (Material m in roadMaterials)
+                    if (m != null && r.sharedMaterial == m) isRoad = true;
+                if (!isRoad) continue;
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                r.gameObject.layer = RoadLayer;
+                GameObject o = new GameObject("Wet");
+                o.transform.SetParent(r.transform, false);
+                o.layer = WetLayer;
+                o.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh;
+                MeshRenderer mr = o.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = wetMaterial;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            }
+        }
+
         public static void SetWetness(float k)
         {
             wetness = k;

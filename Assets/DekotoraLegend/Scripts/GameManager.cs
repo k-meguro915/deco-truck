@@ -356,8 +356,14 @@ namespace DekotoraLegend
                 course.Select(dd != null ? Mathf.Clamp(dd.courseIndex, 0, Mathf.Max(0, course.destinations.Count - 1)) : 0);
             }
             if (rival != null)
+            {
                 rival.SetPath(course.rivalRoute, course.rivalSpeed, course.rivalGoalIndex,
                     course.routeStopIndex, course.routeStopSignal, course.routeStopAxis);
+                rival.passRoom = course.rivalPassRoom;
+            }
+            // 高速料金（ETC）：出口の料金所を通ったときに精算する
+            tollPaid = 0;
+            TollBar.Passed = OnTollPassed;
             truck.AutoRoute = course.route;
             truck.AutoSpeed = course.routeSpeed;
             truck.AutoStopIndex = course.routeStopIndex;
@@ -539,7 +545,9 @@ namespace DekotoraLegend
                 if (rivalPenalty > 0) resultLines.Add("<color=#ff6655>「" + RivalTruck.RivalName + "」に先を越された（取引先の評価が下がった）　-" + Yen(rivalPenalty) + "</color>");
                 if (cargoLoss > 0) resultLines.Add("<color=#ff6655>荷物の損害　-" + Yen(cargoLoss) + "</color>");
                 if (safety > 0) resultLines.Add("<color=#ff6655>保安コスト　-" + Yen(safety) + "</color>");
-                resultLines.Add("<b>収益　" + (income >= 0 ? "+" : "-") + Yen(Mathf.Abs(income)) + "</b>");
+                if (tollPaid > 0) resultLines.Add("<color=#ff6655>高速料金（ETC・出口で精算済み）　-" + Yen(tollPaid) + "</color>");
+                int net = income - tollPaid;
+                resultLines.Add("<b>収益　" + (net >= 0 ? "+" : "-") + Yen(Mathf.Abs(net)) + "</b>");
                 resultLines.Add("");
                 resultLines.Add("信頼　" + Signed(trustDelta) + "　／　評判（人気に加算）　" + Signed(fameDelta));
             }
@@ -559,6 +567,7 @@ namespace DekotoraLegend
                 resultLines.Add("");
                 resultLines.Add("<color=#ff6655>違約金　-" + Yen(fine) + "</color>");
                 if (safety > 0) resultLines.Add("<color=#ff6655>保安コスト　-" + Yen(safety) + "</color>");
+                if (tollPaid > 0) resultLines.Add("<color=#ff6655>高速料金（ETC）　-" + Yen(tollPaid) + "</color>");
                 if (tow > 0) resultLines.Add("<color=#ff6655>レッカー・応急修理　-" + Yen(tow) + "（損傷 " + Tuning.TowRepairDamage.ToString("F0") + "% まで直した）</color>");
                 resultLines.Add("信頼　-" + trustLoss);
             }
@@ -753,6 +762,16 @@ namespace DekotoraLegend
                 if (c.text.StartsWith("工事") && d < 480f && d > 0f && Once("work"))
                     radio.Say(RadioChatter.Buddy, "こちら浪花丸。この先の工事で右の1車線だけになってるぞ。"
                         + (rival != null ? "銀河丸もそこで詰まるはずだ、狙い目だぜ！" : "幅に気をつけろよ。"));
+                if (c.text.StartsWith("事故") && d < 900f && d > 0f && Once("accident"))
+                    radio.Say(RadioChatter.Buddy, "こちら浪花丸。この先で事故だ、左の車線がふさがってる。渋滞してるから早めに右へ寄っとけ！"
+                        + (rival != null ? "銀河丸も足止めだぜ。" : ""));
+                if ((c.text.StartsWith("事故") || c.text.StartsWith("渋滞")) && d < 900f && d > 0f && hw != null && hw.jamDelaySec > 0f && Once("jamtime"))
+                {
+                    timeCut -= hw.jamDelaySec;
+                    radio.Say(RadioChatter.Dispatcher, "届け先には渋滞のことを連絡しておいた。納期を" + Mathf.CeilToInt(hw.jamDelaySec) + "秒延ばしてもらったぞ。");
+                }
+                if (c.text.StartsWith("渋滞") && d < 900f && d > 0f && Once("jam"))
+                    radio.Say(RadioChatter.Dispatcher, "この先、渋滞してるらしい。焦らず車間をあけて走れよ。納期は気にしすぎるな。");
                 if (job.highway && (c.text.Contains("出口　左へ") || c.text.Contains("出口　右へ")) && d < 700f && d > 0f && Once("exit"))
                     radio.Say(RadioChatter.Dispatcher, job.destLabel + "で降りるぞ。左の車線から出口だ。通り過ぎるなよ！");
                 if (c.text.StartsWith("市場出口") && d < 650f && d > 0f && Once("exit"))
@@ -771,7 +790,7 @@ namespace DekotoraLegend
                 const float cut = 20f;
                 radio.Ask(RadioChatter.Dispatcher,
                     DestName(job) + "で急ぎの追加の荷がある。一緒に積んでくれ。報酬+" + Yen(pay) + "、ただし納期は" + cut.ToString("F0") + "秒早まる。受けるか？",
-                    () => { extraReward = pay; timeCut = cut; ShowToast("追加便を受けた（報酬+" + Yen(pay) + "・納期-" + cut.ToString("F0") + "秒）"); },
+                    () => { extraReward = pay; timeCut += cut; ShowToast("追加便を受けた（報酬+" + Yen(pay) + "・納期-" + cut.ToString("F0") + "秒）"); },
                     () => radio.Say(RadioChatter.Dispatcher, "わかった、ほかを当たる。本便を頼んだぞ。"));
             }
 
@@ -819,7 +838,8 @@ namespace DekotoraLegend
             string scale = shuto ? (b.shuto && a.shuto ? "首都高は実際の大きさ" : "首都高は実際の大きさ、東名・名神は約1/20") : "ゲームでは約1/20に縮めてある";
             return r.Name + "　" + a.Label + " → " + b.Label + "（実際の距離 約" + j.realKm.ToString(j.realKm < 10f ? "F1" : "F0") + "km。" + scale + "）\n"
                 + "料金所 → 加速車線から本線へ合流 → 案内標識の出口を確認しながら走る → " + b.Label + " の出口（" + side + "車線）→ 物流センターで停車\n"
-                + "出口を通り過ぎると配送失敗。青い案内標識が見えたら" + side + "車線へ。" + (b.OutSide(dir) > 0 ? "（首都高には右側の出口もある）" : "");
+                + "出口を通り過ぎると配送失敗。青い案内標識が見えたら" + side + "車線へ。" + (b.OutSide(dir) > 0 ? "（首都高には右側の出口もある）" : "")
+                + "\n高速料金（大型車・ETC）約" + Yen(RealHighwayBuilder.TollYen(r, j.fromJoint, j.toJoint)) + "　出口の料金所で所持金から精算";
         }
 
         /// <summary>選んだ区間の長距離便を作る（中身は JobGenerator）。</summary>
@@ -860,8 +880,30 @@ namespace DekotoraLegend
             RecreateNavi();
             course.Select(0);
             if (rival != null)
+            {
                 rival.SetPath(course.rivalRoute, course.rivalSpeed, course.rivalGoalIndex,
                     course.routeStopIndex, course.routeStopSignal, course.routeStopAxis);
+                rival.passRoom = course.rivalPassRoom;
+            }
+        }
+
+        // ---- 高速料金（ETC）----
+        int tollPaid;
+
+        void OnTollPassed(bool exit)
+        {
+            if (phase != Phase.Driving || hw == null) return;
+            if (!exit)
+            {
+                ShowToast("ETC　ピンポーン　高速に入った（料金は出口の料金所で精算）");
+                return;
+            }
+            if (tollPaid > 0) return;
+            int fee = hw.tollYen;
+            if (fee <= 0) return;
+            state.money -= fee;
+            tollPaid = fee;
+            ShowToast("ETC　高速料金 " + Yen(fee) + " を精算した");
         }
 
         void RecreateNavi()
