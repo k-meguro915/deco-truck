@@ -1265,7 +1265,8 @@ namespace DekotoraLegend
                 if (a1 - a0 > 300f)
                 {
                     float r = UnityEngine.Random.value;
-                    incKind = r < 0.45f ? 1 : (r < 0.7f ? 2 : 0);
+                    // 渋滞で動けなくなるため、事故・渋滞は起こさない（試すときは DebugIncident に 1 か 2 を入れる）
+                    incKind = 0;
                     if (DebugIncident >= 0) incKind = DebugIncident;
                     if (incKind > 0)
                     {
