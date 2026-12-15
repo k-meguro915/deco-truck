@@ -43,8 +43,8 @@ namespace DekotoraLegend
             EnsureBase();
 
             // 塗装：クリアを吹いたような強い艶と、ゆず肌・メタリックの粒のごく細かい凹凸
-            Paint("DT_CabPaint", Cached("cab" + look.cabColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.cabColor], 0.35f, 0.62f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); m.mainTextureScale = new Vector2(2f, 2f); return m; }));
-            Paint("DT_SidePaint", Cached("side" + look.sideColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.sideColor] * 1.1f, 0.6f, 0.7f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.12f); m.mainTextureScale = new Vector2(2f, 2f); return m; }));
+            Paint("DT_CabPaint", Cached("cab" + look.cabColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.cabColor], 0.35f, 0.62f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
+            Paint("DT_SidePaint", Cached("side" + look.sideColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.sideColor] * 1.1f, 0.6f, 0.7f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.12f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
             Material chrome = ChromeMat(look.chrome);
             PaintExcept("DT_Chrome", "SteeringWheel", chrome);
 
@@ -167,7 +167,7 @@ namespace DekotoraLegend
         Material ChromeMat(int i)
         {
             // メッキは鏡に近い艶（ブラックメッキは少し落とす）
-            return Cached("chrome" + i, () => Prim.Mat(LookCatalog.ChromeColors[i], 0f, 1f, i == 2 ? 0.86f : 0.965f));
+            return Cached("chrome" + i, () => TruckTextures.Chrome(Prim.Mat(LookCatalog.ChromeColors[i], 0f, 1f, i == 2 ? 0.86f : 0.965f)));
         }
 
         Material FabricMat(LookCatalog.Fab f)

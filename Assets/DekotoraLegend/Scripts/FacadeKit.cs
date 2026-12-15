@@ -35,7 +35,31 @@ namespace DekotoraLegend
                 m.SetFloat("_SmoothnessTextureChannel", 1f);
                 m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
             }
+            AddGrime(m, Vector2.one, Vector2.zero);
             return m;
+        }
+
+        static Texture2D grime;
+
+        /// <summary>
+        /// 外壁の汚れ（Resources/Facades/facade_grime：屋上のふちから垂れる雨だれ・階ごとの短い雨だれ・まだらなくすみ）を
+        /// 詳細マップとして重ねる。汚れの画像 1 枚 = 約 93m 四方。外壁の UV は 横 28.8m・縦 28m で 1、窓の段の上端（v = 1 + 16/512）が屋上のふち。
+        /// URP の詳細マップは素材の拡大・ずらし（baseScale・baseOffset）をかけた後の UV に効くので、その分を打ち消す。
+        /// </summary>
+        public static void AddGrime(Material m, Vector2 baseScale, Vector2 baseOffset)
+        {
+            if (m == null || !m.HasProperty("_DetailAlbedoMap")) return;
+            if (grime == null) grime = Resources.Load<Texture2D>("Facades/facade_grime");
+            if (grime == null) return;
+            grime.anisoLevel = 4;
+            Vector2 t = new Vector2(28.8f / 93f, 28f / 93f);
+            Vector2 tt = new Vector2(t.x / baseScale.x, t.y / baseScale.y);
+            float topV = 1f + 16f / 512f;
+            m.SetTexture("_DetailAlbedoMap", grime);
+            m.SetTextureScale("_DetailAlbedoMap", tt);
+            m.SetTextureOffset("_DetailAlbedoMap", new Vector2(0f, 1f - topV * t.y - baseOffset.y * tt.y));
+            if (m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", 1f);
+            m.EnableKeyword("_DETAIL_MULX2");
         }
 
         /// <summary>
@@ -71,6 +95,7 @@ namespace DekotoraLegend
             m.SetTextureOffset("_BaseMap", new Vector2(0f, off));
             m.mainTextureScale = sc;
             m.mainTextureOffset = new Vector2(0f, off);
+            AddGrime(m, sc, new Vector2(0f, off));
             return m;
         }
 

@@ -556,6 +556,8 @@ namespace DekotoraLegend
 			m = new Material(Prim.Mat(c, 0f, metallic, smoothness));
 			InteriorSurfaces.Apply(m, kind, bump);
 			m.mainTextureScale = new Vector2(tile, tile);
+			// ヘアラインの金属・ゴムは実写素材（Resources/TruckTex）があればそれを使う
+			TruckTextures.ApplyPhoto(m, kind, 1f);
 			if (grime > 0f) InteriorSurfaces.ApplyGrime(m, 0.3f / Mathf.Max(0.01f, 1f) );
 			if (grime > 0f && m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", grime);
 			surfCache[key] = m;
@@ -564,6 +566,8 @@ namespace DekotoraLegend
 
 		private static void ApplyModelMaterials(GameObject model, List<MatSlot> capture = null)
 		{
+			// 外装の UV が無い面に、箱型の投影で UV を付ける（質感のテクスチャが 1 色にならないように）
+			TruckSurfaceUV.EnsureBoxUVs(model);
 			Texture2D texture2D = Resources.Load<Texture2D>("DekotoraMural");
 			Texture2D texture2D2 = Resources.Load<Texture2D>("DekotoraMuralRear");
 			Texture2D texture2D3 = Resources.Load<Texture2D>(rivalPaint ? "RivalAndon" : "DekotoraAndon");
@@ -618,7 +622,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_CabPaint"))
 					{
-						material = (rivalPaint ? Prim.MatPaint(new Color(0.03f, 0.1f, 0.42f), 0.5f, 0.65f, 0.97f) : Prim.MatPaint(new Color(0.5f, 0.02f, 0.04f), 0.35f, 0.62f, 0.97f));
+						material = TruckTextures.Scratched(rivalPaint ? Prim.MatPaint(new Color(0.03f, 0.1f, 0.42f), 0.5f, 0.65f, 0.97f) : Prim.MatPaint(new Color(0.5f, 0.02f, 0.04f), 0.35f, 0.62f, 0.97f));
 					}
 					else if (text.StartsWith("DT_Cargo"))
 					{
@@ -805,7 +809,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Chrome"))
 					{
-						material = Prim.Mat(new Color(0.86f, 0.87f, 0.9f), 0f, 1f, 0.9f);
+						material = TruckTextures.Chrome(Prim.Mat(new Color(0.86f, 0.87f, 0.9f), 0f, 1f, 0.9f));
 					}
 					else if (text.StartsWith("DT_HeadLight"))
 					{
@@ -1178,6 +1182,7 @@ namespace DekotoraLegend
 			steer = 0f;
 			headingHold.Reset();
 			hasLastVelocity = false;
+			joltGraceUntil = Time.time + 2f;
 			MissedExit = false;
 			Autopilot = false;
 			autoIndex = 0;
@@ -1188,6 +1193,7 @@ namespace DekotoraLegend
 			ControlEnabled = !parked;
 			Body.isKinematic = parked;
 			hasLastVelocity = false;
+			joltGraceUntil = Time.time + 2f;
 			if (!parked)
 			{
 				Body.WakeUp();
@@ -1295,10 +1301,16 @@ namespace DekotoraLegend
 			if (hasLastVelocity)
 			{
 				float num11 = Mathf.Min(((linearVelocity - lastVelocity) / fixedDeltaTime).magnitude, 30f);
-				if (num11 > 7f)
+				if (num11 > 7f && Time.time >= joltGraceUntil)
 				{
 					float num12 = (num11 - 7f) * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * fixedDeltaTime;
 					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num12);
+					// 自動運転（テスト用）のときだけ記録する
+					if (Autopilot && Time.time - lastJoltLog > 1f)
+					{
+						lastJoltLog = Time.time;
+						Debug.Log("[Incident] 急な揺れ " + num11.ToString("F1") + " m/s²  位置 " + transform.position.ToString("F0") + "  " + SpeedKmh.ToString("F0") + " km/h" + (Autopilot ? "（自動運転）" : "") + AutoInfo());
+					}
 				}
 			}
 			lastVelocity = linearVelocity;
@@ -1463,8 +1475,25 @@ namespace DekotoraLegend
 			}
 		}
 
+		private float lastJoltLog = -10f;
+
+		// 車を置いた直後・止めていた車を動かした直後は、着地の揺れを荷物の傷みに数えない
+		private float joltGraceUntil;
+
+		/// <summary>自動運転の調べ用：道順の何点目か・その点までのずれ・目標の速さ。</summary>
+		private string AutoInfo()
+		{
+			if (!Autopilot || AutoRoute == null || AutoRoute.Length == 0) return "";
+			int i = Mathf.Clamp(autoIndex, 0, AutoRoute.Length - 1);
+			Vector3 d = AutoRoute[i] - transform.position;
+			float sp = (AutoSpeed != null && i < AutoSpeed.Length) ? AutoSpeed[i] * 3.6f : -1f;
+			return "  道順 " + i + "/" + AutoRoute.Length + " 点 " + AutoRoute[i].ToString("F0") + " ずれ " + new Vector2(d.x, d.z).magnitude.ToString("F1") + "m 目標 " + sp.ToString("F0") + " km/h";
+		}
+
 		private void Raise(string message)
 		{
+			// 損傷・荷物の減り方を後から追えるように、起きた場所と速さも記録する
+			Debug.Log("[Incident] " + message + "  位置 " + transform.position.ToString("F0") + "  " + SpeedKmh.ToString("F0") + " km/h" + (Autopilot ? "（自動運転）" : "") + AutoInfo());
 			if (this.Incident != null)
 			{
 				this.Incident(message);

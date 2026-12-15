@@ -395,6 +395,9 @@ namespace DekotoraLegend
             List<Vector3> ctrl = new List<Vector3>();
             int nc = Mathf.CeilToInt(total / 10f);
             for (int i = 0; i <= nc; i++) ctrl.Add(R.Pos(d0 + dir * Mathf.Min(i * 10f, total)));
+            // データのつなぎ目（首都高と東名の境の東京IC など）に急な折れ目があると、ランプの終わりで道が急に向きを変え、
+            // 自動運転のトラックが壁に当たっていた。折れ目のまわりだけをならす
+            SmoothKinks(ctrl, 60f, "本線");
             float[] lc = new float[ctrl.Count];
             for (int i = 1; i < ctrl.Count; i++) lc[i] = lc[i - 1] + Vector3.Distance(ctrl[i - 1], ctrl[i]);
             RoadPath M = new RoadPath(ctrl, 3f);
@@ -608,8 +611,22 @@ namespace DekotoraLegend
             }
             Func<float, bool> inTunnel = s => { foreach (Vector2 t in tunnels) if (s >= t.x && s <= t.y) return true; return false; };
 
-            // 地形の高さ（中心線から右へ o）
+            // 物流センターの敷地（地形が敷地の床より上に出て、床が草に埋もれないよう、敷地の所は地形を床の下まで下げる）
+            Vector3 yardC = Vector3.zero, yardT = Vector3.forward, yardR = Vector3.right;
+            float yardS0 = 0f, yardS1 = -1f;
+            Func<float, float, float> terrainY0 = null;
             Func<float, float, float> terrainY = (s, o) =>
+            {
+                float y = terrainY0(s, o);
+                if (s < yardS0 || s > yardS1) return y;
+                Vector3 d = M.Point(s, o) - yardC;
+                // 敷地（前後 ±40m）と、そこへ入る一般道の最後の 190m（道の幅と歩道の分 ±30m）
+                float lt = Vector3.Dot(d, yardT);
+                float outside = Mathf.Max(Mathf.Max(lt - 40f, -190f - lt), Mathf.Abs(Vector3.Dot(d, yardR)) - 30f);
+                return Mathf.Min(y, yardC.y - 0.3f + Mathf.Max(0f, outside) * 0.4f);
+            };
+            // 地形の高さ（中心線から右へ o）
+            terrainY0 = (s, o) =>
             {
                 float ry = roadY(s);
                 float g = groundAt(s, o);
@@ -673,7 +690,18 @@ namespace DekotoraLegend
                 ec.Add(p);
             }
             // 最後の点は必ず合流点ちょうどに（10m 刻みの端数で、ランプの終わりと本線の間に隙間ができていた）
-            if ((sA - eStart) % 10f > 0.05f) ec.Add(M.Point(sA, eLat(sA)));
+            // ただし、10m 刻みの最後の点が合流点のすぐ手前（数 m 以内）にあるときは、その点を合流点に置きかえる。
+            // ほとんど同じ所に 2 点並ぶと、そこで線の向きが乱れて急な折れ目になり、自動運転が壁に当たっていた（東京IC）
+            {
+                Vector3 pEnd = M.Point(sA, eLat(sA));
+                Vector3 dl = pEnd - ec[ec.Count - 1]; dl.y = 0f;
+                if (dl.magnitude < 4f) ec[ec.Count - 1] = pEnd;
+                else ec.Add(pEnd);
+            }
+            // 本線の線に折れ曲がりがあると、横へ大きくずらしたランプの線が輪になって折り返し、路面が裏返る。輪をほどいてならす
+            ec.Reverse();
+            CleanOffsetPath(ec, Mathf.Max(0, ec.Count - 1 - Mathf.CeilToInt((sA - 170f - eS0) / 10f)), "入口");
+            ec.Reverse();
             RoadPath E = new RoadPath(ec, 3f);
             Func<float, float> eMain = es => eS0 + es * (sA - eS0) / Mathf.Max(1f, E.Length);
             float eFoot = ePre * E.Length / Mathf.Max(1f, sA - eS0);   // ランプの上がり口（E の上の距離）
@@ -687,6 +715,9 @@ namespace DekotoraLegend
                 p.y -= dropAt(s, xl) * SS(sB + 170f, sB + 360f, s);
                 xc.Add(p);
             }
+            // 本線の線に折れ曲がりがあると、横へ大きくずらした出口の線が輪になって折り返し、路面が裏返って
+            // タイヤが路面を突き抜け、トラックが空へはね飛ばされていた（用賀の出口の先）。輪をほどいてならす
+            CleanOffsetPath(xc, 17, "出口");
             RoadPath X = new RoadPath(xc, 3f);
             Func<float, float> xMain = xs => sB + xs * (xEnd - sB) / Mathf.Max(1f, X.Length);
             float xFoot = XRamp * X.Length / Mathf.Max(1f, xEnd - sB);   // ランプを下りきった所（X の上の距離）
@@ -765,6 +796,8 @@ namespace DekotoraLegend
                 X.Sample(ys, out endPos, out endTan, out endRight);
                 Quaternion rot = Quaternion.LookRotation(endTan, Vector3.up);
                 yardCenter = endPos + endTan * 30f;
+                yardC = yardCenter; yardT = endTan; yardR = endRight;
+                yardS0 = xEnd - 200f; yardS1 = xEnd + 300f;
                 Prim.Box("YardPad", t, yardCenter - Vector3.up * 3f, rot, new Vector3(56f, 6f, 76f), Prim.Mat(new Color(0.16f, 0.16f, 0.17f), 0f, 0f, 0.2f), true);
                 Prim.Box("Warehouse", t, yardCenter + endTan * 30f - endRight * 6f + Vector3.up * 7f, rot, new Vector3(46f, 14f, 16f), Prim.Mat(new Color(0.55f, 0.57f, 0.6f), 0f, 0.2f, 0.3f), true);
                 Prim.Box("Dock", t, yardCenter + endTan * 21.5f - endRight * 6f + Vector3.up * 0.6f, rot, new Vector3(40f, 1.2f, 1.2f), Prim.Mat(new Color(0.9f, 0.75f, 0.1f), 0.4f), false);
@@ -1360,6 +1393,15 @@ namespace DekotoraLegend
             }
             info.route = route.ToArray();
             info.routeSpeed = speed.ToArray();
+            // 道順の急な折れ・飛び（つなぎ目のずれ）があれば記録する（自動運転が壁に当たる原因になる）
+            for (int i = 1; i + 1 < info.route.Length; i++)
+            {
+                Vector3 rq0 = info.route[i] - info.route[i - 1], rq1 = info.route[i + 1] - info.route[i];
+                rq0.y = 0f; rq1.y = 0f;
+                float ang = Vector3.Angle(rq0, rq1);
+                if (ang > 12f || rq1.magnitude > 9f || rq1.magnitude < 0.5f)
+                    Debug.Log("[道順の確認] " + i + "/" + info.route.Length + " 点 " + info.route[i].ToString("F1") + " 折れ " + ang.ToString("F0") + "° 間隔 " + rq1.magnitude.ToString("F1") + "m（E " + mainFrom + " 点まで・本線 " + mainTo + " 点まで）　前後 " + info.route[Mathf.Max(0, i - 2)].ToString("F1") + " " + info.route[i - 1].ToString("F1") + " " + info.route[i + 1].ToString("F1") + " " + info.route[Mathf.Min(info.route.Length - 1, i + 2)].ToString("F1"));
+            }
             info.routeDist = new float[info.route.Length];
             for (int i = 1; i < info.route.Length; i++) info.routeDist[i] = info.routeDist[i - 1] + Vector3.Distance(info.route[i - 1], info.route[i]);
             // SA・PA に寄る道順（自動運転用）
@@ -1902,6 +1944,167 @@ namespace DekotoraLegend
             glow.Build(ch, "LampGlowStreet");
             // 自販機（夜は明るく光る）と街灯の光だまり
             NightDress(ch, M, s0, s1, s => lo(s) - 5.3f, s => hi(s) + 5.3f, s => dy(s) + 0.18f, s => side => side < 0 ? lo(s) - 0.8f : hi(s) + 0.8f, rng);
+            // 店先ののぼり旗と立て看板
+            ShopFronts(ch, M, s0, s1, lo, hi, s => dy(s) + 0.18f);
+        }
+
+        /// <summary>
+        /// 線（10m おき）の、半径 minR より急な折れ目のまわり（前後 4 点）だけを水平方向にならす。ほかの所は動かさない。
+        /// </summary>
+        static void SmoothKinks(List<Vector3> pts, float minR, string label)
+        {
+            int at;
+            float r0 = MinRadius(pts, 0, out at);
+            if (r0 >= minR) return;
+            int moved = 0;
+            // 本物の急カーブを削りすぎないよう、回数は少なめ（1 回で最大 0.5m ほどしか動かない）
+            for (int pass = 0; pass < 8; pass++)
+            {
+                bool any = false;
+                bool[] near = new bool[pts.Count];
+                for (int i = 1; i < pts.Count - 1; i++)
+                {
+                    Vector3 a = pts[i] - pts[i - 1], b = pts[i + 1] - pts[i];
+                    a.y = b.y = 0f;
+                    float la = a.magnitude, lb = b.magnitude;
+                    if (la < 0.01f || lb < 0.01f) continue;
+                    float ang = Vector3.Angle(a, b) * Mathf.Deg2Rad;
+                    if (ang > 1e-4f && (la + lb) * 0.5f / ang < minR)
+                    {
+                        any = true;
+                        for (int k = Mathf.Max(1, i - 4); k <= Mathf.Min(pts.Count - 2, i + 4); k++) near[k] = true;
+                    }
+                }
+                if (!any) break;
+                Vector3[] old = pts.ToArray();
+                for (int i = 1; i < pts.Count - 1; i++)
+                {
+                    if (!near[i]) continue;
+                    Vector3 p = old[i];
+                    p.x = (old[i - 1].x + p.x * 2f + old[i + 1].x) * 0.25f;
+                    p.z = (old[i - 1].z + p.z * 2f + old[i + 1].z) * 0.25f;
+                    pts[i] = p;
+                    moved++;
+                }
+            }
+            float r1 = MinRadius(pts, 0, out at);
+            Debug.Log("[" + label + "の折れ目をならした] いちばん急な曲がり 半径 " + r0.ToString("F0") + "m → " + r1.ToString("F0") + "m（" + at + " 点目付近）");
+        }
+
+        /// <summary>いちばん急な曲がり（半径 m）と、その点の番号。</summary>
+        static float MinRadius(List<Vector3> pts, int from, out int at)
+        {
+            float best = float.MaxValue;
+            at = -1;
+            for (int i = Mathf.Max(1, from); i < pts.Count - 1; i++)
+            {
+                Vector3 a = pts[i] - pts[i - 1], b = pts[i + 1] - pts[i];
+                a.y = b.y = 0f;
+                float la = a.magnitude, lb = b.magnitude;
+                if (la < 0.01f || lb < 0.01f) { best = 0f; at = i; continue; }
+                float ang = Vector3.Angle(a, b) * Mathf.Deg2Rad;
+                float r = ang < 1e-4f ? float.MaxValue : (la + lb) * 0.5f / ang;
+                if (r < best) { best = r; at = i; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 本線から横へずらして作ったランプ・一般道の線（10m おき）の、輪になった所・急に折れた所をほどく。pts[0..from] は動かさない。
+        /// 1) 前の向きから 60° 以上折り返す点を捨てる　2) 水平方向にならす（高さはそのまま）。曲がりが半径 60m より急なうちは繰り返す。
+        /// </summary>
+        static void CleanOffsetPath(List<Vector3> pts, int from, string label)
+        {
+            from = Mathf.Clamp(from, 0, pts.Count - 1);
+            int at;
+            float r0 = MinRadius(pts, from, out at);
+            for (int i = from + 1; i < pts.Count - 1; )
+            {
+                Vector3 a = pts[i] - pts[i - 1], b = pts[i + 1] - pts[i];
+                a.y = b.y = 0f;
+                if (a.sqrMagnitude < 1f || Vector3.Angle(a, b) > 60f) pts.RemoveAt(i); else i++;
+            }
+            for (int pass = 0; pass < 40 && MinRadius(pts, from, out at) < 60f; pass++)
+                for (int i = from + 1; i < pts.Count - 1; i++)
+                {
+                    Vector3 p = pts[i];
+                    p.x = (pts[i - 1].x + p.x * 2f + pts[i + 1].x) * 0.25f;
+                    p.z = (pts[i - 1].z + p.z * 2f + pts[i + 1].z) * 0.25f;
+                    pts[i] = p;
+                }
+            float r1 = MinRadius(pts, from, out at);
+            if (r0 < 60f) Debug.Log("[" + label + "の線をならした] いちばん急な曲がり 半径 " + r0.ToString("F0") + "m → " + (r1 > 1e6f ? "∞" : r1.ToString("F0")) + "m");
+        }
+
+        static Material shopSignMat;
+        /// <summary>のぼり旗・立て看板の模様（Resources/Street/street_signs：上 2 段 = のぼり 16 種、下 1 段 = 立て看板 8 種）。</summary>
+        static Material ShopSignMat()
+        {
+            if (shopSignMat != null) return shopSignMat;
+            Texture2D tex = Resources.Load<Texture2D>("Street/street_signs");
+            if (tex == null) return null;
+            tex.anisoLevel = 4;
+            // 夜は街灯や店の明かりで少し見えるように、ほんのり光らせる
+            shopSignMat = Prim.MatTex(tex, Color.white, TimeOfDay.IsDay ? 0f : 0.22f, 0f, 0.25f);
+            return shopSignMat;
+        }
+
+        /// <summary>
+        /// 下道の歩道の店側に、のぼり旗（2〜4 本ひと組）と立て看板を置く。形は 1 つの網にまとめる（当たり判定なし）。
+        /// のぼりは車から読めるよう、道に沿って走る向きへ面を向ける（少しずつ角度をずらす）。
+        /// </summary>
+        static void ShopFronts(Transform ch, RoadPath M, float s0, float s1, Func<float, float> lo, Func<float, float> hi, Func<float, float> walkY)
+        {
+            Material mat = ShopSignMat();
+            if (mat == null || s1 - s0 < 10f) return;
+            System.Random r = new System.Random(Mathf.RoundToInt(s0 * 3.7f) + 911);
+            QuadBatch faces = new QuadBatch();
+            BoxBatch poles = new BoxBatch();
+            Vector3 up = Vector3.up;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                for (float s = s0 + 6f + (float)r.NextDouble() * 20f; s < s1 - 6f; s += 16f + (float)r.NextDouble() * 34f)
+                {
+                    Quaternion rot = M.Rotation(s);
+                    Vector3 tan = rot * Vector3.forward, lat = rot * Vector3.right;
+                    float curb = side < 0 ? lo(s) : hi(s);
+                    if (r.NextDouble() < 0.3)
+                    {
+                        // 立て看板（A 型）：店の前、道に沿って走る車から読める向き
+                        int cell = r.Next(8);
+                        Rect uv = new Rect(cell / 8f, 0f, 1f / 8f, 0.25f);
+                        Vector3 b = M.Point(s, curb + side * 4.3f, walkY(s));
+                        for (int f = -1; f <= 1; f += 2)
+                        {
+                            Vector3 n = tan * f;
+                            Vector3 ud = -Vector3.Cross(up, n).normalized;
+                            Vector3 bottom = b + n * 0.2f, top = b + up * 0.92f + n * 0.02f;
+                            faces.AddFace(bottom - ud * 0.26f, ud, top - bottom, 0.52f, 1f, n, uv);
+                        }
+                        continue;
+                    }
+                    // のぼり旗：同じ柄を 2〜4 本、1.2m おきに
+                    int kind = r.Next(16), count = 2 + r.Next(3);
+                    Rect fuv = new Rect((kind % 8) / 8f, 1f - (kind / 8 + 1) * 384f / 1024f, 1f / 8f, 384f / 1024f);
+                    float yaw = ((float)r.NextDouble() - 0.5f) * 50f + (r.NextDouble() < 0.5 ? 0f : 180f);
+                    for (int k = 0; k < count; k++)
+                    {
+                        float ss = s + k * 1.2f;
+                        if (ss > s1 - 2f) break;
+                        Vector3 b = M.Point(ss, curb + side * (4.9f + (float)r.NextDouble() * 0.3f), walkY(ss));
+                        Vector3 n = Quaternion.AngleAxis(yaw + ((float)r.NextDouble() - 0.5f) * 10f, up) * M.Rotation(ss) * Vector3.forward;
+                        Vector3 ud = -Vector3.Cross(up, n).normalized;
+                        // 竿（白い細い棒）と上の横棒
+                        poles.Add(b + up * 1.35f, Quaternion.LookRotation(n), new Vector3(0.035f, 2.7f, 0.035f));
+                        poles.Add(b + up * 2.6f + ud * 0.31f, Quaternion.LookRotation(n), new Vector3(0.62f, 0.025f, 0.025f));
+                        Vector3 o = b + up * 0.72f + ud * 0.02f;
+                        faces.AddFace(o, ud, up, 0.6f, 1.8f, n, fuv);
+                        faces.AddFace(o + ud * 0.6f, -ud, up, 0.6f, 1.8f, -n, fuv);   // 裏（文字は裏からも読める向き）
+                    }
+                }
+            }
+            faces.Build("ShopFlags", ch, mat);
+            poles.Build("ShopFlagPoles", ch, Prim.Mat(new Color(0.85f, 0.85f, 0.83f), 0f, 0.3f, 0.45f));
         }
 
         /// <summary>
@@ -2208,6 +2411,29 @@ namespace DekotoraLegend
         }
 
         /// <summary>歩道の自販機（夜は光る）と、夜の街灯の下の光だまり。</summary>
+        static Material[] vendingFronts;
+        /// <summary>自販機の前面の絵（Resources/Street/vending：横に 4 色。_e は夜の明かり）。無ければ null。</summary>
+        static Material VendingFront(int color)
+        {
+            if (vendingFronts == null)
+            {
+                vendingFronts = new Material[4];
+                Texture2D tex = Resources.Load<Texture2D>("Street/vending");
+                Texture2D em = Resources.Load<Texture2D>("Street/vending_e");
+                if (tex == null) return null;
+                tex.anisoLevel = 4;
+                for (int i = 0; i < 4; i++)
+                {
+                    Material m = Prim.MatTex(tex, Color.white, TimeOfDay.IsDay ? 0.15f : 1.3f, 0f, 0.7f, em);
+                    m.mainTextureScale = new Vector2(0.25f, 1f);
+                    m.mainTextureOffset = new Vector2(i * 0.25f, 0f);
+                    if (m.HasProperty("_BaseMap")) { m.SetTextureScale("_BaseMap", new Vector2(0.25f, 1f)); m.SetTextureOffset("_BaseMap", new Vector2(i * 0.25f, 0f)); }
+                    vendingFronts[i] = m;
+                }
+            }
+            return vendingFronts[Mathf.Clamp(color, 0, 3)];
+        }
+
         static void NightDress(Transform t, RoadPath P, float a, float b, Func<float, float> leftOuter, Func<float, float> rightOuter, Func<float, float> h,
             Func<float, Func<int, float>> lampLat, System.Random rng)
         {
@@ -2222,8 +2448,18 @@ namespace DekotoraLegend
                 int cnt = 1 + rng.Next(2);
                 for (int k = 0; k < cnt; k++)
                 {
-                    Color c = vend[rng.Next(vend.Length)];
-                    Prim.Box("Vending", t, P.Point(s + k * 1.05f, lat, h(s) + 0.92f), rot, new Vector3(1.0f, 1.84f, 0.8f), Prim.Mat(c, night ? 1.1f : 0.08f, 0f, 0.5f));
+                    int ci = rng.Next(vend.Length);
+                    Color c = vend[ci];
+                    Vector3 pos = P.Point(s + k * 1.05f, lat, h(s) + 0.92f);
+                    Material front = VendingFront(ci);
+                    // 本体（前面の絵があるときは、本体は光らせない）
+                    Prim.Box("Vending", t, pos, rot, new Vector3(1.0f, 1.84f, 0.8f), Prim.Mat(c, front != null ? 0f : (night ? 1.1f : 0.08f), 0f, 0.5f));
+                    // 前面の絵（商品の窓・値段のボタン・取り出し口。夜は窓が光る）。本体の +z が道の側
+                    if (front != null)
+                    {
+                        GameObject q = Prim.Quad("VendingFront", t, pos + rot * new Vector3(0f, 0f, 0.405f), rot * Quaternion.Euler(0f, 180f, 0f), 0.98f, 1.82f, front);
+                        q.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    }
                 }
             }
             if (!night) return;
@@ -2759,8 +2995,22 @@ namespace DekotoraLegend
             tm.alignment = TextAlignment.Center;
             tm.color = color;
             tm.text = text;
-            go.GetComponent<MeshRenderer>().sharedMaterial = signFont.material;
+            go.GetComponent<MeshRenderer>().sharedMaterial = SignTextMat();
             return tm;
+        }
+
+        static Material signTextMat;
+        /// <summary>看板の文字の材質（手前の物に隠れる。Resources/SignText.shader）。無ければフォントの標準の材質。</summary>
+        static Material SignTextMat()
+        {
+            if (signTextMat != null) return signTextMat;
+            Shader sh = Resources.Load<Shader>("SignText");
+            if (sh == null || !sh.isSupported) return signFont.material;
+            signTextMat = new Material(sh);
+            signTextMat.mainTexture = signFont.material.mainTexture;
+            // 新しい文字が増えてフォントの画像が作り直されたら、付け替える
+            Font.textureRebuilt += f => { if (f == signFont && signTextMat != null) signTextMat.mainTexture = signFont.material.mainTexture; };
+            return signTextMat;
         }
 
         /// <summary>文字の入った板。lines は上から順。rot の前（+Z）へ走る車から読める向き。</summary>
@@ -3298,6 +3548,46 @@ namespace DekotoraLegend
         }
     }
 
+    /// <summary>絵を貼る四角い板（のぼり旗・立て看板など）を、1 つのメッシュにまとめる。</summary>
+    public class QuadBatch
+    {
+        readonly List<Vector3> v = new List<Vector3>();
+        readonly List<Vector3> n = new List<Vector3>();
+        readonly List<Vector2> uv = new List<Vector2>();
+        readonly List<int> tri = new List<int>();
+
+        /// <summary>o = 左下、uDir = 右向き（長さ 1 あたり w 倍）、vDir = 上向き（h 倍）。normal の向きから見て表になる。</summary>
+        public void AddFace(Vector3 o, Vector3 uDir, Vector3 vDir, float w, float h, Vector3 normal, Rect r)
+        {
+            int b = v.Count;
+            v.Add(o); v.Add(o + uDir * w); v.Add(o + uDir * w + vDir * h); v.Add(o + vDir * h);
+            uv.Add(new Vector2(r.xMin, r.yMin)); uv.Add(new Vector2(r.xMax, r.yMin)); uv.Add(new Vector2(r.xMax, r.yMax)); uv.Add(new Vector2(r.xMin, r.yMax));
+            for (int i = 0; i < 4; i++) n.Add(normal);
+            Vector3 c = Vector3.Cross(v[b + 1] - v[b], v[b + 2] - v[b]);
+            if (Vector3.Dot(c, normal) >= 0f) { tri.Add(b); tri.Add(b + 1); tri.Add(b + 2); tri.Add(b); tri.Add(b + 2); tri.Add(b + 3); }
+            else { tri.Add(b); tri.Add(b + 2); tri.Add(b + 1); tri.Add(b); tri.Add(b + 3); tri.Add(b + 2); }
+        }
+
+        public void Build(string name, Transform parent, Material mat)
+        {
+            if (v.Count == 0) return;
+            Mesh m = new Mesh();
+            m.name = name;
+            if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(v);
+            m.SetNormals(n);
+            m.SetUVs(0, uv);
+            m.SetTriangles(tri, 0);
+            m.RecalculateBounds();
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+    }
+
     /// <summary>たくさんの小さな箱（柵の柱やパイプなど）を、1 つのメッシュにまとめる。</summary>
     public class BoxBatch
     {
@@ -3643,6 +3933,13 @@ namespace DekotoraLegend
             m.facade = new Material[8];
             // 外壁：ガラスに空が映り、窓が奥まって見える外壁（昼も夜も使える）
             for (int i = 0; i < 8; i++) m.facade[i] = FacadeKit.Make(i / 2, 101 + i * 13);
+            // 箱形のビルにも実写素材を混ぜる（事務所・ガラス・雑居ビルの片方ずつ）
+            {
+                Material a;
+                if ((a = FacadeKit.MakeAcg("f021", 23, 24, 0.0212f)) != null) m.facade[1] = a;
+                if ((a = FacadeKit.MakeAcg("f025", 12, 12, 0.0410f)) != null) m.facade[5] = a;
+                if ((a = FacadeKit.MakeAcg("f022", 12, 12, 0.0407f)) != null) m.facade[7] = a;
+            }
             m.shop = new Material[2];
             for (int i = 0; i < 2; i++)
             {
@@ -3835,6 +4132,12 @@ namespace DekotoraLegend
                 if ((a = FacadeKit.MakeAcg("office_g", 6, 6, 0.0136f)) != null) l2Facades[0 * 3 + 1] = a;
                 if ((a = FacadeKit.MakeAcg("office_b", 6, 6, 0.0197f)) != null) l2Facades[0 * 3 + 2] = a;
                 if ((a = FacadeKit.MakeAcg("tile_w", 6, 6, 0.1648f)) != null) l2Facades[3 * 3 + 2] = a;
+                // 追加の実写素材（ambientCG Facade021B〜025B, CC0）。区画の数は、窓の縦横の比が実物どおりになるように決めた
+                if ((a = FacadeKit.MakeAcg("f021", 23, 24, 0.0212f)) != null) l2Facades[0 * 3 + 0] = a;   // 白い縦ルーバーの事務所
+                if ((a = FacadeKit.MakeAcg("f023", 8, 8, 0.0574f)) != null) l2Facades[2 * 3 + 0] = a;     // ガラス張り
+                if ((a = FacadeKit.MakeAcg("f025", 12, 12, 0.0410f)) != null) l2Facades[2 * 3 + 1] = a;   // 灰色の格子
+                if ((a = FacadeKit.MakeAcg("f022", 12, 12, 0.0407f)) != null) l2Facades[3 * 3 + 0] = a;   // 茶色の柱のビル
+                if ((a = FacadeKit.MakeAcg("f024", 12, 12, 0.0415f)) != null) l2Facades[3 * 3 + 1] = a;   // 濃い灰色のパネル
             }
             return l2Facades[Mathf.Clamp(style, 0, 4) * 3 + variant % 3];
         }
