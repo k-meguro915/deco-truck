@@ -56,6 +56,9 @@ namespace DekotoraLegend
         [SerializeField] AreaMapView areaMap;
 
         [Header("カスタマイズ")]
+        [Tooltip("パーツ一覧の左の、カテゴリの列（無ければ今までどおり全部を1本に並べる）")]
+        [SerializeField] PartCategoryColumn categoryColumn;
+        bool columnHooked;
         [SerializeField] GameObject prepPanel;
         [SerializeField] RectTransform partList;
         [SerializeField] PartItemView partItemPrefab;
@@ -420,11 +423,24 @@ namespace DekotoraLegend
             ShowroomUI.Clear(partList);
             partItems.Clear();
             focused = null;
+            if (categoryColumn != null)
+            {
+                categoryColumn.Setup(ShowroomUI.ListedCategories(), c => PartCatalog.InCategory(c).FindAll(p => state.Owns(p)).Count, null);
+                if (!columnHooked)
+                {
+                    columnHooked = true;
+                    categoryColumn.Changed += () => { BuildPartList(); RefreshPrep(); };
+                }
+            }
+            bool all = categoryColumn == null || !categoryColumn.Selected.HasValue;
+            bool any = false;
             foreach (PartCategory c in ShowroomUI.ListedCategories())
             {
+                if (categoryColumn != null && !categoryColumn.Shows(c)) continue;
                 List<CustomPart> list = PartCatalog.InCategory(c).FindAll(p => state.Owns(p));
                 if (list.Count == 0) continue;
-                ShowroomUI.AddSection(sectionLabelPrefab, partList, c);
+                any = true;
+                if (all) ShowroomUI.AddSection(sectionLabelPrefab, partList, c);
                 foreach (CustomPart p in list)
                 {
                     PartItemView v = Instantiate(partItemPrefab, partList);
@@ -437,7 +453,8 @@ namespace DekotoraLegend
                 }
             }
             Text hint = Instantiate(sectionLabelPrefab, partList);
-            hint.text = "<color=#ffe08a>新しいパーツは、ハブの「パーツショップ」で買える（試着もできる）。</color>";
+            hint.text = (any ? "" : "<color=#c8c8c8>このカテゴリのパーツは、まだ持っていない。</color>\n")
+                + "<color=#ffe08a>新しいパーツは、ハブの「パーツショップ」で買える（試着もできる）。</color>";
             hint.fontSize = Mathf.Max(18, hint.fontSize - 6);
             RefreshPartItems();
         }

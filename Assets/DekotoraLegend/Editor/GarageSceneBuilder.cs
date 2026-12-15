@@ -304,7 +304,8 @@ public static partial class GarageSceneBuilder
     /// <summary>カスタマイズの部分が前の版の配置か（右下のステータスの帯が無い）。</summary>
     static bool IsOldCustomize(Transform canvas)
     {
-        return canvas.Find("StatusStrip") == null;
+        Transform prep = canvas.Find("PrepPanel");
+        return canvas.Find("StatusStrip") == null || (prep != null && prep.Find("PartBrowser") == null);   // カテゴリの列が無いのも前の版
     }
 
     /// <summary>お知らせを上のほう（トラックの見える場所の上。ショップと同じ）に置く。</summary>
@@ -322,14 +323,14 @@ public static partial class GarageSceneBuilder
     {
         bool changed = false;
         bool hasOld = canvas.Find("PrepPanel") != null || canvas.Find("StatusPanel") != null;
-        if (IsOldCustomize(canvas))
+        if (IsOldCustomize(canvas) || rebuild)   // メニューで「作り直す」ときは、今の版でも作り直す
         {
             if (hasOld && !rebuild)
             {
                 Debug.Log("[GarageSceneBuilder] カスタマイズの画面は前の版の配置です。メニュー「デコトラ・レジェンド → 車庫のカスタマイズ画面を作り直す」でショップと同じ配置にできます。");
                 return false;
             }
-            foreach (string name in new[] { "PrepPanel", "StatusPanel", "ViewBar", "ViewHelpText", "ViewModeHint" })
+            foreach (string name in new[] { "PrepPanel", "StatusPanel", "StatusStrip", "ViewBar", "ViewHelpText", "ViewModeHint" })
             {
                 Transform t = canvas.Find(name);
                 if (t != null) Object.DestroyImmediate(t.gameObject);
@@ -374,8 +375,9 @@ public static partial class GarageSceneBuilder
         UiFactory.Para("HeaderText", prep, "カスタマイズ", UiFactory.TitleSize, Color.white, true);
         UiFactory.Para("NoteText", prep, "行を選ぶと説明と、付けたときのステータスが出る。新しいパーツはパーツショップで買える。",
             UiFactory.SmallSize, UiFactory.SmallColor);
-        UnityEngine.UI.ScrollRect partScroll;
-        RectTransform partList = UiFactory.ScrollList("PartScroll", prep, out partScroll);
+        PartCategoryColumn column;
+        RectTransform partList = ShopSceneBuilder.PartBrowser(prep, out column);
+        UiFactory.SetRef(so, "categoryColumn", column);
         UiFactory.Para("ServiceHeader", prep, "整備・補給", UiFactory.HeadSize, Color.white, true);
         UnityEngine.UI.Button repair = UiFactory.Button("RepairButton", prep, "修理する", 44f, 20);
         UnityEngine.UI.Button fuel = UiFactory.Button("FuelButton", prep, "給油", 44f, 20);
