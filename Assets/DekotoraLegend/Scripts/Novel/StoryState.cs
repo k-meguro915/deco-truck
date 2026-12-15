@@ -4,7 +4,7 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// 物語の進み具合（見たイベントとフラグ）。PlayerState が持つ。
-    /// セーブはまだないので、はじめから遊ぶと消える（セーブを作るときにここも保存する）。
+    /// セーブには PlayerState.ToSave で入る。
     /// </summary>
     public class StoryState
     {

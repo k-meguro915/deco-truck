@@ -565,13 +565,6 @@ namespace DekotoraLegend
 
             resultLines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
 
-            if (!state.chapterCleared && state.deliveries >= Tuning.ChapterClearDeliveries && state.trust >= Tuning.ChapterClearTrust)
-            {
-                state.chapterCleared = true;
-                resultLines.Add("");
-                resultLines.Add("<color=#ffd24a><b>章1「町の定期便」クリア！</b>　町で名前が知られてきた。次は商店街配送（章2・未実装）。</color>");
-            }
-
             foreach (TrafficCar car in course.traffic) car.running = false;
             if (rival != null) rival.Stop();
             radio.Clear();
@@ -1242,10 +1235,6 @@ namespace DekotoraLegend
             }
             GUILayout.EndScrollView();
 
-            if (state.chapterCleared)
-                GUILayout.Label("<color=#ffd24a>章1クリア済み。続けて稼いで愛車を飾れる。</color>", sSmall);
-            else
-                GUILayout.Label("章1の目標：配送 " + Tuning.ChapterClearDeliveries + "件 と 信頼 " + Tuning.ChapterClearTrust + " 以上", sSmall);
             EndPanel();
         }
 

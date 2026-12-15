@@ -39,13 +39,12 @@ namespace DekotoraLegend
             return best;
         }
 
-        /// <summary>車庫に入ったときに見るきっかけ（章クリア → 配送のあと → 車庫）。オープニングは Opening シーンで流す。</summary>
+        /// <summary>車庫に入ったときに見るきっかけ（配送のあと → 車庫）。章クリア（ChapterClear）は章目標を外したので今は出さない。オープニングは Opening シーンで流す。</summary>
         public static List<NovelTiming> GarageTimings(JobSettlement last)
         {
             List<NovelTiming> list = new List<NovelTiming>();
             if (last != null && !last.storyPlayed)
             {
-                if (last.chapterCleared) list.Add(NovelTiming.ChapterClear);
                 list.Add(NovelTiming.AfterDelivery);
             }
             list.Add(NovelTiming.GarageEnter);

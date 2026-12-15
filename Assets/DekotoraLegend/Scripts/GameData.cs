@@ -113,9 +113,6 @@ namespace DekotoraLegend
         public const float RainRewardRate = 1.3f;     // 雨の夜は報酬が上がる
         public const float RainGrip = 0.72f;          // 雨で滑りやすくなる（タイヤのグリップの倍率）
         public const float RainFragility = 1.2f;      // 雨は荷崩れもしやすい
-
-        public const int ChapterClearDeliveries = 3;
-        public const int ChapterClearTrust = 15;
     }
 
     /// <summary>
@@ -132,7 +129,7 @@ namespace DekotoraLegend
         public int fame;
     }
 
-    /// <summary>プレイヤーの進行状態（プレイ中のみ保持。セーブはまだない）。</summary>
+    /// <summary>プレイヤーの進行状態。セーブは ToSave / FromSave で SaveData にして書く（SaveGame）。</summary>
     public class PlayerState
     {
         /// <summary>所持金。0 より下には減らない（足りないときの払い方は、まだ決めていない。足りない分は払わずに済む）。</summary>
@@ -179,7 +176,7 @@ namespace DekotoraLegend
             return p.fame - before;
         }
 
-        /// <summary>信頼（全エリアの合計。出発IC の解放・章の目標・ノベルの条件に使う）。</summary>
+        /// <summary>信頼（全エリアの合計。出発IC の解放・ノベルの条件に使う）。</summary>
         public int trust
         {
             get { int t = 0; foreach (AreaProgress p in areaProgress) t += p.trust; return t; }
@@ -198,7 +195,6 @@ namespace DekotoraLegend
         [SerializeField] List<string> clearedJobs = new List<string>();
         public void MarkCleared(string jobId) { if (!string.IsNullOrEmpty(jobId) && !clearedJobs.Contains(jobId)) clearedJobs.Add(jobId); }
         public bool HasCleared(string jobId) { return !string.IsNullOrEmpty(jobId) && clearedJobs.Contains(jobId); }
-        public bool chapterCleared = false;
         /// <summary>物語の進み具合（見たノベルのイベントとフラグ）。</summary>
         public readonly StoryState story = new StoryState();
 
@@ -280,6 +276,54 @@ namespace DekotoraLegend
         public void Unequip(PartCategory c) { equipped.Remove(c); }
 
         public IEnumerable<CustomPart> AllEquipped { get { return equipped.Values; } }
+
+        // ---- セーブ ----
+        /// <summary>セーブに書く形にする（見た目は MainGameManager が足す）。</summary>
+        public SaveData ToSave()
+        {
+            SaveData d = new SaveData
+            {
+                money = money, fuel = fuel, damage = damage, fatigue = fatigue,
+                deliveries = deliveries, day = day,
+                rivalWins = rivalWins, rivalLosses = rivalLosses, rivalStreak = rivalStreak,
+            };
+            foreach (AreaProgress p in areaProgress) d.areas.Add(new AreaProgress { areaId = p.areaId, trust = p.trust, fame = p.fame });
+            d.clearedJobs.AddRange(clearedJobs);
+            d.ownedParts.AddRange(owned);
+            foreach (CustomPart p in equipped.Values) if (p != null) d.equippedParts.Add(p.Id);
+            d.seenEvents.AddRange(story.SeenEvents);
+            d.storyFlags.AddRange(story.Flags);
+            return d;
+        }
+
+        /// <summary>セーブから戻す。今のゲームに無いパーツ・エリアの ID は、パーツは捨て、エリアはそのまま残す。</summary>
+        public static PlayerState FromSave(SaveData d)
+        {
+            PlayerState s = new PlayerState();
+            if (d == null) return s;
+            s.money = d.money;
+            s.fuel = d.fuel;
+            s.damage = Mathf.Clamp(d.damage, 0f, 100f);
+            s.fatigue = Mathf.Clamp(d.fatigue, 0f, 100f);
+            s.deliveries = d.deliveries;
+            s.day = d.day;
+            s.rivalWins = d.rivalWins; s.rivalLosses = d.rivalLosses; s.rivalStreak = d.rivalStreak;
+            if (d.areas != null)
+                foreach (AreaProgress p in d.areas)
+                    if (p != null && !string.IsNullOrEmpty(p.areaId)) s.areaProgress.Add(new AreaProgress { areaId = p.areaId, trust = Mathf.Max(0, p.trust), fame = Mathf.Max(0, p.fame) });
+            if (d.clearedJobs != null) foreach (string id in d.clearedJobs) s.MarkCleared(id);
+            if (d.ownedParts != null) foreach (string id in d.ownedParts) if (!string.IsNullOrEmpty(id)) s.owned.Add(id);
+            if (d.equippedParts != null)
+                foreach (string id in d.equippedParts)
+                {
+                    CustomPart p = PartCatalog.Get(id);
+                    if (p != null && s.Owns(p)) s.Equip(p);
+                }
+            if (d.seenEvents != null) foreach (string id in d.seenEvents) s.story.MarkSeen(id);
+            if (d.storyFlags != null) foreach (string f in d.storyFlags) s.story.Set(f);
+            s.fuel = Mathf.Clamp(s.fuel, 0f, s.TankLiters);
+            return s;
+        }
 
         /// <summary>見た目（かっこよさ）：パーツ＋内装の小物。配送実績の評判（fame）は含まない。</summary>
         public int Looks { get { return PartsPopularity + lookPopularity; } }

@@ -102,11 +102,10 @@ public static partial class GarageSceneBuilder
         if (EnsureAreaJobs(canvasGo.transform, controller)) changed = true;
         if (EnsureLoadingGui(canvasGo.transform, controller)) changed = true;
         if (TidyLoading(canvasGo.transform, controller)) changed = true;
-        if (EnsureChapterChoice(canvasGo.transform, controller)) changed = true;
         if (EnsureReplayList(canvasGo.transform)) changed = true;
         if (TrimStatusCard(canvasGo.transform)) changed = true;
         if (NarrowHub(canvasGo.transform, controller)) changed = true;
-        if (EnsureGoalCard(canvasGo.transform, controller)) changed = true;
+        if (RemoveChapterGoal(canvasGo.transform)) changed = true;
 
         SerializedObject so = new SerializedObject(controller);
         // 依頼の一覧の1件（前の版のプレハブなら作り直すので、つなぎ直す）
@@ -653,7 +652,7 @@ public static partial class GarageSceneBuilder
         return true;
     }
 
-    const float CardHeight = 230f;   // 会社の成績の行は「章の目標」カードへ移した
+    const float CardHeight = 230f;   // 会社の成績の行は外した
     const float HubRight = 620f;     // ハブの右の端（左から。狭くしてトラックを広く見せる）
     const string NarrowMark = "NarrowLayout";
     static readonly Color CardBack = new Color(0.07f, 0.08f, 0.12f, 1f);
@@ -725,7 +724,7 @@ public static partial class GarageSceneBuilder
             cups[i * 2 + 1] = Box(root, "CupHandle" + (i + 1), cx + 16f, artY + 7f, 6f, 10f, cupColor, true);
         }
 
-        // 会社の成績（信頼・人気・配送件数）は、右下の「章の目標」カードに出す
+        // 会社の成績（信頼・人気・配送件数）の行は置かない（エリアの信頼・人気は依頼一覧の見出しに出す）
 
         SerializedObject so = new SerializedObject(card);
         UiFactory.SetRef(so, "moneyText", money);
@@ -1146,7 +1145,7 @@ public static partial class GarageSceneBuilder
         return changed;
     }
 
-    /// <summary>前の版の「出発前の確認」カードから、会社の成績の行（「章の目標」カードへ移した）を消して低くする。消したら true。</summary>
+    /// <summary>前の版の「出発前の確認」カードから、会社の成績の行を消して低くする。消したら true。</summary>
     static bool TrimStatusCard(Transform canvas)
     {
         Transform hub = canvas.Find("HubPanel");
@@ -1162,81 +1161,22 @@ public static partial class GarageSceneBuilder
     }
 
     /// <summary>
-    /// ハブの右下の「章の目標」カード：章1のクリアの条件（配送件数・信頼）と、次の依頼が増える人気を、メーターで見せる。
-    /// ハブのときだけ出す（GarageScene）。足したら true。
+    /// 前の版の章目標（ハブの右下の「章の目標」カード GoalCard と、章クリアの選択 ChapterChoice）があれば消す。消したら true。
+    /// 章目標で行動を縛らないため、章目標は外した。
     /// </summary>
-    static bool EnsureGoalCard(Transform canvas, GarageScene controller)
+    static bool RemoveChapterGoal(Transform canvas)
     {
-        const float W = 560f;
-        Vector2 br = new Vector2(1f, 0f);
-        Transform old = canvas.Find("GoalCard");
-        if (old != null)
+        bool removed = false;
+        foreach (string n in new[] { "GoalCard", "ChapterChoice" })
         {
-            // 前の版（右上）なら右下へ移す
-            RectTransform ort = (RectTransform)old;
-            if (ort.anchorMin == br && ort.pivot == br) return false;
-            UiFactory.Anchor(ort, br, br, br, new Vector2(-40f, 40f), new Vector2(W, 330f));
-            return true;
+            Transform old = canvas.Find(n);
+            if (old == null) continue;
+            Object.DestroyImmediate(old.gameObject);
+            removed = true;
         }
-        RectTransform root = UiFactory.Child("GoalCard", canvas);
-        // 右下（右上だとトラックの車体に重なって見づらい）
-        UiFactory.Anchor(root, br, br, br, new Vector2(-40f, 40f), new Vector2(W, 330f));
-        UiFactory.Fill(root, UiFactory.PanelColor, true);
-        ChapterGoalCard card = root.gameObject.AddComponent<ChapterGoalCard>();
-        Color small = UiFactory.SmallColor;
-
-        Txt(root, "HeaderText", "章の目標", 24f, 16f, 200f, 28f, 20, FontStyle.Normal, small);
-        Text title = Txt(root, "TitleText", "章1「町の定期便」", 24f, 44f, W - 48f, 40f, 30, FontStyle.Bold, Color.white);
-        Box(root, "Line", 24f, 92f, W - 48f, 2f, CardLine);
-        Txt(root, "ClearName", "クリアの条件", 24f, 102f, 300f, 26f, 18, FontStyle.Normal, small);
-
-        RectTransform dFill, tFill, pFill;
-        Text dText, tText, pText, dCheck, tCheck;
-        GoalRow(root, "Deliveries", "配送", 132f, W, out dFill, out dText, out dCheck);
-        GoalRow(root, "Trust", "信頼", 176f, W, out tFill, out tText, out tCheck);
-        Box(root, "Line2", 24f, 222f, W - 48f, 2f, CardLine);
-        Text pCheckUnused;
-        GoalRow(root, "Popularity", "人気", 232f, W, out pFill, out pText, out pCheckUnused);
-        Object.DestroyImmediate(pCheckUnused.gameObject);
-        Text pNote = Txt(root, "PopularityNote", "人気 10 で次の依頼が受けられる", 96f, 266f, W - 120f, 26f, 18, FontStyle.Normal, small);
-        Text foot = Txt(root, "FooterText", "納期を守り、荷物を傷めずに届けると信頼が上がる。", 24f, 294f, W - 48f, 28f, 18, FontStyle.Normal, new Color(1f, 0.88f, 0.54f));
-
-        SerializedObject so = new SerializedObject(card);
-        UiFactory.SetRef(so, "titleText", title);
-        UiFactory.SetRef(so, "deliveriesFill", dFill);
-        UiFactory.SetRef(so, "deliveriesText", dText);
-        UiFactory.SetRef(so, "deliveriesCheck", dCheck);
-        UiFactory.SetRef(so, "trustFill", tFill);
-        UiFactory.SetRef(so, "trustText", tText);
-        UiFactory.SetRef(so, "trustCheck", tCheck);
-        UiFactory.SetRef(so, "popularityFill", pFill);
-        UiFactory.SetRef(so, "popularityText", pText);
-        UiFactory.SetRef(so, "popularityNote", pNote);
-        UiFactory.SetRef(so, "footerText", foot);
-        so.ApplyModifiedPropertiesWithoutUndo();
-
-        // お知らせ・章クリアの選択より奥に置く
-        Transform toast = canvas.Find("Toast");
-        if (toast != null) root.SetSiblingIndex(toast.GetSiblingIndex());
-        SerializedObject cso = new SerializedObject(controller);
-        UiFactory.SetRef(cso, "goalCard", card);
-        cso.ApplyModifiedPropertiesWithoutUndo();
-        return true;
+        return removed;
     }
 
-    /// <summary>「章の目標」の1行：名前・メーター・値・達成の印。</summary>
-    static void GoalRow(RectTransform root, string key, string label, float y, float w, out RectTransform fill, out Text value, out Text check)
-    {
-        Txt(root, key + "Name", label, 24f, y, 64f, 34f, 22, FontStyle.Normal, UiFactory.SmallColor);
-        Box(root, key + "Meter", 96f, y + 11f, w - 340f, 14f, new Color(0.2f, 0.21f, 0.25f), true);
-        fill = UiFactory.Child(key + "Fill", root.Find(key + "Meter"));
-        UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0.3f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
-        UiFactory.Fill(fill, new Color(0.36f, 0.62f, 1f), true);
-        value = Txt(root, key + "Text", "0", w - 232f, y, 160f, 34f, 26, FontStyle.Bold, Color.white);
-        check = Txt(root, key + "Check", "", w - 64f, y, 40f, 34f, 26, FontStyle.Bold, Color.white);
-    }
-
-    /// <summary>章1をクリアしたときの選択（このまま続ける／タイトルへ戻る）。画面の真ん中に出し、後ろは暗くする。足したら true。</summary>
     /// <summary>
     /// リプレイの一覧（ReplayList）と、ハブの右上の「リプレイ」ボタンが無ければ作る。作ったら true。
     /// 一覧の行はひな形（RowTemplate）を ReplayListPanel が写して並べる。
@@ -1343,35 +1283,6 @@ public static partial class GarageSceneBuilder
         cover.SetAsLastSibling();
         cover.gameObject.SetActive(false);
         return listPanel;
-    }
-
-    static bool EnsureChapterChoice(Transform canvas, GarageScene controller)
-    {
-        if (canvas.Find("ChapterChoice") != null) return false;
-        RectTransform cover = UiFactory.Child("ChapterChoice", canvas);
-        UiFactory.Stretch(cover);
-        UiFactory.Fill(cover, new Color(0f, 0f, 0f, 0.6f));   // 後ろのボタンを押せないようにする
-        RectTransform panel = UiFactory.Panel("ChoicePanel", cover);
-        UiFactory.Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 470f));
-        UnityEngine.UI.VerticalLayoutGroup v = panel.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
-        if (v != null)
-        {
-            v.spacing = 18f;
-            v.padding = new RectOffset(40, 40, 34, 34);
-        }
-        UiFactory.Para("HeaderText", panel, "章1「町の定期便」クリア！", UiFactory.HeadSize, new Color(1f, 0.82f, 0.29f), true);
-        UiFactory.Para("NoteText", panel, "α版はここまで。\nこのまま町の配送を続けることもできる（章2「商店街配送」はまだ無い）。", UiFactory.SmallSize, UiFactory.SmallColor);
-        UiFactory.Spacer(panel, 8f);
-        UnityEngine.UI.Button keep = UiFactory.Button("ContinueButton", panel, "このまま続ける", 76f, 32);
-        UnityEngine.UI.Button title = UiFactory.Button("TitleButton", panel, "タイトルへ戻る", 60f, 28);
-        UnityEventTools.AddPersistentListener(keep.onClick, controller.ContinueAfterChapter);
-        UnityEventTools.AddPersistentListener(title.onClick, controller.GoToTitle);
-        cover.SetAsLastSibling();
-        cover.gameObject.SetActive(false);
-        SerializedObject so = new SerializedObject(controller);
-        UiFactory.SetRef(so, "chapterChoicePanel", cover.gameObject);
-        so.ApplyModifiedPropertiesWithoutUndo();
-        return true;
     }
 
     static bool EnsureLoadingGui(Transform canvas, GarageScene controller)

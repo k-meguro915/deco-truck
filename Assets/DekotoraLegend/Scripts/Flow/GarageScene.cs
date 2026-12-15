@@ -38,10 +38,6 @@ namespace DekotoraLegend
         [SerializeField] GameObject hubPanel;
         [Tooltip("前回の配送の結果や、次にやることの案内")]
         [SerializeField] Text hubNoteText;
-        [Tooltip("ハブの右下の「章の目標」カード（配送件数・信頼・人気の進み具合）")]
-        [SerializeField] ChapterGoalCard goalCard;
-        [Tooltip("章1をクリアしたときの「このまま続ける／タイトルへ戻る」の画面")]
-        [SerializeField] GameObject chapterChoicePanel;
 
         [Tooltip("ハブメニューの「出発前の確認」カード（所持金・天気・燃料・損傷・疲労・会社の成績）")]
         [SerializeField] GarageStatusCard statusCard;
@@ -164,7 +160,7 @@ namespace DekotoraLegend
             PlayStory();
         }
 
-        /// <summary>車庫に入ったときのノベル（章クリア → 配送のあと → 車庫）。</summary>
+        /// <summary>車庫に入ったときのノベル（配送のあと → 車庫）。</summary>
         void PlayStory()
         {
             JobSettlement last = gm.LastResult;
@@ -175,29 +171,8 @@ namespace DekotoraLegend
                 ctx.hasResult = true;
                 ctx.delivered = last.delivered;
             }
-            bool askChapter = last != null && last.chapterCleared && !last.storyPlayed;
-            gm.PlayNovels(NovelDirector.GarageTimings(last), ctx, askChapter ? (System.Action)ShowChapterChoice : null);
+            gm.PlayNovels(NovelDirector.GarageTimings(last), ctx, null);
             if (last != null) last.storyPlayed = true;
-        }
-
-        /// <summary>章1をクリアしたあと：このまま続けるか、タイトルへ戻るかを選ばせる（α版。章2はまだ無い）。</summary>
-        void ShowChapterChoice()
-        {
-            if (chapterChoicePanel == null)
-            {
-                Debug.LogWarning("[GarageScene] 章クリアの選択の画面がありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」をもう一度実行すると足されます。");
-                return;
-            }
-            chapterChoicePanel.SetActive(true);
-            chapterChoicePanel.transform.SetAsLastSibling();
-            ShowroomUI.SelectFirst(chapterChoicePanel);
-        }
-
-        /// <summary>章クリアの選択：このまま続ける。</summary>
-        public void ContinueAfterChapter()
-        {
-            if (chapterChoicePanel != null) chapterChoicePanel.SetActive(false);
-            ShowStep(step);
         }
 
         // =====================================================================
@@ -305,7 +280,6 @@ namespace DekotoraLegend
             }
             string head = last.delivered ? "<color=#66ff99>" + last.title + "</color>" : "<color=#ff6655>" + last.title + "</color>";
             hubNoteText.text = "前回の配送：" + head + "　収益 " + (last.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(last.income))
-                + (last.chapterCleared ? "\n<color=#ffd24a>章1「町の定期便」クリア！</color>" : "")
                 + (state.damage >= 30f || state.fuel < 8f ? "\n<color=#ffe08a>カスタマイズで修理・給油をしておこう。</color>" : "")
                 + (state.fatigue >= 50f ? "\n<color=#ffe08a>疲れている。「仮眠と食事」で休んでおこう。</color>" : "");
         }
@@ -313,11 +287,6 @@ namespace DekotoraLegend
         void RefreshStatusBar()
         {
             if (statusCard != null) statusCard.Show(state);
-            if (goalCard != null)
-            {
-                goalCard.gameObject.SetActive(step == Step.Hub);
-                goalCard.Show(state);
-            }
             if (step == Step.Hub && statusCard != null)
             {
                 statusText.text = "車庫";   // 所持金・天気・車と運転手の状態・会社の成績は、ハブのカードに出す

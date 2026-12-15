@@ -13,10 +13,9 @@ namespace DekotoraLegend
         public string title;
         public readonly List<string> Lines = new List<string>();
         public int income;
-        public bool chapterCleared;
         /// <summary>届け先の ID（ノベルのイベントの条件に使う）。</summary>
         public string destinationId = "";
-        /// <summary>この結果のノベル（章クリア・配送のあと）を車庫で流し終えたか。</summary>
+        /// <summary>この結果のノベル（配送のあと）を車庫で流し終えたか。</summary>
         public bool storyPlayed;
 
         public static JobSettlement Delivered(PlayerState state, JobDef job, float elapsed, float timeLimit, float cargo)
@@ -94,13 +93,6 @@ namespace DekotoraLegend
         void Finish(PlayerState state)
         {
             Lines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
-            if (!state.chapterCleared && state.deliveries >= Tuning.ChapterClearDeliveries && state.trust >= Tuning.ChapterClearTrust)
-            {
-                state.chapterCleared = true;
-                chapterCleared = true;
-                Lines.Add("");
-                Lines.Add("<color=#ffd24a><b>章1「町の定期便」クリア！</b>　町で名前が知られてきた。次は商店街配送（章2・未実装）。</color>");
-            }
         }
     }
 }

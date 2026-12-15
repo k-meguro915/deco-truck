@@ -28,13 +28,14 @@ namespace DekotoraLegend
                     GameObject go = new GameObject("MainGameManager");
                     DontDestroyOnLoad(go);
                     instance = go.AddComponent<MainGameManager>();
-                    instance.NewGame();
+                    // タイトルを通らずにシーンから再生したとき（エディタでの確認）も、セーブがあれば続きから
+                    if (!instance.LoadGame()) instance.NewGame();
                 }
                 return instance;
             }
         }
 
-        // ---- このプレイの状態（セーブはまだない）----
+        // ---- このプレイの状態（自動セーブ。SaveGame）----
         public PlayerState State { get; private set; }
         public TruckLook Look { get; private set; }
 
@@ -69,16 +70,63 @@ namespace DekotoraLegend
         float fade;          // 0：見える 1：真っ暗（ロード画面が無いときだけ使う）
         Texture2D black;
 
-        /// <summary>はじめから遊ぶ。</summary>
+        /// <summary>はじめから遊ぶ（メモリの中だけ。セーブを消すのは StartNewGame）。</summary>
         public void NewGame()
         {
             State = new PlayerState();
-            Look = TruckLook.Load();
+            Look = new TruckLook();
             SyncGarageParts();
             Job = null;
             LastResult = null;
             State.day = 0;
             State.weather = State.AreaWeather(AreaCatalog.HomeId);
+        }
+
+        /// <summary>タイトルの「はじめる」：セーブと自作の絵柄を消して、はじめから。</summary>
+        public void StartNewGame()
+        {
+            SaveGame.Delete();
+            NewGame();
+        }
+
+        /// <summary>セーブから続きを読む。セーブが無い・読めないときは false（状態は変えない）。</summary>
+        public bool LoadGame()
+        {
+            SaveData d = SaveGame.Read();
+            if (d == null) return false;
+            State = PlayerState.FromSave(d);
+            Look = TruckLook.FromJson(d.lookJson);
+            SyncGarageParts();
+            Job = null;
+            LastResult = null;
+            PendingReplay = null;
+            State.weather = State.AreaWeather(AreaCatalog.HomeId);
+            Debug.Log("[MainGameManager] セーブを読みました（" + d.savedAt + "、" + (State.day + 1) + "日目、所持金 ¥" + State.money.ToString("N0") + "）");
+            return true;
+        }
+
+        /// <summary>今の状態を自動セーブに書く。</summary>
+        public void SaveNow()
+        {
+            if (State == null) return;
+            SaveData d = State.ToSave();
+            d.lookJson = Look != null ? JsonUtility.ToJson(Look) : "";
+            SaveGame.Write(d);
+        }
+
+        /// <summary>車庫か店にいるか（ここにいるあいだの状態は、そのまま続きにできる）。</summary>
+        static bool InSavableScene
+        {
+            get
+            {
+                string s = SceneManager.GetActiveScene().name;
+                return s == GameScenes.Garage || s == GameScenes.Shop;
+            }
+        }
+
+        void OnApplicationQuit()
+        {
+            if (InSavableScene) SaveNow();
         }
 
         /// <summary>
@@ -108,6 +156,7 @@ namespace DekotoraLegend
             Look = look.Clone();
             Look.Save();
             SyncGarageParts();
+            SaveNow();
         }
 
         /// <summary>ガレージの見た目で選んでいるパーツを装備に入れる（持っていないものは外す）。</summary>
@@ -129,6 +178,7 @@ namespace DekotoraLegend
         public void GoTo(string sceneName)
         {
             if (Loading) return;
+            if (InSavableScene) SaveNow();   // 車庫・店で買った・直した・付け替えた分を、出る前に保存する
             StartCoroutine(LoadRoutine(sceneName));
         }
 
@@ -185,6 +235,7 @@ namespace DekotoraLegend
             op.allowSceneActivation = true;
             while (!op.isDone) yield return null;
             yield return null;   // 新しいシーンの Start が終わるのを1フレーム待つ
+            if (InSavableScene) SaveNow();   // 車庫に戻った（次の夜になった）所で保存する
             if (screen != null)
             {
                 screen.SetProgress(1f);
