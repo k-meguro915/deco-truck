@@ -479,7 +479,7 @@ namespace DekotoraLegend
             if (signals != null) signals.ResetAll();
             if (navi != null) navi.Active = false;
             float cargo = truck.CargoIntegrity;
-            int popularity = state.Popularity;
+            int popularity = state.AreaPopularity(job.areaId);
             int safety = state.SafetyCost;
             resultLines.Clear();
 
@@ -515,11 +515,10 @@ namespace DekotoraLegend
                 if (rivalPenalty > 0) trustDelta -= 2;
 
                 state.money += income;
-                int trustBefore = state.trust;
-                state.trust += trustDelta;
-                trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
-                state.fame += fameDelta;
+                trustDelta = state.AddTrust(job.areaId, trustDelta);   // 下限 0 で止まった分は数えない
+                state.AddFame(job.areaId, fameDelta);
                 state.deliveries++;
+                state.MarkCleared(job.id);
 
                 resultTitle = (late <= 0f) ? "納品完了" : "納品完了（遅延）";
                 resultLines.Add("所要時間　" + FormatTime(elapsed) + " ／ 納期 " + FormatTime(TimeLimit)
@@ -554,8 +553,7 @@ namespace DekotoraLegend
                 if (state.damage >= 100f) { tow = Tuning.TowPrice; state.damage = Tuning.TowRepairDamage; }
                 state.money -= fine + safety + tow;
                 // 信頼は 0 より下げない（0 未満だと最初の便まで受けられなくなり、先へ進めなくなる）
-                int trustLoss = Mathf.Min(15, Mathf.Max(0, state.trust));
-                state.trust -= trustLoss;
+                int trustLoss = -state.AddTrust(job.areaId, -15);
                 resultTitle = "配送失敗";
                 resultLines.Add(failReason);
                 resultLines.Add("");

@@ -8,8 +8,8 @@ using UnityEngine;
 
 public static class HighwayAssetTool
 {
-    const string DestFolder = "Assets/DekotoraLegend/Resources/" + DestinationCatalog.ResourceFolder + "/Highway";
-    public const string OriginPath = "Assets/DekotoraLegend/Resources/" + OriginIcTable.ResourceName + ".asset";
+    const string DestFolder = "Assets/DekotoraLegend/Data/Resources/" + DestinationCatalog.ResourceFolder + "/Highway";
+    public const string OriginPath = "Assets/DekotoraLegend/Data/Resources/" + OriginIcTable.ResourceName + ".asset";
 
     /// <summary>IC の表示名から作る届け先の ID（例：名古屋IC → hw_名古屋IC）。</summary>
     public static string DestId(string icLabel)

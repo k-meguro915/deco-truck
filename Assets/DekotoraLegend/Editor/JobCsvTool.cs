@@ -1,5 +1,5 @@
 ﻿// 依頼の CSV の読み込み・書き出し（エディタ専用）
-// ・依頼の中身は CSV（Assets/DekotoraLegend/Data/jobs.csv）で管理し、ここで JobData アセット（Resources/Jobs）に取り込む
+// ・依頼の中身は CSV（Assets/DekotoraLegend/Data/Csv/jobs.csv）で管理し、ここで JobData アセット（Data/Resources/Jobs）に取り込む
 // ・届け先は Unity で作る DestinationData（Resources/Destinations）。CSV の destination_id でつなぐ
 // ・CSV を保存し直すと自動で取り込む。メニュー「デコトラ・レジェンド → 依頼 → …」からも実行できる
 using System;
@@ -13,13 +13,13 @@ using UnityEngine;
 
 public static partial class JobCsvTool
 {
-    public const string CsvPath = "Assets/DekotoraLegend/Data/jobs.csv";
-    const string JobFolder = "Assets/DekotoraLegend/Resources/" + JobCatalog.ResourceFolder;
+    public const string CsvPath = "Assets/DekotoraLegend/Data/Csv/jobs.csv";
+    const string JobFolder = "Assets/DekotoraLegend/Data/Resources/" + JobCatalog.ResourceFolder;
 
     /// <summary>CSV の列（1行目の見出し）。並び順は自由。id・name・destination_id は必須。</summary>
     static readonly string[] Columns =
     {
-        "id", "name", "cargo", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
+        "id", "name", "cargo", "area", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
         "time_limit_sec", "required_popularity", "sort_order", "available", "description",
     };
     static readonly string[] Required = { "id", "name", "destination_id" };

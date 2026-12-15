@@ -38,6 +38,10 @@ namespace DekotoraLegend
         [SerializeField] GameObject hubPanel;
         [Tooltip("前回の配送の結果や、次にやることの案内")]
         [SerializeField] Text hubNoteText;
+        [Tooltip("ハブの右下の「章の目標」カード（配送件数・信頼・人気の進み具合）")]
+        [SerializeField] ChapterGoalCard goalCard;
+        [Tooltip("章1をクリアしたときの「このまま続ける／タイトルへ戻る」の画面")]
+        [SerializeField] GameObject chapterChoicePanel;
 
         [Tooltip("ハブメニューの「出発前の確認」カード（所持金・天気・燃料・損傷・疲労・会社の成績）")]
         [SerializeField] GarageStatusCard statusCard;
@@ -50,6 +54,10 @@ namespace DekotoraLegend
         [Tooltip("B案：左の一覧の1行と、右の詳細（両方あるときはこちらを使い、無ければ jobItemPrefab の札で並べる）")]
         [SerializeField] JobRowView jobRowPrefab;
         [SerializeField] JobDetailView jobDetail;
+        [Tooltip("エリア別の一覧：都道府県のタブと見出し（あれば、一覧をエリアごとに分けて L / R で切り替える）")]
+        [SerializeField] AreaPanelView areaPanel;
+        [Tooltip("エリア別の一覧：右の地図（選んでいるエリアの都県をハイライトする）")]
+        [SerializeField] AreaMapView areaMap;
 
         [Header("カスタマイズ")]
         [SerializeField] GameObject prepPanel;
@@ -140,6 +148,7 @@ namespace DekotoraLegend
             }
             if (toast != null) toast.SetActive(false);
             if (viewModeHint != null) viewModeHint.SetActive(false);
+            if (areaPanel != null) areaPanel.onPick = a => ShowArea(a, true);
         }
 
         void Start()
@@ -152,6 +161,43 @@ namespace DekotoraLegend
             if (hubPanel == null)
                 Debug.LogWarning("[GarageScene] ハブメニューがありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」をもう一度実行すると足されます。");
             ShowStep(hubPanel != null ? Step.Hub : Step.Jobs);
+            PlayStory();
+        }
+
+        /// <summary>車庫に入ったときのノベル（章クリア → 配送のあと → 車庫）。</summary>
+        void PlayStory()
+        {
+            JobSettlement last = gm.LastResult;
+            NovelContext ctx = new NovelContext();
+            if (last != null)
+            {
+                ctx.destinationId = last.destinationId;
+                ctx.hasResult = true;
+                ctx.delivered = last.delivered;
+            }
+            bool askChapter = last != null && last.chapterCleared && !last.storyPlayed;
+            gm.PlayNovels(NovelDirector.GarageTimings(last), ctx, askChapter ? (System.Action)ShowChapterChoice : null);
+            if (last != null) last.storyPlayed = true;
+        }
+
+        /// <summary>章1をクリアしたあと：このまま続けるか、タイトルへ戻るかを選ばせる（α版。章2はまだ無い）。</summary>
+        void ShowChapterChoice()
+        {
+            if (chapterChoicePanel == null)
+            {
+                Debug.LogWarning("[GarageScene] 章クリアの選択の画面がありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」をもう一度実行すると足されます。");
+                return;
+            }
+            chapterChoicePanel.SetActive(true);
+            chapterChoicePanel.transform.SetAsLastSibling();
+            ShowroomUI.SelectFirst(chapterChoicePanel);
+        }
+
+        /// <summary>章クリアの選択：このまま続ける。</summary>
+        public void ContinueAfterChapter()
+        {
+            if (chapterChoicePanel != null) chapterChoicePanel.SetActive(false);
+            ShowStep(step);
         }
 
         // =====================================================================
@@ -159,6 +205,12 @@ namespace DekotoraLegend
         // =====================================================================
         void Update()
         {
+            if (step == Step.Jobs && areaPanel != null && fullBoard != null)
+            {
+                // L / R（Q / E）でエリアを切り替える
+                if (GameInput.MenuPrevTabPressed) ShowArea(AreaCatalog.Step(currentArea, -1), true);
+                else if (GameInput.MenuNextTabPressed) ShowArea(AreaCatalog.Step(currentArea, 1), true);
+            }
             if (step == Step.Customize && view != null)
             {
                 // カメラを回す・寄るは ShowroomViewControl。ここは UI を隠す・戻すと、選んでいる行
@@ -208,6 +260,7 @@ namespace DekotoraLegend
             }
             RefreshStatusBar();
             ShowroomUI.SelectFirst(panel);
+            if (s == Step.Jobs) SelectPickedRow();   // エリアのタブより先に、選んでいる依頼の行へ
         }
 
         static void Show(GameObject panel, bool on)
@@ -260,6 +313,11 @@ namespace DekotoraLegend
         void RefreshStatusBar()
         {
             if (statusCard != null) statusCard.Show(state);
+            if (goalCard != null)
+            {
+                goalCard.gameObject.SetActive(step == Step.Hub);
+                goalCard.Show(state);
+            }
             if (step == Step.Hub && statusCard != null)
             {
                 statusText.text = "車庫";   // 所持金・天気・車と運転手の状態・会社の成績は、ハブのカードに出す
@@ -286,7 +344,12 @@ namespace DekotoraLegend
             List<JobDef> board = JobGenerator.Board(state);
             if (jobRowPrefab != null && jobDetail != null)
             {
-                BuildJobRows(board);
+                if (areaPanel != null)
+                {
+                    fullBoard = board;
+                    ShowArea(currentArea, false);
+                }
+                else BuildJobRows(board);
                 return;
             }
             foreach (JobDef j in board)
@@ -296,6 +359,42 @@ namespace DekotoraLegend
                 v.Show(j, state, locked);
                 v.acceptButton.onClick.AddListener(() => AcceptJob(j));
             }
+        }
+
+        // ---- エリア別：都道府県のタブで一覧を分け、右の地図でその都県をハイライトする ----
+        static string currentArea = "";   // 車庫に戻ってきても、前に見ていたエリアを開く（空なら最初に開くエリア）
+        List<JobDef> fullBoard;                  // 全エリアの依頼
+
+        void ShowArea(string a, bool select)
+        {
+            a = AreaCatalog.Resolve(a);
+            currentArea = a;
+            List<JobDef> list = new List<JobDef>();
+            int cleared = 0;
+            if (fullBoard != null)
+                foreach (JobDef j in fullBoard)
+                {
+                    if (j.areaId != a) continue;
+                    list.Add(j);
+                    if (state.HasCleared(j.id)) cleared++;
+                }
+            areaPanel.Show(a, state, cleared, list.Count);
+            if (areaMap != null)
+            {
+                areaMap.Highlight(a);
+                areaMap.ShowWeather(state);
+            }
+            if (weatherText != null) weatherText.text = PlayerState.WeatherLineOf(state.AreaWeather(a), AreaCatalog.Name(a) + "の今夜の天気");
+            ShowroomUI.Clear(jobList);
+            BuildJobRows(list);
+            if (select) SelectPickedRow();
+        }
+
+        /// <summary>パッドで動かせるように、選んでいる依頼の行を選ぶ（行が無ければそのまま）。</summary>
+        void SelectPickedRow()
+        {
+            if (pickedRow == null || EventSystem.current == null) return;
+            EventSystem.current.SetSelectedGameObject(pickedRow.gameObject);
         }
 
         // ---- B案：左に短い一覧、右に選んだ依頼の詳細 ----
@@ -445,11 +544,11 @@ namespace DekotoraLegend
 
             int repairCost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
             ShowroomUI.SetButton(repairButton, "修理する（損傷 " + state.damage.ToString("F0") + "% → 0%　" + FlowUI.Yen(repairCost) + "）",
-                state.damage > 0.5f && state.money >= repairCost);
-            float add = Mathf.Min(10f, state.TankLiters - state.fuel);
+                state.damage > 0.5f);
+            float add = state.TankLiters - state.fuel;   // 1 回で満タンにする
             int fuelCost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
-            ShowroomUI.SetButton(fuelButton, "給油 +" + add.ToString("F0") + "L（" + FlowUI.Yen(fuelCost) + "）　現在 " + state.fuel.ToString("F1") + "L",
-                add > 0.1f && state.money >= fuelCost);
+            ShowroomUI.SetButton(fuelButton, "満タンにする +" + add.ToString("F1") + "L（" + FlowUI.Yen(fuelCost) + "）　現在 " + state.fuel.ToString("F1") + "L",
+                add > 0.1f);
             RefreshRestButton();
         }
 
@@ -457,7 +556,7 @@ namespace DekotoraLegend
         void RefreshRestButton()
         {
             ShowroomUI.SetButton(restButton, "仮眠と食事（疲労 " + state.fatigue.ToString("F0") + "% → 0%　" + FlowUI.Yen(Tuning.RestPrice) + "）",
-                state.fatigue > 1f && state.money >= Tuning.RestPrice);
+                state.fatigue > 1f);
         }
 
         void AfterService()
@@ -548,7 +647,7 @@ namespace DekotoraLegend
         public void Repair()
         {
             int cost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
-            if (state.damage <= 0.5f || state.money < cost) return;
+            if (state.damage <= 0.5f) return;   // お金が足りなくても直せる（所持金は 0 で止まる）
             state.money -= cost;
             state.damage = 0f;
             AfterService();
@@ -556,9 +655,9 @@ namespace DekotoraLegend
 
         public void Refuel()
         {
-            float add = Mathf.Min(10f, state.TankLiters - state.fuel);
+            float add = state.TankLiters - state.fuel;   // 1 回で満タンにする
             int cost = Mathf.CeilToInt(add * Tuning.FuelPricePerLiter);
-            if (add <= 0.1f || state.money < cost) return;
+            if (add <= 0.1f) return;
             state.money -= cost;
             state.fuel = Mathf.Min(state.TankLiters, state.fuel + add);
             AfterService();
@@ -566,7 +665,7 @@ namespace DekotoraLegend
 
         public void Rest()
         {
-            if (state.fatigue <= 1f || state.money < Tuning.RestPrice) return;
+            if (state.fatigue <= 1f) return;
             state.money -= Tuning.RestPrice;
             state.fatigue = 0f;
             AfterService();

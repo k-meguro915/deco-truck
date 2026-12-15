@@ -23,6 +23,8 @@ namespace DekotoraLegend
         static ReflectionProbe sProbe;
 
         static float wetDay = 0.18f;     // 晴れのときの路面の照り返し（昼は控えめ）
+        static float daylight;           // 0 夜〜1 昼（光芒の強さに使う）
+        static ScreenSpaceLensFlare sFlare;
         static float wetness;            // 0：ふだん、1：雨
 
         /// <summary>
@@ -38,6 +40,16 @@ namespace DekotoraLegend
             }
             wetDay = Mathf.Lerp(0.18f, 0.08f, day);
             UpdateWet();
+            daylight = day;
+            UpdateFlare();
+        }
+
+        /// <summary>光芒は夜に強く、昼は日の照り返しで画面じゅうに出ないよう弱める。</summary>
+        static void UpdateFlare()
+        {
+            if (sFlare == null) return;
+            sFlare.intensity.Override(Mathf.Lerp(1.6f, 0.4f, daylight));
+            sFlare.streaksThreshold.Override(Mathf.Lerp(0.12f, 0.5f, daylight));
         }
 
         /// <summary>雨の夜は路面の照り返しを強くする（0：ふだん、1：雨）。</summary>
@@ -101,6 +113,21 @@ namespace DekotoraLegend
 
             ChromaticAberration chr = p.Add<ChromaticAberration>(true);
             chr.intensity.Override(0f);      // 色ずれは建物の縁で虹色にチラつくので使わない
+
+            // 光芒：ヘッドライト・街灯・電飾の強い光から横に伸びる光の筋（映画のアナモルフィックレンズ風）と、ごく薄いゴースト
+            ScreenSpaceLensFlare fl = p.Add<ScreenSpaceLensFlare>(true);
+            fl.tintColor.Override(new Color(0.78f, 0.88f, 1f));
+            fl.bloomMip.Override(1);
+            fl.firstFlareIntensity.Override(0.12f);
+            fl.secondaryFlareIntensity.Override(0.08f);
+            fl.warpedFlareIntensity.Override(0f);
+            fl.streaksIntensity.Override(1.2f);
+            fl.streaksLength.Override(0.3f);
+            fl.streaksOrientation.Override(0f);
+            fl.chromaticAbberationIntensity.Override(0.25f);
+            fl.resolution.Override(ScreenSpaceLensFlareResolution.Half);
+            sFlare = fl;
+            UpdateFlare();
 
             MotionBlur mb = p.Add<MotionBlur>(true);
             mb.mode.Override(MotionBlurMode.CameraAndObjects);   // 車内やトラック自体はぶれず、流れる景色だけぶれる

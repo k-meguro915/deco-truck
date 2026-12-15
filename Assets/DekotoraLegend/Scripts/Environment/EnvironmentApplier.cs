@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -14,15 +14,19 @@ namespace DekotoraLegend
     public static class EnvironmentApplier
     {
         static Cubemap nightCity;                                   // 夜の街明かりの映り込み（1回だけ作って使い回す）
+        static Cubemap black;                                       // 何も映さない映り込み（空の無い屋内用）
         static readonly Dictionary<Material, Cubemap> skyCaptures = new Dictionary<Material, Cubemap>();
 
         /// <summary>霧の濃さ 1 のとき、霧の始まり・終わりにかける倍率。曇り 1 のとき、まわりの明るさにかける倍率。</summary>
         public const float DenseFogStart = 0.15f, DenseFogEnd = 0.3f, OvercastAmbient = 0.85f;
+        /// <summary>曇り 1 のとき、太陽の強さ・影の濃さにかける倍率と、まわりの明るさを灰色にそろえる量（雲が光を散らすので、影が薄く、まわりの光が均一になる）。</summary>
+        public const float OvercastSun = 0.3f, OvercastShadow = 0.35f, OvercastFlatten = 0.5f;
 
         static readonly int SunDirId = Shader.PropertyToID("_DekoSunDir");
         static readonly int SunColorId = Shader.PropertyToID("_DekoSunColor");
         static readonly int SkyFogId = Shader.PropertyToID("_DekoSkyFog");
         static readonly int SkyOvercastId = Shader.PropertyToID("_DekoSkyOvercast");
+        static readonly int DaylightId = Shader.PropertyToID("_DekoDaylight");
 
         /// <summary>天気で変えた霧の色（濃い霧ほど、まわりの光を散らして少し明るい灰色に寄る）。</summary>
         public static Color FogColor(EnvironmentPreset p, WeatherLook w)
@@ -39,7 +43,9 @@ namespace DekotoraLegend
         {
             if (p == null) return;
             float fog = Mathf.Clamp01(w.fog);
-            float dim = Mathf.Lerp(1f, OvercastAmbient, Mathf.Clamp01(w.overcast));
+            float overcast = Mathf.Clamp01(w.overcast);
+            float dim = Mathf.Lerp(1f, OvercastAmbient, overcast);
+            float sunScale = Mathf.Lerp(1f, OvercastSun, overcast);
             Color fogColor = FogColor(p, w);
 
             // ---- 空 ----
@@ -57,8 +63,9 @@ namespace DekotoraLegend
                 {
                     sun.transform.rotation = Quaternion.Euler(p.sunElevation, p.sunAzimuth, 0f);
                     sun.color = p.sunColor;
-                    sun.intensity = p.sunIntensity;
+                    sun.intensity = p.sunIntensity * sunScale;
                     sun.shadows = p.sunShadows;
+                    sun.shadowStrength = Mathf.Lerp(1f, OvercastShadow, overcast);
                 }
             }
             RenderSettings.sun = sun != null && p.sunEnabled ? sun : null;
@@ -67,15 +74,20 @@ namespace DekotoraLegend
             // 空のシェーダーへ：太陽（夜は月明かり）の向きと色、霧・曇りの強さ
             Vector3 toSun = Quaternion.Euler(p.sunElevation, p.sunAzimuth, 0f) * Vector3.back;
             Shader.SetGlobalVector(SunDirId, p.sunEnabled ? (Vector4)toSun : new Vector4(0f, -1f, 0f, 0f));
-            Shader.SetGlobalColor(SunColorId, p.sunEnabled ? p.sunColor * p.sunIntensity : Color.black);
+            Shader.SetGlobalColor(SunColorId, p.sunEnabled ? p.sunColor * (p.sunIntensity * sunScale) : Color.black);
+            Shader.SetGlobalFloat(DaylightId, p.daylight);   // 遠くの山（FarTerrain）が昼・夜の色を決める
             Shader.SetGlobalFloat(SkyFogId, fog);
             Shader.SetGlobalFloat(SkyOvercastId, Mathf.Clamp01(w.overcast));
 
             // ---- まわりの明るさ ----
             RenderSettings.ambientMode = p.ambientMode;
-            RenderSettings.ambientSkyColor = p.ambientSky * dim;
-            RenderSettings.ambientEquatorColor = p.ambientEquator * dim;
-            RenderSettings.ambientGroundColor = p.ambientGround * dim;
+            // 曇りは空・横・地面の明るさの差を縮める（雲の下では、どの向きからも同じような灰色の光が来る）
+            Color flat = (p.ambientSky + p.ambientEquator + p.ambientGround) / 3f;
+            flat = new Color(flat.grayscale, flat.grayscale, flat.grayscale * 1.02f);
+            float fl = overcast * OvercastFlatten;
+            RenderSettings.ambientSkyColor = Color.Lerp(p.ambientSky, flat, fl) * dim;
+            RenderSettings.ambientEquatorColor = Color.Lerp(p.ambientEquator, flat, fl) * dim;
+            RenderSettings.ambientGroundColor = Color.Lerp(p.ambientGround, flat, fl) * dim;
 
             // ---- 霧 ----
             RenderSettings.fog = p.fog;
@@ -123,9 +135,23 @@ namespace DekotoraLegend
                 }
             }
             else if (p.reflection == EnvironmentPreset.Reflection.Cubemap) reflection = p.cubemap;   // アセットならエディタでも使える
+            // 映り込みも空も無い（屋内）なら、真っ黒を映す。何もしないと、シーンに残っている Unity の最初の空（明るい水色）が
+            // 反射プローブの外（と、プローブの縁）のつやのある床やメッキに映り、床が白っぽい水色に見える
+            if (reflection == null && p.skybox == null && !preview) reflection = Black();
             RenderSettings.defaultReflectionMode = reflection != null ? DefaultReflectionMode.Custom : DefaultReflectionMode.Skybox;
             RenderSettings.customReflectionTexture = reflection;
             RenderSettings.reflectionIntensity = p.reflectionIntensity;
+        }
+
+        static Cubemap Black()
+        {
+            if (black != null) return black;
+            black = new Cubemap(4, TextureFormat.RGBA32, false) { name = "BlackReflection" };
+            Color[] px = new Color[16];
+            for (int i = 0; i < px.Length; i++) px[i] = Color.black;
+            for (int f = 0; f < 6; f++) black.SetPixels(px, (CubemapFace)f);
+            black.Apply(false, true);
+            return black;
         }
 
         /// <summary>カメラの背景を、空（skybox）かプリセットの色の塗りつぶしにする（濃い霧なら塗りつぶしの色を霧の色に寄せる）。</summary>

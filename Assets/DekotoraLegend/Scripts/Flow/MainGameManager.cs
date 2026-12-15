@@ -1,5 +1,8 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 
 namespace DekotoraLegend
@@ -45,6 +48,22 @@ namespace DekotoraLegend
 
         public bool Loading { get; private set; }
 
+        /// <summary>車庫の一覧から選んだ、見に行くリプレイ（走行のシーンがこれを見て、走らずに再生する）。</summary>
+        public ReplayData PendingReplay { get; set; }
+
+        /// <summary>保存したリプレイを見に行く（走行のシーンを同じ依頼で組み立てて再生し、終えたら車庫へ戻る）。</summary>
+        public void WatchReplay(ReplayData data)
+        {
+            if (data == null || Loading) return;
+            PendingReplay = data;
+            GoTo(GameScenes.DriveTown);
+        }
+
+        /// <summary>ノベルを流しているあいだ true（このあいだ、シーンの側は操作を受けない）。</summary>
+        public bool NovelPlaying { get; private set; }
+
+        NovelScreen novelScreen;       // ノベルの画面（プレハブが無ければノベルは飛ばす）
+        bool novelScreenTried;
         LoadingScreen loadingScreen;   // シーンを切り替えるあいだに出す画面（プレハブが無ければ黒いフェード）
         bool loadingScreenTried;
         float fade;          // 0：見える 1：真っ暗（ロード画面が無いときだけ使う）
@@ -58,19 +77,25 @@ namespace DekotoraLegend
             SyncGarageParts();
             Job = null;
             LastResult = null;
-            RollWeather();
+            State.day = 0;
+            State.weather = State.AreaWeather(AreaCatalog.HomeId);
         }
 
-        /// <summary>今夜の天気を決める（雨・雪の夜は報酬が上がるが、路面が滑り、荷崩れしやすい。雨上がり・霧は見え方だけ）。</summary>
-        public void RollWeather()
+        /// <summary>
+        /// 次の夜へ（車庫に戻るたび）。1日進み、エリアごとの天気が週間の天気（AreaData.week）で切り替わる。
+        /// 車庫ではいつものエリアの天気にする（雨・雪の夜は報酬が上がるが、路面が滑り、荷崩れしやすい。雨上がり・霧は見え方だけ）。
+        /// </summary>
+        public void NextNight()
         {
-            State.weather = Weather.Roll();
+            State.day++;
+            State.weather = State.AreaWeather(AreaCatalog.HomeId);
         }
 
         /// <summary>仕事を受けて、積み込みの決め方を記録する。</summary>
         public void AcceptJob(JobDef job, LoadBalance balance, bool strapped)
         {
             Job = job;
+            if (job != null) State.weather = job.weather;   // 走る所（依頼のエリア）の今夜の天気
             Balance = balance;
             Strapped = strapped;
         }
@@ -167,6 +192,126 @@ namespace DekotoraLegend
             }
             else yield return Fade(0f, 0.45f);
             Loading = false;
+        }
+
+        // =====================================================================
+        // ノベル
+        // =====================================================================
+        /// <summary>ノベルの画面（初めて使うときにプレハブから作り、シーンをまたいで使い回す）。</summary>
+        public NovelScreen GetNovelScreen()
+        {
+            if (novelScreen != null || novelScreenTried) return novelScreen;
+            novelScreenTried = true;
+            NovelScreen prefab = Resources.Load<NovelScreen>(NovelScreen.ResourcePath);
+            if (prefab == null)
+            {
+                Debug.LogWarning("[MainGameManager] ノベルの画面のプレハブ（Resources/" + NovelScreen.ResourcePath + "）がありません。"
+                    + "メニュー「デコトラ・レジェンド → ノベル → ノベル画面を作る」で作れます。今はノベルを飛ばします。");
+                return null;
+            }
+            novelScreen = Instantiate(prefab, transform);
+            novelScreen.gameObject.SetActive(false);
+            return novelScreen;
+        }
+
+        /// <summary>
+        /// きっかけを順に見て、条件に合うノベルのイベントを流す（1つのきっかけで1つまで）。
+        /// 流すものが無ければ、すぐ onDone を呼ぶ。
+        /// pauseWorld：走行中など、流しているあいだゲームの時間と音を止める。
+        /// エンディング（終わったらタイトルへ）のイベントを流したときは onDone を呼ばずにタイトルへ移る。
+        /// </summary>
+        public void PlayNovels(IList<NovelTiming> timings, NovelContext ctx, Action onDone, bool pauseWorld = false)
+        {
+            bool any = false;
+            foreach (NovelTiming t in timings)
+                if (NovelDirector.Pick(t, State, ctx) != null) { any = true; break; }
+            if (!any || NovelPlaying || GetNovelScreen() == null)
+            {
+                if (onDone != null) onDone();
+                return;
+            }
+            StartCoroutine(NovelRoutine(timings, ctx, onDone, pauseWorld));
+        }
+
+        public void PlayNovel(NovelTiming timing, NovelContext ctx, Action onDone, bool pauseWorld = false)
+        {
+            PlayNovels(new[] { timing }, ctx, onDone, pauseWorld);
+        }
+
+        /// <summary>台本を1本そのまま流す（オープニングのシーンなど、イベントを通さないとき）。</summary>
+        public void PlayScript(NovelScript script, Action onDone, bool pauseWorld = false)
+        {
+            if (script == null || NovelPlaying || GetNovelScreen() == null)
+            {
+                if (onDone != null) onDone();
+                return;
+            }
+            StartCoroutine(NovelRoutine(null, null, onDone, pauseWorld, script));
+        }
+
+        /// <summary>流しているノベルを最後まで飛ばす（今の台本の残りを読まずに終える）。</summary>
+        public void SkipNovel()
+        {
+            if (NovelPlaying && novelScreen != null) novelScreen.Abort();
+        }
+
+        IEnumerator NovelRoutine(IList<NovelTiming> timings, NovelContext ctx, Action onDone, bool pauseWorld, NovelScript single = null)
+        {
+            NovelPlaying = true;
+            bool menuBefore = GameInput.MenuMode;
+            GameInput.MenuMode = true;
+            // 後ろの画面のボタンが、Enter や A で押されないようにする
+            GameObject selectedBefore = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
+            float timeScaleBefore = Time.timeScale;
+            if (pauseWorld)
+            {
+                Time.timeScale = 0f;
+                AudioListener.pause = true;
+            }
+
+            while (Loading) yield return null;   // ロード画面が消えてから始める
+
+            NovelScreen screen = GetNovelScreen();
+            bool opened = false, toTitle = false;
+            if (single != null)
+            {
+                yield return screen.Open();
+                opened = true;
+                yield return screen.Play(single);
+            }
+            if (timings != null) foreach (NovelTiming t in timings)
+            {
+                NovelEvent ev = NovelDirector.Pick(t, State, ctx);
+                if (ev == null) continue;
+                if (!opened) { yield return screen.Open(); opened = true; }
+                State.story.MarkSeen(ev.Id);
+                yield return screen.Play(ev.script);
+                State.story.Set(ev.setFlag);
+                if (ev.after == NovelAfter.GoToTitle) { toTitle = true; break; }
+            }
+            if (opened && !toTitle) yield return screen.Close();
+
+            if (pauseWorld)
+            {
+                Time.timeScale = timeScaleBefore;
+                AudioListener.pause = false;
+            }
+            GameInput.MenuMode = menuBefore;
+            if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject == null && selectedBefore != null)
+                EventSystem.current.SetSelectedGameObject(selectedBefore);
+            NovelPlaying = false;
+
+            if (toTitle)
+            {
+                ClearJob();
+                GoTo(GameScenes.Title);
+                // ロード画面（ノベルの画面より手前）が出きってから、ノベルの画面を片付ける
+                float until = Time.unscaledTime + 1f;
+                while (Loading && Time.unscaledTime < until) yield return null;
+                if (screen != null) screen.gameObject.SetActive(false);
+            }
+            else if (onDone != null) onDone();
         }
 
         IEnumerator Fade(float to, float seconds)

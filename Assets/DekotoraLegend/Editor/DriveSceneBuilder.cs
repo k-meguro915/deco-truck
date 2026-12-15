@@ -75,6 +75,7 @@ public static class DriveSceneBuilder
             added |= EnsureDigitaco(canvasGo, controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
+            added |= EnsureReplay(canvasGo, controller);
             if (added) changed = true;
             else Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
             Selection.activeGameObject = canvasGo;
@@ -82,6 +83,7 @@ public static class DriveSceneBuilder
         else
         {
             BuildCanvas(scene, controller);
+            EnsureReplay(UiFactory.FindRoot(scene, CanvasName), controller);
             changed = true;
         }
 
@@ -93,7 +95,8 @@ public static class DriveSceneBuilder
     // =====================================================================
     // 環境・カメラ・月
     // =====================================================================
-    static void SetupCamera(Camera c)
+    /// <summary>夜の屋外のカメラの設定（オープニングのシーンでも使う）。</summary>
+    internal static void SetupCamera(Camera c)
     {
         c.clearFlags = CameraClearFlags.SolidColor;
         c.backgroundColor = NightSky;
@@ -113,7 +116,7 @@ public static class DriveSceneBuilder
         if (p != null) p.SetValue(data, true, null);
     }
 
-    static GameObject BuildMoonlight(Scene scene)
+    internal static GameObject BuildMoonlight(Scene scene)
     {
         GameObject go = new GameObject("Moonlight");
         SceneManager.MoveGameObjectToScene(go, scene);
@@ -126,7 +129,7 @@ public static class DriveSceneBuilder
         return go;
     }
 
-    static GameObject BuildMoon(Scene scene)
+    internal static GameObject BuildMoon(Scene scene)
     {
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         go.name = "Moon";
@@ -734,6 +737,138 @@ public static class DriveSceneBuilder
     /// <summary>
     /// 横長だった古いサイドミラーの枠を縦長にし、下へ寄せる。右下の操作説明は右ミラーの上へ動かす。変えたら true。
     /// </summary>
+    // =====================================================================
+    // リプレイ（結果の画面の「リプレイを見る」と、再生中の下の帯）
+    // =====================================================================
+    /// <summary>結果の画面の「リプレイを見る」ボタンと、リプレイの下の帯（ReplayPanel）が無ければ作る。作ったら true。</summary>
+    static bool EnsureReplay(GameObject canvasGo, DriveScene controller)
+    {
+        if (canvasGo == null) return false;
+        bool changed = false;
+        SerializedObject so = new SerializedObject(controller);
+
+        Transform box = canvasGo.transform.Find("ResultPanel/ResultBox");
+        if (box != null && box.Find("ReplayButton") == null)
+        {
+            UnityEngine.UI.Button replay = UiFactory.Button("ReplayButton", box, "リプレイを見る", 56f, 28);
+            Transform back = box.Find("BackButton");
+            if (back != null) replay.transform.SetSiblingIndex(back.GetSiblingIndex());
+            UnityEventTools.AddPersistentListener(replay.onClick, controller.StartReplay);
+            changed = true;
+        }
+        if (box != null && box.Find("SaveReplayButton") == null)
+        {
+            UnityEngine.UI.Button save = UiFactory.Button("SaveReplayButton", box, "リプレイを保存", 48f, 24);
+            Transform back = box.Find("BackButton");
+            if (back != null) save.transform.SetSiblingIndex(back.GetSiblingIndex());
+            UnityEventTools.AddPersistentListener(save.onClick, controller.SaveReplay);
+            UiFactory.SetRef(so, "replaySaveButton", save);
+            changed = true;
+        }
+
+        Transform panel = canvasGo.transform.Find("ReplayPanel");
+        if (panel == null)
+        {
+            ReplayView view = BuildReplayPanel(canvasGo.transform, controller);
+            UiFactory.SetRef(so, "replayView", view);
+            changed = true;
+        }
+        else if (LayoutReplayTop(panel)) changed = true;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        return changed;
+    }
+
+    /// <summary>
+    /// 上の行の視点と状態（状態の後ろに画角・傾き・ぼかしを出すので広く取る）。前の版の帯も並べ直す。変えたら true。
+    /// </summary>
+    static bool LayoutReplayTop(Transform panel)
+    {
+        bool changed = false;
+        changed |= PlaceTop(panel.Find("ViewText"), 230f, 290f);
+        changed |= PlaceTop(panel.Find("StateText"), 530f, 570f);
+        return changed;
+    }
+
+    static bool PlaceTop(Transform t, float x, float w)
+    {
+        RectTransform rt = t as RectTransform;
+        if (rt == null) return false;
+        Vector2 pos = new Vector2(x, -14f), size = new Vector2(w, 40f);
+        if (rt.anchoredPosition == pos && rt.sizeDelta == size) return false;
+        UiFactory.Anchor(rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), pos, size);
+        return true;
+    }
+
+    /// <summary>リプレイの下の帯：左に視点と時間、真ん中に再生バー、右にボタン、その下に操作説明。</summary>
+    static ReplayView BuildReplayPanel(Transform canvas, DriveScene controller)
+    {
+        const float H = 150f;
+        RectTransform panel = UiFactory.Child("ReplayPanel", canvas);
+        UiFactory.AnchorOffsets(panel, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, H));
+        UiFactory.Fill(panel, new Color(0.02f, 0.02f, 0.04f, 0.72f));
+        ReplayView view = panel.gameObject.AddComponent<ReplayView>();
+
+        Color accent = new Color(1f, 0.7f, 0.28f);
+        Text title = UiFactory.Label("TitleText", panel, "● リプレイ", 26, FontStyle.Bold, UiFactory.Accent, TextAnchor.MiddleLeft);
+        UiFactory.Anchor(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -14f), new Vector2(200f, 40f));
+        Text viewText = UiFactory.Label("ViewText", panel, "視点：追走", 26, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft);
+        Text stateText = UiFactory.Label("StateText", panel, "再生中　×1", 26, FontStyle.Bold, accent, TextAnchor.MiddleLeft);
+        LayoutReplayTop(panel);
+        Text timeText = UiFactory.Label("TimeText", panel, "0:00 / 0:00", 26, FontStyle.Bold, Color.white, TextAnchor.MiddleRight);
+        UiFactory.Anchor(timeText.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-560f, -14f), new Vector2(260f, 40f));
+
+        // ---- 再生バー ----
+        RectTransform seekRt = UiFactory.Child("Seek", panel);
+        UiFactory.AnchorOffsets(seekRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(40f, -86f), new Vector2(-560f, -62f));
+        UnityEngine.UI.Image bg = UiFactory.Fill(seekRt, new Color(0.16f, 0.17f, 0.24f), true);
+        bg.raycastTarget = true;   // バーのどこを押しても飛べるように
+        RectTransform fillArea = UiFactory.Child("FillArea", seekRt);
+        UiFactory.Stretch(fillArea);
+        RectTransform fill = UiFactory.Child("Fill", fillArea);
+        UiFactory.Stretch(fill);
+        UiFactory.Fill(fill, UiFactory.Accent, true);
+        RectTransform handleArea = UiFactory.Child("HandleArea", seekRt);
+        UiFactory.AnchorOffsets(handleArea, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(10f, 0f), new Vector2(-10f, 0f));
+        RectTransform handle = UiFactory.Child("Handle", handleArea);
+        UiFactory.Anchor(handle, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(20f, 16f));
+        UnityEngine.UI.Image knob = UiFactory.Fill(handle, Color.white, true);
+        knob.raycastTarget = true;
+        UnityEngine.UI.Slider slider = seekRt.gameObject.AddComponent<UnityEngine.UI.Slider>();
+        slider.fillRect = fill;
+        slider.handleRect = handle;
+        slider.targetGraphic = knob;
+        slider.direction = UnityEngine.UI.Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };   // 十字キーは再生の操作に使う
+
+        // ---- ボタン（右）----
+        UnityEngine.UI.Button play = UiFactory.Button("PlayButton", panel, "一時停止", 56f, 26);
+        UiFactory.Anchor((RectTransform)play.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-300f, -18f), new Vector2(220f, 56f));
+        play.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+        UnityEventTools.AddPersistentListener(play.onClick, controller.ToggleReplayPlay);
+        UnityEngine.UI.Button end = UiFactory.Button("EndButton", panel, "リプレイを終わる", 56f, 26);
+        UiFactory.Anchor((RectTransform)end.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -18f), new Vector2(240f, 56f));
+        end.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+        UnityEventTools.AddPersistentListener(end.onClick, controller.EndReplay);
+
+        // ---- 操作説明（下）----
+        Text help = UiFactory.Label("HelpText", panel, "Space：再生・一時停止", UiFactory.SmallSize, FontStyle.Normal, UiFactory.SmallColor, TextAnchor.UpperLeft);
+        UiFactory.AnchorOffsets(help.rectTransform, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(40f, 6f), new Vector2(-40f, 56f));
+
+        SerializedObject vs = new SerializedObject(view);
+        UiFactory.SetRef(vs, "seek", slider);
+        UiFactory.SetRef(vs, "timeText", timeText);
+        UiFactory.SetRef(vs, "stateText", stateText);
+        UiFactory.SetRef(vs, "viewText", viewText);
+        UiFactory.SetRef(vs, "helpText", help);
+        UiFactory.SetRef(vs, "playLabel", play.GetComponentInChildren<Text>());
+        vs.ApplyModifiedPropertiesWithoutUndo();
+
+        panel.gameObject.SetActive(false);   // 再生中だけ DriveScene が出す
+        return view;
+    }
+
     static bool EnsureMirrorShape(GameObject canvasGo)
     {
         Vector2 frameSize = MirrorView + new Vector2(18f, 18f);   // Framed の縁の分

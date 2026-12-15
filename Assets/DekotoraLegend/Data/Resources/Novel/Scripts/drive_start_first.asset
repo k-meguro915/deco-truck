@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 28ccd7524ef28914fa8ff50610a1c9f2, type: 3}
+  m_Name: drive_start_first
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.NovelScript
+  lines:
+  - speakerName: "\u914D\u8ECA\u4FC2\u30FB\u677E\u7530"
+    text: "\u521D\u4FBF\u3060\u306A\u3002\u7D0D\u671F\u306F\u5B88\u308C\u3001\u8377\u7269\u306F\u63FA\u3089\u3059\u306A\u3002\u305D\u308C\u3060\u3051\u3060\u3002"
+    background: {fileID: 0}
+    portrait: {fileID: 0}
+    hidePortrait: 0
+    clearBackground: 0
+    cue: 
+  - speakerName: "\u914D\u8ECA\u4FC2\u30FB\u677E\u7530"
+    text: "\u30A6\u30A4\u30F3\u30AB\u30FC\u306F\u65E9\u3081\u306B\u51FA\u305B\u3002\u9053\u306F\u307F\u3093\u306A\u3067\u4F7F\u3046\u3082\u3093\u3060\u3002"
+    background: {fileID: 0}
+    portrait: {fileID: 0}
+    hidePortrait: 0
+    clearBackground: 0
+    cue: 
+  - speakerName: "\u6D6A\u82B1\u4E38"
+    text: "\u65B0\u5165\u308A\u304B\uFF01 \u7121\u7DDA\u3067\u805E\u3044\u3068\u308B\u3067\u3002\u56F0\u3063\u305F\u3089\u547C\u3073\u3084\u3002"
+    background: {fileID: 0}
+    portrait: {fileID: 0}
+    hidePortrait: 0
+    clearBackground: 0
+    cue: 

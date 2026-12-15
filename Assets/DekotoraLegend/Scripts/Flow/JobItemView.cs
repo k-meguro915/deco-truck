@@ -53,7 +53,7 @@ namespace DekotoraLegend
         /// <summary>依頼の中身を出す。locked なら受けられない（ボタンの代わりに解放の条件を出す）。</summary>
         public void Show(JobDef j, PlayerState s, bool locked)
         {
-            string rain = s.raining ? "　<size=20><color=#8ec9ff>" + Weather.NameOf(s.weather) + " 報酬" + Tuning.RainRewardRate.ToString("F1") + "倍</color></size>" : "";
+            string rain = j.raining ? "　<size=20><color=#8ec9ff>" + Weather.NameOf(j.weather) + " 報酬" + Tuning.RainRewardRate.ToString("F1") + "倍</color></size>" : "";
             if (titleText != null) titleText.text = j.name + rain;
             if (rewardText != null) rewardText.text = FlowUI.Yen(j.reward);
             if (penaltyText != null) penaltyText.text = "違約金 " + FlowUI.Yen(j.penalty);

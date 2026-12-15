@@ -37,6 +37,38 @@ namespace DekotoraLegend
         Material tailMat;
         bool braking;
 
+        /// <summary>ブレーキランプが点いているか（リプレイの記録に使う）。</summary>
+        public bool Braking { get { return braking; } }
+
+        // ---- リプレイの再生：走らせずに、記録の位置に置く ----
+        public void BeginReplay()
+        {
+            running = false;
+            if (body != null) body.interpolation = RigidbodyInterpolation.None;
+        }
+
+        public void EndReplay()
+        {
+            if (body != null) body.interpolation = RigidbodyInterpolation.Interpolate;
+            running = false;   // 走り終えた後なので、走らせ直さない
+        }
+
+        public void ApplyReplay(Vector3 pos, Quaternion rot, bool active, bool brake)
+        {
+            if (gameObject.activeSelf != active) gameObject.SetActive(active);
+            if (!active) return;
+            transform.SetPositionAndRotation(pos, rot);
+            if (body != null) { body.position = pos; body.rotation = rot; }
+            SetBrakeLamp(brake);
+        }
+
+        void SetBrakeLamp(bool on)
+        {
+            if (tailMat == null || on == braking || !tailMat.HasProperty("_EmissionColor")) return;
+            braking = on;
+            tailMat.SetColor("_EmissionColor", new Color(1f, 0.05f, 0.03f) * (braking ? 9f : 2.5f));
+        }
+
         static GameObject carsPrefab;
         static bool triedLoad;
 
@@ -279,11 +311,7 @@ namespace DekotoraLegend
             float rate = target < speed ? 9f : 3f;
             bool nowBraking = target < speed - 0.5f || (speed < 0.5f && target < 1f);
             speed = Mathf.MoveTowards(speed, target, rate * Time.fixedDeltaTime);
-            if (tailMat != null && nowBraking != braking && tailMat.HasProperty("_EmissionColor"))
-            {
-                braking = nowBraking;
-                tailMat.SetColor("_EmissionColor", new Color(1f, 0.05f, 0.03f) * (braking ? 9f : 2.5f));
-            }
+            SetBrakeLamp(nowBraking);
 
             float remaining = speed * Time.fixedDeltaTime;
             Vector3 pos = body.position;

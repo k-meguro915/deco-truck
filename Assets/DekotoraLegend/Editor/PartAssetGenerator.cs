@@ -9,7 +9,7 @@ using UnityEngine;
 [InitializeOnLoad]
 public static class PartAssetGenerator
 {
-    const string Folder = "Assets/DekotoraLegend/Resources/Parts";
+    const string Folder = "Assets/DekotoraLegend/Data/Resources/Parts";
 
     static PartAssetGenerator()
     {

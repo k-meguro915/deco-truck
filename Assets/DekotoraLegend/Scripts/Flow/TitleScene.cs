@@ -32,13 +32,13 @@ namespace DekotoraLegend
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(firstSelected.gameObject);
         }
 
-        /// <summary>はじめる：新しいプレイで車庫へ。</summary>
+        /// <summary>はじめる：新しいプレイで、オープニング（Opening シーン）を通って車庫へ。</summary>
         public void StartGame()
         {
             MainGameManager gm = MainGameManager.Instance;
             if (gm.Loading) return;
             gm.NewGame();
-            gm.GoTo(GameScenes.Garage);
+            gm.GoTo(GameScenes.Opening);
         }
 
         /// <summary>続きから：セーブを入れたときに作る。</summary>

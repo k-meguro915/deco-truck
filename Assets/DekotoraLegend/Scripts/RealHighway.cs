@@ -1941,15 +1941,8 @@ namespace DekotoraLegend
             if (sh == null) sh = Resources.Load<Shader>("Shaders/FarTerrain");
             if (sh == null) return;
             Material mat = new Material(sh);
-            mat.SetColor("_SkyColor", RenderSettings.fogColor);
-            // 昼は山の色と陰影を付け、遠くほど空の色に溶かす
-            mat.SetFloat("_Day", TimeOfDay.Daylight > 0f ? 1f : 0f);
-            mat.SetFloat("_HazeFar", TimeOfDay.IsDay ? 14000f : 7000f);
-            if (RenderSettings.sun != null)
-            {
-                mat.SetVector("_SunDir", -RenderSettings.sun.transform.forward);
-                mat.SetColor("_SunColor", RenderSettings.sun.color * Mathf.Min(1.2f, RenderSettings.sun.intensity * 0.7f));
-            }
+            // 昼は山の色と陰影を付け、遠くほど空の色に溶かす。昼・夜・太陽・空の色は、環境の共通の値をシェーダーが読む
+            mat.SetFloat("_HazeFar", 7000f);   // 夜の霞の距離（昼はシェーダーで 2 倍）
             Transform far = new GameObject("FarTerrain").transform;
             far.SetParent(root, false);
 

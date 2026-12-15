@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DekotoraLegend
 {
@@ -44,6 +44,14 @@ namespace DekotoraLegend
         public const float AfterRainChance = 0.15f, FogChance = 0.1f, SnowChance = 0.05f;
 
         public static string NameOf(WeatherKind k) { return Names[(int)k]; }
+
+        /// <summary>曜日（ゲームの1日目が月曜。エリアの週間の天気はこの順に持つ）。</summary>
+        public static readonly string[] Weekdays = { "月", "火", "水", "木", "金", "土", "日" };
+
+        /// <summary>その日（0 から数える）の曜日の番号（0 が月曜）。</summary>
+        public static int WeekdayOf(int day) { return ((day % 7) + 7) % 7; }
+
+        public static string WeekdayName(int day) { return Weekdays[WeekdayOf(day)]; }
 
         /// <summary>雨・雪が降っているか（遊びに効く天気）。</summary>
         public static bool Falls(WeatherKind k) { return k == WeatherKind.Rain || k == WeatherKind.Snow; }

@@ -34,13 +34,16 @@ public static class HighwayDebugMenu
     [MenuItem("デコトラ・レジェンド/依頼/確認用：信頼と人気を -20（再生中）", true)]
     static bool PlayingOnly() { return Application.isPlaying; }
 
-    /// <summary>信頼と評判（人気に足される）を変える。人気は見た目の分もあるので、評判だけを動かす。</summary>
+    /// <summary>
+    /// 信頼と評判（人気に足される）を変える。人気は見た目の分もあるので、評判だけを動かす。
+    /// エリアごとに持つので、最初に開くエリア（東京）の分を動かす。
+    /// </summary>
     static void Add(int d)
     {
         PlayerState s = MainGameManager.Instance.State;
         if (s == null) return;
-        s.trust = Mathf.Max(0, s.trust + d);
-        s.fame = Mathf.Max(0, s.fame + d);
+        s.AddTrust(AreaCatalog.HomeId, d);
+        s.AddFame(AreaCatalog.HomeId, d);
         Debug.Log("[HighwayDebugMenu] 信頼 " + s.trust + "・人気 " + s.Popularity + "（依頼一覧を開き直すと反映）");
     }
 }

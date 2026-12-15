@@ -54,6 +54,7 @@ namespace DekotoraLegend
     /// ゲーム中に受ける依頼1件（その夜の条件を入れたもの）。元のデータは JobData（Resources/Jobs のアセット）で、
     /// JobGenerator が作る。走行・精算はこれを使う。
     /// </summary>
+    [System.Serializable]   // リプレイのファイルに入れる
     public class JobDef
     {
         public string id;               // 元の JobData の ID（高速の便は区間から作る）
@@ -67,6 +68,7 @@ namespace DekotoraLegend
         public int penalty;            // 荷物が全損したときの違約金
         public int requiredPopularity; // 受注に必要な人気
         public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）
+        public string areaId = AreaDefaults.Home;   // 依頼のエリアの ID（AreaData。依頼一覧のタブ）
 
         // ---- 実在の高速道路の長距離便 ----
         public bool highway;            // true なら下の路線・IC で走る
@@ -75,6 +77,9 @@ namespace DekotoraLegend
         public string destLabel;        // 届け先の表示名
         public string destPlace;
         public float realKm;            // 実際の距離（km）
+        public WeatherKind weather;     // 依頼のエリアの今夜の天気（一覧を作るときに入れる）
+        /// <summary>雨か雪の夜の依頼か（報酬が上がり、路面が滑り、荷崩れしやすい）。</summary>
+        public bool raining { get { return Weather.Falls(weather); } }
 
         /// <summary>同じ中身の写し（雨の夜の条件などを入れるとき、元を変えないため）。</summary>
         public JobDef Clone() { return (JobDef)MemberwiseClone(); }
@@ -98,7 +103,7 @@ namespace DekotoraLegend
         public const int StrapPrice = 5000;
         public const int RestPrice = 3000;
 
-        public const int StartMoney = 3000000;   // テストプレイ用に多め（本来は 150000）
+        public const int StartMoney = 150000;
         public const float StartFuel = 18f;
 
         public const float FatiguePerSecond = 1f / 6f;
@@ -113,42 +118,122 @@ namespace DekotoraLegend
         public const int ChapterClearTrust = 15;
     }
 
+    /// <summary>
+    /// エリア1つの進み具合（信頼と評判）。エリアの ID（AreaData のファイル名）で引く。
+    /// セーブではこのまま書き出す（JsonUtility で読み書きできる形）。エリアのアセットが消えても、ID ごと残しておく。
+    /// </summary>
+    [System.Serializable]
+    public class AreaProgress
+    {
+        public string areaId = "";
+        /// <summary>このエリアの信頼（0 より下がらない）。プレイヤーの信頼は全エリアの合計。</summary>
+        public int trust;
+        /// <summary>このエリアでの評判（配送実績。このエリアの人気に足される）。</summary>
+        public int fame;
+    }
+
     /// <summary>プレイヤーの進行状態（プレイ中のみ保持。セーブはまだない）。</summary>
     public class PlayerState
     {
-        public int money = Tuning.StartMoney;
-        /// <summary>信頼。下限は 0（マイナスにはならない。失敗が続いても町の依頼は受けられる）。</summary>
+        /// <summary>所持金。0 より下には減らない（足りないときの払い方は、まだ決めていない。足りない分は払わずに済む）。</summary>
+        public int money { get { return moneyValue; } set { moneyValue = Mathf.Max(0, value); } }
+        [SerializeField] int moneyValue = Tuning.StartMoney;
+        // ---- エリアごとの信頼・評判 ----
+        [SerializeField] List<AreaProgress> areaProgress = new List<AreaProgress>();
+
+        /// <summary>エリアごとの進み具合（セーブ用。まだ配送していないエリアは入っていないこともある）。</summary>
+        public IReadOnlyList<AreaProgress> AreaProgressList { get { return areaProgress; } }
+
+        /// <summary>エリアの進み具合（無ければ作る）。</summary>
+        public AreaProgress Area(string areaId)
+        {
+            string id = AreaCatalog.Resolve(areaId);
+            foreach (AreaProgress p in areaProgress)
+                if (p.areaId == id) return p;
+            AreaProgress n = new AreaProgress { areaId = id };
+            areaProgress.Add(n);
+            return n;
+        }
+
+        public int AreaTrust(string areaId) { return Area(areaId).trust; }
+        public int AreaFame(string areaId) { return Area(areaId).fame; }
+
+        /// <summary>そのエリアの人気（見た目のかっこよさ＋そのエリアでの評判）。</summary>
+        public int AreaPopularity(string areaId) { return Looks + AreaFame(areaId); }
+
+        /// <summary>エリアの信頼を増やす・減らす（0 より下げない）。実際に変わった分を返す。</summary>
+        public int AddTrust(string areaId, int delta)
+        {
+            AreaProgress p = Area(areaId);
+            int before = p.trust;
+            p.trust = Mathf.Max(0, p.trust + delta);
+            return p.trust - before;
+        }
+
+        /// <summary>エリアの評判を増やす・減らす（0 より下げない）。実際に変わった分を返す。</summary>
+        public int AddFame(string areaId, int delta)
+        {
+            AreaProgress p = Area(areaId);
+            int before = p.fame;
+            p.fame = Mathf.Max(0, p.fame + delta);
+            return p.fame - before;
+        }
+
+        /// <summary>信頼（全エリアの合計。出発IC の解放・章の目標・ノベルの条件に使う）。</summary>
         public int trust
         {
-            get { return trustValue; }
-            set { trustValue = Mathf.Max(0, value); }
+            get { int t = 0; foreach (AreaProgress p in areaProgress) t += p.trust; return t; }
         }
-        int trustValue = 0;
-        public int fame = 0;         // 配送実績で積み上がる評判（人気に加算）
+
+        /// <summary>評判（全エリアの合計。人気に加算）。</summary>
+        public int fame
+        {
+            get { int f = 0; foreach (AreaProgress p in areaProgress) f += p.fame; return f; }
+        }
         public float fuel = Tuning.StartFuel;
         public float damage = 0f;    // 車両損傷 0-100
         public float fatigue = 0f;   // 疲労 0-100
         public int deliveries = 0;
+        /// <summary>届け終えた依頼の ID（エリアの依頼数「クリア / 上限」に使う。セーブ用にリストで持つ）。</summary>
+        [SerializeField] List<string> clearedJobs = new List<string>();
+        public void MarkCleared(string jobId) { if (!string.IsNullOrEmpty(jobId) && !clearedJobs.Contains(jobId)) clearedJobs.Add(jobId); }
+        public bool HasCleared(string jobId) { return !string.IsNullOrEmpty(jobId) && clearedJobs.Contains(jobId); }
         public bool chapterCleared = false;
+        /// <summary>物語の進み具合（見たノベルのイベントとフラグ）。</summary>
+        public readonly StoryState story = new StoryState();
 
         // 銀河丸との勝負の成績
         public int rivalWins = 0;
         public int rivalLosses = 0;
         public int rivalStreak = 0;          // いまの連勝数
-        public WeatherKind weather = WeatherKind.Clear;   // 今夜の天気（案件選択に戻るたびに決まる）
+        /// <summary>
+        /// いまいる所の今夜の天気。車庫ではいつものエリア（AreaCatalog.HomeId）、依頼を受けたらその依頼のエリアの天気。
+        /// 走る画面の雨・路面はこれを使う。エリアごとの天気は AreaWeather。
+        /// </summary>
+        public WeatherKind weather = WeatherKind.Clear;
+        /// <summary>何日目か（0 から。ゲームの1日目は月曜）。車庫に戻るたびに1日進み、エリアの天気が切り替わる。</summary>
+        public int day { get { return dayValue; } set { dayValue = Mathf.Max(0, value); } }
+        [SerializeField] int dayValue = 0;
+
+        /// <summary>エリアの、今夜から daysAhead 日あとの夜の天気。</summary>
+        public WeatherKind AreaWeather(string areaId, int daysAhead = 0)
+        {
+            AreaData a = AreaCatalog.Get(AreaCatalog.Resolve(areaId));
+            return a != null ? a.WeatherOn(day + daysAhead) : WeatherKind.Clear;
+        }
         /// <summary>雨か雪が降っているか（報酬が上がり、路面が滑り、荷崩れしやすい）。</summary>
         public bool raining { get { return Weather.Falls(weather); } }
         /// <summary>天気の説明（「今夜の天気：雨」など。降る夜は報酬・滑りやすさも）。</summary>
-        public string WeatherLine
+        public string WeatherLine { get { return WeatherLineOf(weather, "今夜の天気"); } }
+
+        /// <summary>天気の説明（head は「今夜の天気」「東京の今夜の天気」など）。</summary>
+        public static string WeatherLineOf(WeatherKind weather, string head)
         {
-            get
-            {
-                string name = Weather.NameOf(weather);
-                if (raining) return "<color=#8ec9ff>今夜の天気：" + name + "</color>　報酬は" + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
-                if (weather == WeatherKind.Fog) return "<color=#c8d0dc>今夜の天気：霧</color>　見通しが悪い。";
-                if (weather == WeatherKind.AfterRain) return "<color=#9fc4e8>今夜の天気：雨上がり</color>　路面はまだ濡れている。";
-                return "今夜の天気：" + name;
-            }
+            string name = Weather.NameOf(weather);
+            if (Weather.Falls(weather)) return "<color=#8ec9ff>" + head + "：" + name + "</color>　報酬は" + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
+            if (weather == WeatherKind.Fog) return "<color=#c8d0dc>" + head + "：霧</color>　見通しが悪い。";
+            if (weather == WeatherKind.AfterRain) return "<color=#9fc4e8>" + head + "：雨上がり</color>　路面はまだ濡れている。";
+            return head + "：" + name;
         }
 
         /// <summary>勝ち星に応じた称号（なければ空）。</summary>
@@ -242,6 +327,7 @@ namespace DekotoraLegend
             get { int v = 0; foreach (CustomPart p in equipped.Values) v += p.stats.looks; return v; }
         }
 
+        /// <summary>人気（見た目＋全エリアの評判）。依頼の解放などエリアで決まるものは AreaPopularity。</summary>
         public int Popularity { get { return Looks + fame; } }
 
         public float DecoMassKg

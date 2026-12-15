@@ -16,6 +16,8 @@ namespace DekotoraLegend
     {
         public Transform target;
         public Rigidbody targetBody;
+        [Tooltip("リプレイの再生中は、この車の記録の速度で引き方・画角を決める（空なら targetBody）")]
+        public TruckController targetTruck;
         public Camera cam;
         public bool LookingAround { get { return mode == CameraMode.Cabin && (Mathf.Abs(shownYaw) > 5f || Mathf.Abs(shownPitch) > 5f); } }
         public CameraMode mode = CameraMode.Orbit;
@@ -316,7 +318,8 @@ namespace DekotoraLegend
                 if (cutRecheck <= 0f) { cutRecheck = 0.5f; ApplyCabCut(); }
             }
 
-            float speed = (targetBody != null && !targetBody.isKinematic) ? targetBody.linearVelocity.magnitude : 0f;
+            float speed = (targetTruck != null && targetTruck.ReplayDriven) ? targetTruck.Velocity.magnitude
+                : (targetBody != null && !targetBody.isKinematic) ? targetBody.linearVelocity.magnitude : 0f;
             float speed01 = Mathf.Clamp01(speed / TruckController.MaxSpeed);
             float wantFov = BaseFov;
 

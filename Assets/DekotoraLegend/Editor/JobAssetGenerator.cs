@@ -9,18 +9,41 @@ using UnityEngine;
 [InitializeOnLoad]
 public static class JobAssetGenerator
 {
-    const string Folder = "Assets/DekotoraLegend/Resources/" + JobCatalog.ResourceFolder;
-    const string DestFolder = "Assets/DekotoraLegend/Resources/" + DestinationCatalog.ResourceFolder;
+    const string Folder = "Assets/DekotoraLegend/Data/Resources/" + JobCatalog.ResourceFolder;
+    const string DestFolder = "Assets/DekotoraLegend/Data/Resources/" + DestinationCatalog.ResourceFolder;
+    const string AreaFolder = "Assets/DekotoraLegend/Data/Resources/" + AreaCatalog.ResourceFolder;
 
     static JobAssetGenerator()
     {
         EditorApplication.delayCall += () =>
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (AssetDatabase.FindAssets("t:" + nameof(AreaData), new[] { "Assets" }).Length == 0) GenerateAreas();
             if (AssetDatabase.FindAssets("t:" + nameof(DestinationData), new[] { "Assets" }).Length == 0) GenerateDestinations();
             if (AssetDatabase.FindAssets("t:" + nameof(JobData), new[] { "Assets" }).Length == 0) Generate();
             if (AssetDatabase.FindAssets("t:" + nameof(OriginIcTable), new[] { "Assets" }).Length == 0) HighwayAssetTool.EnsureOriginTable();
         };
+    }
+
+    [MenuItem("デコトラ・レジェンド/依頼/エリアの標準アセットを作る")]
+    public static void GenerateAreas()
+    {
+        if (!AssetDatabase.IsValidFolder(AreaFolder))
+        {
+            Directory.CreateDirectory(AreaFolder);
+            AssetDatabase.Refresh();
+        }
+        int made = 0;
+        foreach (AreaData a in AreaDefaults.Create())
+        {
+            string path = AreaFolder + "/" + a.name + ".asset";
+            if (File.Exists(path)) { Object.DestroyImmediate(a); continue; }
+            AssetDatabase.CreateAsset(a, path);
+            made++;
+        }
+        AssetDatabase.SaveAssets();
+        AreaCatalog.Reload();
+        Debug.Log("[JobAssetGenerator] エリアのアセットを " + made + " 個作りました（" + AreaFolder + "）");
     }
 
     [MenuItem("デコトラ・レジェンド/依頼/届け先の標準アセットを作る")]

@@ -66,7 +66,7 @@ namespace DekotoraLegend
             }
 
             if (truck == null || engine == null) return;
-            bool driving = truck.ControlEnabled;
+            bool driving = truck.ControlEnabled || truck.ReplayDriven;
             float speed01 = Mathf.Clamp01(truck.SpeedKmh / 150f);
             float throttle = driving ? truck.ThrottleInput : 0f;
             float wantPitch = 0.7f + speed01 * 1.3f + throttle * 0.25f;

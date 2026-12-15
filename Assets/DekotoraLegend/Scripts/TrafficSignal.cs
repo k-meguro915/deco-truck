@@ -16,6 +16,9 @@ namespace DekotoraLegend
 
         public float offset;
 
+        /// <summary>リプレイの再生中は、記録した時の時刻で色を決める（NaN ならふだんの Time.time）。</summary>
+        public static float ClockOverride = float.NaN;
+
         // 方向ごとの灯器（[青, 黄, 赤] のレンダラー）
         readonly List<Renderer[]>[] heads = { new List<Renderer[]>(), new List<Renderer[]>() };
         readonly int[] shown = { -1, -1 };
@@ -36,7 +39,8 @@ namespace DekotoraLegend
 
         public int State(int axis)
         {
-            float t = Mathf.Repeat(Time.time + offset, Cycle);
+            float now = float.IsNaN(ClockOverride) ? Time.time : ClockOverride;
+            float t = Mathf.Repeat(now + offset, Cycle);
             if (axis == NS)
             {
                 if (t < 13f) return Green;

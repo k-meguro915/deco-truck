@@ -17,7 +17,7 @@ namespace DekotoraLegend
     /// </summary>
     public partial class DriveScene : MonoBehaviour
     {
-        enum Phase { Driving, Paused, Result }
+        enum Phase { Driving, Paused, Result, Replay }
 
         [Header("シーン")]
         [SerializeField] Camera sceneCamera;
@@ -127,6 +127,12 @@ namespace DekotoraLegend
             gm = MainGameManager.Instance;
             state = gm.State;
             job = gm.Job;
+            watching = gm.PendingReplay;   // 車庫の一覧から保存したリプレイを見に来たとき（走らない）
+            if (watching != null)
+            {
+                job = watching.header.job;
+                TimeOfDay.Current = (TimeOfDay.Mode)Mathf.Clamp(watching.header.timeOfDay, 0, 3);   // 組み立ての前に（保存はしない）
+            }
             if (sceneCamera == null) sceneCamera = Camera.main;
             if (timeText == null && meters == null && digitaco == null)
                 Debug.LogWarning("[DriveScene] 走行の UI がありません。メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作ってください。");
@@ -150,16 +156,17 @@ namespace DekotoraLegend
             cam.cam = sceneCamera;
 
             bt.Mark("トラック・ミラー・カメラ");
-            SignPainter painter = SignPainter.Create(transform);
-            painter.Custom = CustomDesign.Load();
+            painter = SignPainter.Create(transform);
+            painter.Custom = watching != null && watching.design != null ? watching.design : CustomDesign.Load();
             styler = TruckStyler.Attach(truck, painter);
-            styler.Apply(gm.Look);
+            styler.Apply(watching != null && watching.header.look != null ? watching.header.look : gm.Look);
             lightShow = DecoLightShow.Attach(truck, styler);
-            DamageEffects.Attach(truck);
+            effects = DamageEffects.Attach(truck);
             photo = PhotoMode.Attach(gameObject, cam, truck, lightShow);
             rainFx = RainFX.Attach(gameObject, truck, sceneCamera);
             signals = TruckSignals.Attach(truck);
-            signals.SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+            signals.SetHorn(watching != null ? WatchedHorn() : state.Equipped<HornPart>(PartCategory.Horn));
+            SetupReplay();
             bt.Mark("デコの見た目・電飾・効果");
             if (job != null && job.highway) EnterHighway();   // 長距離便：町を隠して高速の区間を作る
             bt.Mark("高速の組み立て（EnterHighway）");
@@ -171,12 +178,13 @@ namespace DekotoraLegend
 
             // 時間帯の環境プリセット（空・光・霧・映り込み・画面の仕上げ）・雨・街の明かり（雨はプリセットに重ねるので順番は自由）
             bt.Mark("ナビ・夜の見た目・音");
-            TimeOfDay.Load();
+            if (watching != null) TimeOfDay.Current = (TimeOfDay.Mode)Mathf.Clamp(watching.header.timeOfDay, 0, 3);   // 保存はしない
+            else TimeOfDay.Load();
             if (environment == null) environment = SceneEnvironment.FindOrCreate(sceneCamera, mainLight, moon);
             else environment.Bind(sceneCamera, mainLight, moon);
             EnvironmentPreset preset = TimeOfDay.Preset;
             environment.Apply(preset);
-            rainFx.SetWeather(state.weather);
+            rainFx.SetWeather(watching != null ? (WeatherKind)watching.header.weather : state.weather);
             city = CityLights.Apply(transform, preset != null ? preset.cityLights : 1f, truck.transform);
             environment.Changed += p => { if (city != null) city.SetLevel(p.cityLights); };   // 時間帯が移る途中・街灯の色を変えたときも合わせる
 
@@ -193,6 +201,7 @@ namespace DekotoraLegend
 
         void Start()
         {
+            if (watching != null) { StartWatching(); return; }
             if (job == null)
             {
                 // Garage を通らずに再生したとき（動作確認用）
@@ -203,6 +212,8 @@ namespace DekotoraLegend
             BuildTimer bt = new BuildTimer("走り出しの準備（StartDriving）");
             StartDriving();
             bt.Log(null);
+            // 走り出す前のノベル（流すあいだは時間と音を止める）
+            gm.PlayNovel(NovelTiming.DriveStart, NovelCtx(false), null, true);
         }
 
         static void SetActive(GameObject go, bool on)
@@ -261,6 +272,7 @@ namespace DekotoraLegend
             stuckTimer = 0f;
             rolledTimer = 0f;
             phase = Phase.Driving;
+            recorder.Begin(MakeReplayHeader(), painter.Custom, course.traffic, hw != null);
             navi.Active = true;
             cam.mode = CameraMode.Chase;
             cam.Snap();
@@ -269,7 +281,8 @@ namespace DekotoraLegend
 
         void Update()
         {
-            GameInput.MenuMode = phase != Phase.Driving;
+            if (gm.NovelPlaying) return;   // ノベルを流しているあいだは止める（走り出す前・着いたとき）
+            GameInput.MenuMode = phase != Phase.Driving && phase != Phase.Replay;
             // 運転席の視点では画面上のミラーを出さず、キャブ横のミラー本体に映す
             bool cabinView = cam.mode == CameraMode.Cabin;
             mirrors.Visible = phase == Phase.Driving && (mirrorsOn || cabinView);
@@ -282,6 +295,7 @@ namespace DekotoraLegend
             if (cabinView != lastCabin) { lastCabin = cabinView; cabinSince = Time.time; }
 
             UpdateScreen();
+            if (phase == Phase.Replay) { UpdateReplay(); return; }
 
             if (phase == Phase.Paused)
             {
@@ -350,23 +364,42 @@ namespace DekotoraLegend
             Time.timeScale = 1f;
             AudioListener.pause = false;
             TruckController.FuelScale = 1f;   // 高速の燃費の倍率を残さない
+            TrafficSignal.ClockOverride = float.NaN;   // リプレイの途中で抜けても、信号の時計を戻す
         }
 
         void Finish(bool delivered, string failReason)
         {
+            recorder.Stop();
             signals.ResetAll();
             navi.Active = false;
             result = delivered
                 ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity)
                 : JobSettlement.Failed(state, job, failReason);
             gm.LastResult = result;
+            if (recorder.Data != null)
+            {
+                recorder.Data.header.delivered = result.delivered;
+                recorder.Data.header.resultTitle = result.title;
+            }
 
             foreach (TrafficCar car in course.traffic) car.running = false;
             truck.Autopilot = false;
             truck.SetParked(true);
             cam.mode = CameraMode.Orbit;
             phase = Phase.Result;
-            ShowResult();
+            // 届け先に着いたときのノベルを流してから、結果を出す
+            gm.PlayNovel(NovelTiming.Arrive, NovelCtx(true), ShowResult);
+        }
+
+        /// <summary>ノベルのイベントを選ぶときの、この便の様子。</summary>
+        NovelContext NovelCtx(bool hasResult)
+        {
+            return new NovelContext
+            {
+                destinationId = job != null ? job.destinationId : "",
+                hasResult = hasResult && result != null,
+                delivered = result != null && result.delivered,
+            };
         }
 
         /// <summary>給油所・休憩所：停まっている間に給油・休憩する。</summary>
@@ -540,7 +573,7 @@ namespace DekotoraLegend
             Time.timeScale = 1f;
             AudioListener.pause = false;
             gm.ClearJob();
-            gm.RollWeather();
+            gm.NextNight();
             gm.GoTo(GameScenes.Garage);
         }
 
@@ -550,10 +583,11 @@ namespace DekotoraLegend
         void UpdateScreen()
         {
             // 撮影モード中は PhotoMode が表示するので、こちらは隠す
-            if (hud != null) hud.alpha = photo != null && photo.Active ? 0f : 1f;
-            if (toast != null && toast.activeSelf && (Time.time > toastUntil || phase == Phase.Result)) toast.SetActive(false);
+            if (hud != null) hud.alpha = (photo != null && photo.Active) || phase == Phase.Replay ? 0f : 1f;
+            if (replayView != null) SetActive(replayView.gameObject, phase == Phase.Replay && !photo.Active && !replayUiHidden);
+            if (toast != null && toast.activeSelf && (Time.time > toastUntil || phase == Phase.Result || phase == Phase.Replay)) toast.SetActive(false);
 
-            bool driving = phase != Phase.Result;
+            bool driving = phase != Phase.Result && phase != Phase.Replay;
             bool cabin = cam.mode == CameraMode.Cabin;
 
             // 疲労：視界が周期的に暗くなる

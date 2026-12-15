@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -141,6 +141,17 @@ namespace DekotoraLegend
         }
         public static bool MenuOkPressed { get { return PadDown(p => p.buttonEast); } }       // A
         public static bool MenuBackPressed { get { return PadDown(p => p.buttonSouth); } }    // B
+        /// <summary>メニューのタブを左へ（Q・L ボタン）。</summary>
+        public static bool MenuPrevTabPressed { get { return Down(Key.Q) || PadDown(p => p.leftShoulder); } }
+        /// <summary>メニューのタブを右へ（E・R ボタン）。</summary>
+        public static bool MenuNextTabPressed { get { return Down(Key.E) || PadDown(p => p.rightShoulder); } }
+
+        // ---- ノベル（文字送り：クリック・Enter・Space・A、早送り：Ctrl・R を押し続ける）----
+        public static bool NovelNextPressed
+        {
+            get { return Down(Key.Enter) || Down(Key.NumpadEnter) || Down(Key.Space) || PadDown(p => p.buttonEast) || LeftMouseDown; }
+        }
+        public static bool NovelSkipHeld { get { return Held(Key.LeftCtrl) || Held(Key.RightCtrl) || PadHeld(p => p.rightShoulder); } }
 
         /// <summary>このフレームの見回し（度）。マウスと右スティック。右・上がプラス。</summary>
         public static Vector2 LookDelta
@@ -187,6 +198,27 @@ namespace DekotoraLegend
         public static bool ViewCyclePressed { get { return Down(Key.V) || PadDown(p => p.rightStickButton); } }
         /// <summary>見え方を元に戻す（R、左スティック押し込み）。</summary>
         public static bool ViewResetPressed { get { return Down(Key.R) || PadDown(p => p.leftStickButton); } }
+
+        // ---- リプレイのカメラ ----
+        /// <summary>自由カメラの移動（WASD・左スティック。矢印キーは入らない）。x：右、y：前がプラス。</summary>
+        public static Vector2 FlyMove
+        {
+            get
+            {
+                Vector2 v = Vector2.zero;
+                if (Held(Key.A)) v.x -= 1f;
+                if (Held(Key.D)) v.x += 1f;
+                if (Held(Key.S)) v.y -= 1f;
+                if (Held(Key.W)) v.y += 1f;
+                Vector2 ls = LeftStick;
+                v += new Vector2(Dead(ls.x), Dead(ls.y));
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+        /// <summary>カメラの傾き（Z：左、X：右）。</summary>
+        public static float RollAxis { get { return (Held(Key.X) ? 1f : 0f) - (Held(Key.Z) ? 1f : 0f); } }
+        /// <summary>ぼかし（被写界深度）を切り替える（B）。</summary>
+        public static bool DofPressed { get { return Down(Key.B); } }
         /// <summary>矢印キー・十字キーを押した向き（押した瞬間だけ。x：左右、y：上がプラス）。UI を隠しているときの切り替えに使う。</summary>
         public static Vector2Int DirPressed
         {
@@ -287,6 +319,20 @@ namespace DekotoraLegend
         public static bool ViewTogglePressed { get { return Input.GetKeyDown(KeyCode.Tab); } }
         public static bool ViewCyclePressed { get { return Input.GetKeyDown(KeyCode.V); } }
         public static bool ViewResetPressed { get { return Input.GetKeyDown(KeyCode.R); } }
+        public static Vector2 FlyMove
+        {
+            get
+            {
+                Vector2 v = Vector2.zero;
+                if (Input.GetKey(KeyCode.A)) v.x -= 1f;
+                if (Input.GetKey(KeyCode.D)) v.x += 1f;
+                if (Input.GetKey(KeyCode.S)) v.y -= 1f;
+                if (Input.GetKey(KeyCode.W)) v.y += 1f;
+                return Vector2.ClampMagnitude(v, 1f);
+            }
+        }
+        public static float RollAxis { get { return (Input.GetKey(KeyCode.X) ? 1f : 0f) - (Input.GetKey(KeyCode.Z) ? 1f : 0f); } }
+        public static bool DofPressed { get { return Input.GetKeyDown(KeyCode.B); } }
         public static Vector2Int DirPressed
         {
             get

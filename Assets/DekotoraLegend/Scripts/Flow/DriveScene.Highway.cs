@@ -58,7 +58,7 @@ namespace DekotoraLegend
         {
             DestinationData town = townAfter;
             townAfter = null;
-            if (hw != null && hw.root != null) Destroy(hw.root);
+            if (hw != null && hw.root != null) DropHighway(hw.root);   // 記録中なら、リプレイのために隠して残す
             hw = null;
             autoRest = null;
             course = cityCourse;
@@ -83,6 +83,7 @@ namespace DekotoraLegend
                 car.ResetCar();
                 car.running = true;
             }
+            recorder.NewSegment(course.traffic, false);   // リプレイ：ここから町の区間
             truck.AutoRoute = course.route;
             truck.AutoSpeed = course.routeSpeed;
             truck.AutoStopIndex = course.routeStopIndex;

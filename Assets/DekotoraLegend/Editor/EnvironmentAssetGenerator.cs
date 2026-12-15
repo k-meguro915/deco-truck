@@ -1,7 +1,7 @@
 // 環境プリセットの標準アセットを作る（エディタ専用）
-// ・プリセット：Assets/DekotoraLegend/Resources/Environments/<ID>.asset（EnvironmentDefaults の値）
-// ・空の材質：Assets/DekotoraLegend/Environments/Sky/DekoSky_<ID>.mat（朝・昼・夕方・夜・夜の商店街・港。Dekotora/Sky）
-// ・画面の仕上げ：Assets/DekotoraLegend/Environments/Post/Post_Night・Post_Twilight・Post_Day.asset（URP の VolumeProfile）
+// ・プリセット：Assets/DekotoraLegend/Data/Resources/Environments/<ID>.asset（EnvironmentDefaults の値）
+// ・空の材質：Assets/DekotoraLegend/Data/Environments/Sky/DekoSky_<ID>.mat（朝・昼・夕方・夜・夜の商店街・港。Dekotora/Sky）
+// ・画面の仕上げ：Assets/DekotoraLegend/Data/Environments/Post/Post_Night・Post_Twilight・Post_Day.asset（URP の VolumeProfile）
 //   値は走行シーンの仕上げ（NightVisuals）と同じ。カメラを回す画面でも使うので、動きのブレは入れない
 // ・プリセットが1つも無いときは、エディタを開いたときに自動で作る
 // ・メニュー「デコトラ・レジェンド → 環境プリセットの標準アセットを作る」で、足りないものだけ作る（既存は上書きしない）
@@ -17,9 +17,9 @@ using UnityEngine.Rendering.Universal;
 [InitializeOnLoad]
 public static class EnvironmentAssetGenerator
 {
-    const string PresetFolder = "Assets/DekotoraLegend/Resources/" + EnvironmentCatalog.ResourceFolder;
-    const string SkyFolder = "Assets/DekotoraLegend/Environments/Sky";
-    const string PostFolder = "Assets/DekotoraLegend/Environments/Post";
+    const string PresetFolder = "Assets/DekotoraLegend/Data/Resources/" + EnvironmentCatalog.ResourceFolder;
+    const string SkyFolder = "Assets/DekotoraLegend/Data/Environments/Sky";
+    const string PostFolder = "Assets/DekotoraLegend/Data/Environments/Post";
 
     static EnvironmentAssetGenerator()
     {

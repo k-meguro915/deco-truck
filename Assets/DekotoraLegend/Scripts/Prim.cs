@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -22,7 +22,7 @@ namespace DekotoraLegend
                     GameObject tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     template = tmp.GetComponent<MeshRenderer>().sharedMaterial;
                     tmp.SetActive(false);
-                    Object.Destroy(tmp);
+                    Kill(tmp);
                 }
                 return template;
             }
@@ -135,13 +135,20 @@ namespace DekotoraLegend
             return Make(PrimitiveType.Quad, name, parent, localPos, localRot, new Vector3(width, height, 1f), mat, false);
         }
 
+        /// <summary>ゲーム中は Destroy、エディター（シーンを組み立てるメニュー）では DestroyImmediate。</summary>
+        static void Kill(Object o)
+        {
+            if (Application.isPlaying) Object.Destroy(o);
+            else Object.DestroyImmediate(o);
+        }
+
         static void StripCollider(GameObject go)
         {
             Collider c = go.GetComponent<Collider>();
             if (c != null)
             {
                 c.enabled = false;
-                Object.Destroy(c);
+                Kill(c);
             }
         }
 
