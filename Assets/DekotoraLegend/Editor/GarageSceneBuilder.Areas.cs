@@ -76,6 +76,103 @@ public static partial class GarageSceneBuilder
         return true;
     }
 
+    const float JobsBackHeight = 48f, JobsBackGap = 10f;
+
+    /// <summary>
+    /// 上の帯を外した分、依頼一覧のパネルを上へ伸ばす。「ハブに戻る」は一覧の列の下（一覧と同じ幅）へ移し、
+    /// 空いた右下は依頼内容（地図の下の詳細）を縦に伸ばして使う。直したら true。
+    /// </summary>
+    static bool TidyJobsLayout(Transform canvas)
+    {
+        Transform jobs = canvas.Find("JobsPanel");
+        RectTransform left = jobs != null ? jobs.Find("JobBody/AreaColumn") as RectTransform : null;
+        Transform back = jobs != null ? jobs.Find("BackToHubButton") : null;
+        if (left == null || back == null) return false;   // 今の版（ボタンはもう一覧の列の中）か、エリア別でない
+
+        bool hasBar = canvas.Find("StatusBar") != null;
+        RectTransform jobsRt = (RectTransform)jobs;
+        if (!hasBar) jobsRt.offsetMax = new Vector2(jobsRt.offsetMax.x, -40f);
+
+        // 「ハブに戻る」：一覧の列の下に、列と同じ幅で
+        RectTransform backRt = (RectTransform)back;
+        backRt.SetParent(left, false);
+        UnityEngine.UI.LayoutElement le = back.GetComponent<UnityEngine.UI.LayoutElement>();
+        if (le != null) le.ignoreLayout = true;
+        UiFactory.Anchor(backRt, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, JobsBackHeight));
+        RectTransform scroll = left.Find("JobScroll") as RectTransform;
+        if (scroll != null) scroll.offsetMin = new Vector2(scroll.offsetMin.x, JobsBackHeight + JobsBackGap);
+
+        // 空いた分（ボタンとその上の間）を、依頼内容に
+        UnityEngine.UI.VerticalLayoutGroup v = jobs.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        float extra = (le != null && le.preferredHeight > 0f ? le.preferredHeight : JobsBackHeight) + (v != null ? v.spacing : 8f);
+        Transform right = jobs.Find("JobBody/MapColumn");
+        RectTransform detail = right != null ? right.Find("JobDetail") as RectTransform : null;
+        RectTransform map = right != null ? right.Find("AreaMap") as RectTransform : null;
+        if (detail != null) detail.sizeDelta = new Vector2(detail.sizeDelta.x, detail.sizeDelta.y + extra);
+        if (map != null) map.offsetMin = new Vector2(map.offsetMin.x, map.offsetMin.y + extra);
+        RectTransform desc = detail != null ? detail.Find("Body/DescriptionText") as RectTransform : null;
+        if (desc != null) desc.sizeDelta = new Vector2(desc.sizeDelta.x, desc.sizeDelta.y + extra);
+        Debug.Log("[GarageSceneBuilder] 依頼一覧を上へ伸ばし、「ハブに戻る」を一覧の下へ移して、空いた分を依頼内容に使いました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 地図の下の依頼内容を、伸ばした高さに合わせて並べ直す：文字を一回り大きく、説明は下の端まで、
+    /// 「この仕事を受ける」（と解放の条件）は右下に。直したら true（もう今の大きさならそのまま）。
+    /// </summary>
+    static bool RelayoutJobDetail(Transform canvas)
+    {
+        RectTransform body = canvas.Find("JobsPanel/JobBody/MapColumn/JobDetail/Body") as RectTransform;
+        if (body == null) return false;
+        Text title = Find<Text>(body, "TitleText");
+        if (title == null || title.fontSize >= 34) return false;
+
+        const float x0 = 24f, pad = 16f;
+        Restyle(body, "TitleText", x0, 14f, 790f, 46f, 34);
+        Restyle(body, "DestText", x0, 62f, 790f, 36f, 25);
+        Restyle(body, "CargoName", x0, 106f, 64f, 36f, 21);
+        Restyle(body, "CargoText", x0 + 64f, 106f, 230f, 36f, 24);
+        Restyle(body, "TimeName", x0 + 310f, 106f, 64f, 36f, 21);
+        Restyle(body, "TimeText", x0 + 374f, 106f, 140f, 36f, 24);
+        Restyle(body, "PenaltyName", x0 + 530f, 106f, 86f, 36f, 21);
+        Restyle(body, "PenaltyText", x0 + 616f, 106f, 180f, 36f, 24);
+
+        // 説明：行の下から、枠の下の端まで
+        Text desc = Find<Text>(body, "DescriptionText");
+        if (desc != null)
+        {
+            desc.fontSize = 21;
+            desc.lineSpacing = 1.1f;
+            UiFactory.AnchorOffsets(desc.rectTransform, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(x0, pad), new Vector2(x0 + 790f, -152f));
+        }
+
+        // 受けるボタンと解放の条件：右下に
+        Vector2 br = new Vector2(1f, 0f);
+        Transform accept = body.Find("AcceptButton");
+        if (accept != null) UiFactory.Anchor((RectTransform)accept, br, br, br, new Vector2(-24f, pad), new Vector2(300f, 64f));
+        Text acceptLabel = accept != null ? accept.GetComponentInChildren<Text>(true) : null;
+        if (acceptLabel != null) acceptLabel.fontSize = 26;
+        Transform lockBox = body.Find("LockBox");
+        if (lockBox != null) UiFactory.Anchor((RectTransform)lockBox, br, br, br, new Vector2(-24f, pad), new Vector2(300f, 64f));
+        Debug.Log("[GarageSceneBuilder] 依頼内容の文字を大きくし、「この仕事を受ける」を右下へ下げました。");
+        return true;
+    }
+
+    static T Find<T>(Transform parent, string name) where T : Component
+    {
+        Transform t = parent.Find(name);
+        return t != null ? t.GetComponent<T>() : null;
+    }
+
+    static void Restyle(Transform parent, string name, float x, float y, float w, float h, int size)
+    {
+        Text t = Find<Text>(parent, name);
+        if (t == null) return;
+        t.fontSize = size;
+        Place(t.rectTransform, x, y, w, h);
+    }
+
     /// <summary>エリアのタブ（L・エリアの数だけ・R）と、エリアの見出し。</summary>
     static AreaPanelView BuildAreaPanel(RectTransform left)
     {

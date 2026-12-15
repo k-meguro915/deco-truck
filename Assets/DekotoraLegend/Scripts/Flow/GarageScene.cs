@@ -32,6 +32,7 @@ namespace DekotoraLegend
         [SerializeField] Camera sceneCamera;
 
         [Header("上の帯")]
+        [Tooltip("前の版の上の帯の文字（今の版は帯を置かない。情報はハブのカードと右下の計器に出す）")]
         [SerializeField] Text statusText;
 
         [Header("ハブメニュー")]
@@ -41,6 +42,11 @@ namespace DekotoraLegend
 
         [Tooltip("ハブメニューの「出発前の確認」カード（所持金・天気・燃料・損傷・疲労・会社の成績）")]
         [SerializeField] GarageStatusCard statusCard;
+        [Tooltip("ハブの右下の計器（燃料など）。ハブのときだけ出す")]
+        [SerializeField] GameObject hubGauges;
+        [SerializeField] FuelMeterView fuelMeter;
+        [SerializeField] FatigueMeterView fatigueMeter;
+        [SerializeField] DamageMeterView damageMeter;
 
         [Header("依頼（案件選択）")]
         [SerializeField] GameObject jobsPanel;
@@ -152,7 +158,7 @@ namespace DekotoraLegend
 
         void Start()
         {
-            if (statusText == null)
+            if (hubPanel == null && jobsPanel == null)
             {
                 Debug.LogWarning("[GarageScene] 車庫の UI がありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」で作ってください。");
                 return;
@@ -224,6 +230,7 @@ namespace DekotoraLegend
             if (customizeOnly != null)
                 foreach (GameObject g in customizeOnly) Show(g, s == Step.Customize);
             Show(hubPanel, s == Step.Hub);
+            Show(hubGauges, s == Step.Hub);
             Show(jobsPanel, s == Step.Jobs);
             Show(prepPanel, s == Step.Customize);
             Show(statusPanel, s == Step.Customize);
@@ -290,6 +297,10 @@ namespace DekotoraLegend
         void RefreshStatusBar()
         {
             if (statusCard != null) statusCard.Show(state);
+            if (fuelMeter != null) fuelMeter.Show(state.fuel, state.TankLiters);
+            if (fatigueMeter != null) fatigueMeter.Show(state.fatigue);
+            if (damageMeter != null) damageMeter.Show(state.damage);
+            if (statusText == null) return;   // 上の帯は外した（今の版）
             if (step == Step.Hub && statusCard != null)
             {
                 statusText.text = "車庫";   // 所持金・天気・車と運転手の状態・会社の成績は、ハブのカードに出す
