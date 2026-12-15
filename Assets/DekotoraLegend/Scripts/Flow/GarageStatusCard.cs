@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 車庫のハブメニューの「出発前の確認」カード。依頼を受ける前に必ず見るものを、文字を読まなくても分かる形で出す。
     ///   ・所持金：コインの印と大きい金額
-    ///   ・天気：絵（晴れの夜は月、雨・雪・霧・雨上がり）と名前、遊びへの効き方
+    /// 天気はエリアごとに違うので、ここには出さない（依頼一覧の地図に各エリアの今夜の天気を出す）。
     ///   ・燃料：E〜F の目盛り（少ないと黄 → 赤）と「26/40L」
     ///   ・損傷：横から見たトラックの絵（緑 → 黄 → 赤。デジタコと同じ色分け）と %
     ///   ・疲労：コーヒーカップ5つ（疲れるほど減る）と %
@@ -18,11 +18,6 @@ namespace DekotoraLegend
     {
         [Header("所持金")]
         [SerializeField] Text moneyText;
-
-        [Header("天気")]
-        [SerializeField] GameObject[] weatherIcons;   // WeatherKind の順（晴れ・雨・雨上がり・霧・雪）
-        [SerializeField] Text weatherName;
-        [SerializeField] Text weatherNote;
 
         [Header("燃料")]
         [SerializeField] Graphic[] fuelSegments;      // 左（E）から
@@ -43,7 +38,6 @@ namespace DekotoraLegend
         public Color empty = new Color(0.2f, 0.21f, 0.25f, 1f);
         public Color cupFull = new Color(0.91f, 0.69f, 0.29f, 1f);
         public Color value = Color.white;
-        public Color rainColor = new Color(0.56f, 0.79f, 1f, 1f);
 
         /// <summary>燃料の残りがタンクのこの割合より少ないと黄色、さらに半分で赤。</summary>
         public const float LowFuelShare = 0.3f;
@@ -59,18 +53,6 @@ namespace DekotoraLegend
                 moneyText.text = FlowUI.Yen(s.money);
                 moneyText.color = s.money < 0 ? bad : new Color(1f, 0.85f, 0.35f, 1f);
             }
-
-            // ---- 天気 ----
-            int w = (int)s.weather;
-            if (weatherIcons != null)
-                for (int i = 0; i < weatherIcons.Length; i++)
-                    if (weatherIcons[i] != null) weatherIcons[i].SetActive(i == w);
-            if (weatherName != null)
-            {
-                weatherName.text = Weather.NameOf(s.weather);
-                weatherName.color = s.raining ? rainColor : value;
-            }
-            if (weatherNote != null) weatherNote.text = WeatherNote(s.weather);
 
             // ---- 燃料 ----
             float tank = Mathf.Max(1f, s.TankLiters);
@@ -110,20 +92,6 @@ namespace DekotoraLegend
                 fatigueText.color = s.fatigue >= Tuning.FatigueEffectStart ? bad : value;
             }
 
-        }
-
-        /// <summary>天気の遊びへの効き方（短く）。</summary>
-        static string WeatherNote(WeatherKind k)
-        {
-            switch (k)
-            {
-                case WeatherKind.Rain:
-                case WeatherKind.Snow:
-                    return "報酬 " + Tuning.RainRewardRate.ToString("F1") + "倍・路面が滑る";
-                case WeatherKind.Fog: return "見通しが悪い";
-                case WeatherKind.AfterRain: return "路面が濡れている";
-                default: return "走りやすい夜";
-            }
         }
     }
 }

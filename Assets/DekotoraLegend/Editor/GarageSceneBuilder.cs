@@ -260,7 +260,7 @@ public static partial class GarageSceneBuilder
         RectTransform canvas = UiFactory.MakeCanvas(scene, CanvasName);
         SerializedObject so = new SerializedObject(controller);
 
-        // 上の帯は置かない（所持金・天気はハブのカード、車体・体力・燃料は右下の計器に出す。タイトルへはハブのボタン）
+        // 上の帯は置かない（所持金はハブのカード、車体・体力・燃料は右下の計器に出す。タイトルへはハブのボタン）
 
         // ---- ① 案件選択 ----
         RectTransform jobs = LeftPanel("JobsPanel", canvas);
@@ -812,7 +812,7 @@ public static partial class GarageSceneBuilder
         return true;
     }
 
-    const float CardHeight = 140f;   // 会社の成績の行と、燃料・損傷・疲労の行は外した
+    const float CardHeight = 112f;   // 会社の成績の行と、燃料・損傷・疲労の行と、天気は外した
     const float HubRight = 620f;     // ハブの右の端（左から。狭くしてトラックを広く見せる）
     const string NarrowMark = "NarrowLayout";
     static readonly Color CardBack = new Color(0.07f, 0.08f, 0.12f, 1f);
@@ -830,19 +830,14 @@ public static partial class GarageSceneBuilder
         Txt(root, "CardTitle", "出発前の確認", 16f, 6f, 200f, 22f, 16, FontStyle.Normal, new Color(0.55f, 0.58f, 0.66f));
         UiFactory.Child(NarrowMark, root);   // 幅の狭いハブ用の配置の印（前の版のカードは作り直す）
 
-        // ---- 1段目：所持金（左）・天気（右）、その下に天気の効き方 ----
+        // ---- 所持金 ----
         Box(root, "Coin", 16f, 42f, 54f, 54f, new Color(1f, 0.78f, 0.25f), true);
         Box(root, "CoinInner", 21f, 47f, 44f, 44f, new Color(0.93f, 0.66f, 0.15f), true);
         Txt(root, "CoinMark", "¥", 16f, 42f, 54f, 54f, 30, FontStyle.Bold, new Color(0.45f, 0.28f, 0.02f), TextAnchor.MiddleCenter);
         Txt(root, "MoneyName", "所持金", 84f, 32f, 120f, 22f, 17, FontStyle.Normal, small);
         Text money = Txt(root, "MoneyText", "¥0", 84f, 52f, 210f, 54f, 38, FontStyle.Bold, new Color(1f, 0.85f, 0.35f));
-        Box(root, "LineV", 300f, 36f, 2f, 72f, CardLine);
 
-        GameObject[] icons = WeatherIcons(root, 312f, 38f);
-        Txt(root, "WeatherName", "今夜の天気", 394f, 32f, 140f, 22f, 17, FontStyle.Normal, small);
-        Text weatherName = Txt(root, "WeatherText", "晴れ", 394f, 54f, 140f, 46f, 34, FontStyle.Bold, Color.white);
-        Text weatherNote = Txt(root, "WeatherNote", "走りやすい夜", 312f, 108f, 220f, 24f, 17, FontStyle.Normal, small);
-        weatherNote.alignment = TextAnchor.MiddleLeft;
+        // 天気は置かない（エリアごとに違うので、依頼一覧の地図に出す）
 
         // 燃料・損傷・疲労の行は置かない（ハブの右下の計器 HubGauges に出す）
 
@@ -850,14 +845,11 @@ public static partial class GarageSceneBuilder
 
         SerializedObject so = new SerializedObject(card);
         UiFactory.SetRef(so, "moneyText", money);
-        UiFactory.SetRefs(so, "weatherIcons", icons);
-        UiFactory.SetRef(so, "weatherName", weatherName);
-        UiFactory.SetRef(so, "weatherNote", weatherNote);
         so.ApplyModifiedPropertiesWithoutUndo();
         return card;
     }
 
-    /// <summary>天気の絵（72×64）。WeatherKind の順に1つずつ作り、GarageStatusCard が今夜の天気の1つだけを出す。</summary>
+    /// <summary>天気の絵（72×64）。WeatherKind の順に1つずつ作る（出し分けは WeatherIconView）。</summary>
     static GameObject[] WeatherIcons(RectTransform root, float x, float y)
     {
         RectTransform box = UiFactory.Child("WeatherIcon", root);
@@ -1261,7 +1253,6 @@ public static partial class GarageSceneBuilder
         return changed;
     }
 
-    /// <summary>前の版の「出発前の確認」カードから、会社の成績の行を消して低くする。消したら true。</summary>
     /// <summary>
     /// 上の帯（StatusBar）を外す。所持金・天気はハブのカード、車体・体力・燃料は右下の計器に出ていて、
     /// タイトルへはハブのボタンがあるので。外したら true。
@@ -1302,12 +1293,15 @@ public static partial class GarageSceneBuilder
         return true;
     }
 
+    /// <summary>前の版の「出発前の確認」カードから、会社の成績の行と天気を消して低くする。消したら true。</summary>
     static bool TrimStatusCard(Transform canvas)
     {
         Transform hub = canvas.Find("HubPanel");
         Transform card = hub != null ? hub.Find("StatusCard") : null;
-        if (card == null || card.Find("TrustName") == null) return false;
-        foreach (string name in new[] { "Line2", "TrustName", "TrustStars", "TrustText", "PopularityName", "PopularityMeter", "PopularityText", "DeliveriesName", "DeliveriesText" })
+        if (card == null || (card.Find("TrustName") == null && card.Find("WeatherIcon") == null)) return false;
+        // 前の版の会社の成績の行と、天気（エリアごとに違うので外した）
+        foreach (string name in new[] { "Line2", "TrustName", "TrustStars", "TrustText", "PopularityName", "PopularityMeter", "PopularityText", "DeliveriesName", "DeliveriesText",
+            "LineV", "WeatherIcon", "WeatherName", "WeatherText", "WeatherNote" })
         {
             Transform t = card.Find(name);
             if (t != null) Object.DestroyImmediate(t.gameObject);
