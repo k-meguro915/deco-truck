@@ -10,6 +10,7 @@ namespace DekotoraLegend
     /// エリアのアセットを足せば地図にも出る（形 outline が3点以上あるもの）。地図の板（map）は全エリアの形が入る大きさにし、
     /// この枠に収まるように縮める。名前の文字は labelTemplate を写して作る。
     /// 組み立てはメニュー「車庫の UI を作る」（GarageSceneBuilder.BuildAreaMap）。
+    /// 選んだエリアにズームする（となりのエリアが枠の外に見切れてもよい）。名前・天気の絵・縁取りの太さは、ズームしても画面での大きさを変えない。
     /// </summary>
     public class AreaMapView : MonoBehaviour
     {
@@ -36,22 +37,97 @@ namespace DekotoraLegend
         [Tooltip("形のまわりの余白（地図の座標）")]
         public float margin = 20f;
 
+        [Header("ズーム")]
+        [Tooltip("選んだエリアが枠のどれだけを占めるか（1 で枠いっぱい）")]
+        [Range(0.3f, 1f)] public float zoomFill = 0.62f;
+        [Tooltip("全体が見える大きさの何倍までズームするか")]
+        public float maxZoom = 3.5f;
+        [Tooltip("ズームの動きの速さ（大きいほど速い）")]
+        public float zoomResponse = 7f;
+
+        readonly Dictionary<string, Rect> bounds = new Dictionary<string, Rect>();   // 地図の座標（左上が 0、下向きが +）
+        string focusId;
+        float fitScale = 1f, scale = 1f, targetScale = 1f;
+        Vector2 center, targetCenter;   // 枠の真ん中に来る、地図の座標
+        bool placed;
+
         readonly List<PrefectureShape> shapes = new List<PrefectureShape>();
         readonly List<Text> labels = new List<Text>();
         readonly Dictionary<string, WeatherIconView> icons = new Dictionary<string, WeatherIconView>();
         bool built;
 
-        void OnEnable() { Fit(); }
+        void Awake()
+        {
+            // ズームしたとき、枠の外にはみ出した地図を隠す
+            if (GetComponent<RectMask2D>() == null) gameObject.AddComponent<RectMask2D>();
+        }
+
+        void OnEnable() { Fit(); placed = false; Apply(); }
         void OnRectTransformDimensionsChange() { Fit(); }
 
+        /// <summary>全体が枠に収まる大きさを決め、今の選びに合わせてズームの行き先を決め直す。</summary>
         void Fit()
         {
             if (map == null) return;
             Rect r = ((RectTransform)transform).rect;
             Vector2 size = map.sizeDelta;
             if (r.width <= 0f || r.height <= 0f || size.x <= 0f || size.y <= 0f) return;
-            float s = Mathf.Min(r.width / size.x, r.height / size.y) * fit;
-            map.localScale = new Vector3(s, s, 1f);
+            fitScale = Mathf.Min(r.width / size.x, r.height / size.y) * fit;
+            Aim();
+        }
+
+        /// <summary>ズームの行き先（大きさと真ん中）を、選んでいるエリアに合わせる。</summary>
+        void Aim()
+        {
+            if (map == null) return;
+            Rect frame = ((RectTransform)transform).rect;
+            Vector2 size = map.sizeDelta;
+            targetScale = fitScale;
+            targetCenter = size * 0.5f;
+            Rect b;
+            if (focusId != null && bounds.TryGetValue(focusId, out b) && b.width > 0f && b.height > 0f)
+            {
+                float s = Mathf.Min(frame.width / b.width, frame.height / b.height) * zoomFill;
+                targetScale = Mathf.Clamp(s, fitScale, fitScale * maxZoom);
+                targetCenter = b.center;
+            }
+        }
+
+        void Update()
+        {
+            if (!placed) return;
+            float k = 1f - Mathf.Exp(-zoomResponse * Time.unscaledDeltaTime);
+            if (Mathf.Abs(scale - targetScale) < 0.0005f && (center - targetCenter).sqrMagnitude < 0.01f) return;
+            scale = Mathf.Lerp(scale, targetScale, k);
+            center = Vector2.Lerp(center, targetCenter, k);
+            Apply();
+        }
+
+        /// <summary>今の大きさと真ん中で地図の板を置き、名前・天気の絵・縁取りを画面での大きさのままにする。</summary>
+        void Apply()
+        {
+            if (map == null || !built) return;
+            if (!placed)
+            {
+                scale = targetScale;
+                center = targetCenter;
+                placed = true;
+            }
+            // 板の左上を軸にして、地図の座標 center が枠の真ん中に来るように
+            map.anchorMin = map.anchorMax = new Vector2(0.5f, 0.5f);
+            map.pivot = new Vector2(0f, 1f);
+            map.localScale = new Vector3(scale, scale, 1f);
+            map.anchoredPosition = -new Vector2(center.x, -center.y) * scale;
+            float counter = scale > 0f ? fitScale / scale : 1f;   // ズームしても画面での大きさを変えない
+            Vector3 cs = new Vector3(counter, counter, 1f);
+            foreach (Text t in labels) if (t != null) t.rectTransform.localScale = cs;
+            foreach (WeatherIconView v in icons.Values) if (v != null) v.transform.localScale = cs;
+            foreach (PrefectureShape s in shapes)
+                if (s != null)
+                {
+                    bool on = s.areaId == focusId;
+                    s.SetLook(on ? onFill : offFill, on ? onLine : offLine, (on ? onLineWidth : offLineWidth) * counter);
+                }
         }
 
         /// <summary>エリアの形と名前を並べる（最初の1回だけ）。</summary>
@@ -86,6 +162,13 @@ namespace DekotoraLegend
             if (!any) return;
             Vector2 origin = min - Vector2.one * margin;
             map.sizeDelta = max - min + Vector2.one * margin * 2f;
+            foreach (AreaData a in AreaCatalog.All)
+            {
+                if (!a.HasOutline) continue;
+                Vector2 bmin = a.outline[0], bmax = a.outline[0];
+                foreach (Vector2 p in a.outline) { bmin = Vector2.Min(bmin, p); bmax = Vector2.Max(bmax, p); }
+                bounds[a.Id] = new Rect(bmin - origin, bmax - bmin);
+            }
 
             foreach (AreaData a in AreaCatalog.All)
             {
@@ -134,18 +217,24 @@ namespace DekotoraLegend
                     icons[a.Id] = v;
                 }
             Fit();
+            Apply();
+            // 枠の見出し（「関東　今夜の天気」など）は、ズームした地図より手前に
+            for (int i = 0; i < transform.childCount; i++)
+            {
+                Transform c = transform.GetChild(i);
+                if (c != map && c.GetComponent<Text>() != null) c.SetAsLastSibling();
+            }
         }
 
         /// <summary>このエリアをハイライトする。</summary>
         public void Highlight(string areaId)
         {
             Build();
+            focusId = areaId;
             foreach (PrefectureShape s in shapes)
             {
                 if (s == null) continue;
-                bool on = s.areaId == areaId;
-                s.SetLook(on ? onFill : offFill, on ? onLine : offLine, on ? onLineWidth : offLineWidth);
-                if (on) s.transform.SetAsLastSibling();   // 太い縁取りがとなりのエリアに隠れないように
+                if (s.areaId == areaId) s.transform.SetAsLastSibling();   // 太い縁取りがとなりのエリアに隠れないように
             }
             foreach (Text t in labels)
             {
@@ -157,6 +246,8 @@ namespace DekotoraLegend
             }
             foreach (WeatherIconView v in icons.Values)
                 if (v != null) v.transform.SetAsLastSibling();   // 天気の絵も形より手前
+            Aim();
+            Apply();   // 色と太さはすぐ。大きさと位置は Update で追いかける
         }
 
         /// <summary>天気予報図：エリアごとに今夜の天気の絵を出す。</summary>

@@ -1,5 +1,5 @@
 ﻿// 車庫（Garage シーン）の作り込みを、エディターでシーンに置いて保存する（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → 車庫の作り込みを置く」で Garage.unity を開き、ルート「GarageDecor」の下に
+// ・「シーンツール → 車庫 → 作り込みを置く」で Garage.unity を開き、ルート「GarageDecor」の下に
 //   建物（GarageInterior）・小物（GarageProps）・空気感（GarageAtmosphere）・照明と映り込み（GarageLighting）を置いて保存する
 // ・ゲーム中には作らない（車庫を開くたびに作ると重いため）。ゲーム中は GarageWeatherFX が水たまりと雨音を出し入れするだけ
 // ・作った絵（PNG）・材質・メッシュ・雨音（WAV）・映り込みの画像（EXR）は Assets/DekotoraLegend/Materials/Garage/Decor に保存する
@@ -19,7 +19,7 @@ public static class GarageDecorBuilder
     const string Folder = "Assets/DekotoraLegend/Materials/Garage/Decor";
     static readonly string[] TexProps = { "_BaseMap", "_MainTex", "_BumpMap", "_EmissionMap", "_DetailAlbedoMap" };
 
-    [MenuItem("デコトラ・レジェンド/車庫の作り込みを置く")]
+    [DekoTool(DekoToolKind.Scene, "車庫", "作り込みを置く", 32, "工具や棚などの置き物（GarageDecor の下）を置き直す", Scene = "Garage")]
     public static void BuildFromMenu()
     {
         Scene scene;

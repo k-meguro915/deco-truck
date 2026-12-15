@@ -24,7 +24,7 @@ namespace DekotoraLegend
     ///   ・上の端に、ウインカーの矢印と警告灯（給油・駐車・排気・エンジン）
     ///   ・メーターフードは真ん中を低くして、トラックの後ろの路面を見せる（配送先・納期はナビの帯 NaviArrivalBar）
     /// 水温・エアー圧は見た目だけ（遊びには効かない）。運転席の視点では車内の計器を見るので、DriveScene が隠す。
-    /// 組み立てはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」（DriveSceneBuilder.BuildMeters）。
+    /// 組み立ては「シーンツール → 走行（町） → UI を作る」（DriveSceneBuilder.BuildMeters）。
     /// </summary>
     public class DriveMeters : MonoBehaviour
     {

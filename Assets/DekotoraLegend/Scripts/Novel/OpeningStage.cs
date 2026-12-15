@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,7 +8,7 @@ namespace DekotoraLegend
     /// オープニングの 3D の舞台。深夜の高速道路を、主人公の白い仕事のトラックの運転席から見る（1人称）。
     /// 追い越し車線から、デコトラ（銀河丸のモデル）が近づいて抜き去っていく。
     ///
-    /// ・道（Scenery）はエディタでシーンに置く（メニュー「デコトラ・レジェンド → ノベル → オープニングのシーンを整える」）。
+    /// ・道（Scenery）はエディタでシーンに置く（「シーンツール → オープニング → シーンを整える」）。
     ///   空・月明かり・まわりの明るさ・霧は、本編と同じ環境プリセット（シーンの Environment）で決まる。
     ///   道が置かれていなければ、再生時にここで作る。
     /// ・道は動かさず、景色の区切り（Strip_*）と対向車（Oncoming_*）を後ろへ流して走っているように見せる。

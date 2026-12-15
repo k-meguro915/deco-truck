@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Text = UnityEngine.UI.Text;
@@ -18,7 +18,7 @@ namespace DekotoraLegend
     /// 「UI を隠す」（Tab・パッドの上のボタン）でトラックだけを画面のまん中に見せ、もう一度押すと戻る。
     /// 見せる場所（ショールーム・駐車場・商店街・港）と時間帯は ShopEnvironment で切り替える（UI を隠しているときは ←→ / ↑↓）。
     /// 建物・照明・カメラ・画面（ShopCanvas）はシーンに置いたオブジェクト。トラックは再生時に組み立てる。
-    /// シーンはメニュー「デコトラ・レジェンド → ショップの UI を作る」で作れる。
+    /// シーンは「シーンツール → ショップ → UI を作る」で作れる。
     /// </summary>
     public class ShopScene : MonoBehaviour
     {
@@ -109,7 +109,7 @@ namespace DekotoraLegend
             NightVisuals.AttachTruckProbe(truck.transform);
             if (sceneEnvironment == null) sceneEnvironment = FindAnyObjectByType<SceneEnvironment>();
             if (sceneEnvironment == null)
-                Debug.LogWarning("[ShopScene] SceneEnvironment がありません。メニュー「デコトラ・レジェンド → ショップの UI を作る」で足せます。");
+                Debug.LogWarning("[ShopScene] SceneEnvironment がありません。「シーンツール → ショップ → UI を作る」で足せます。");
             env = gameObject.AddComponent<ShopEnvironment>();
             env.spots = spots;
             env.scene = sceneEnvironment;
@@ -124,7 +124,7 @@ namespace DekotoraLegend
         {
             if (statusText == null)
             {
-                Debug.LogWarning("[ShopScene] ショップの UI がありません。メニュー「デコトラ・レジェンド → ショップの UI を作る」で作ってください。");
+                Debug.LogWarning("[ShopScene] ショップの UI がありません。「シーンツール → ショップ → UI を作る」で作ってください。");
                 return;
             }
             BuildPartList();

@@ -82,38 +82,63 @@ public static partial class GarageSceneBuilder
     /// 上の帯を外した分、依頼一覧のパネルを上へ伸ばす。「ハブに戻る」は一覧の列の下（一覧と同じ幅）へ移し、
     /// 空いた右下は依頼内容（地図の下の詳細）を縦に伸ばして使う。直したら true。
     /// </summary>
+    const float JobsDetailHeight = AreaDetailHeight + JobsBackHeight + 8f;   // 前の版の「ハブに戻る」（とその上の間）の分を足す
+
     static bool TidyJobsLayout(Transform canvas)
     {
         Transform jobs = canvas.Find("JobsPanel");
         RectTransform left = jobs != null ? jobs.Find("JobBody/AreaColumn") as RectTransform : null;
-        Transform back = jobs != null ? jobs.Find("BackToHubButton") : null;
-        if (left == null || back == null) return false;   // 今の版（ボタンはもう一覧の列の中）か、エリア別でない
+        if (left == null) return false;   // エリア別でない
+        bool changed = false;
 
-        bool hasBar = canvas.Find("StatusBar") != null;
+        // 「ハブに戻る」：一覧の列の下に 1 つだけ（前の版の作り直しで増えたものは消す）
+        Transform back = null;
+        for (int i = 0; i < left.childCount; i++)
+        {
+            Transform c = left.GetChild(i);
+            if (c.name != "BackToHubButton") continue;
+            if (back == null) back = c;
+            else { Object.DestroyImmediate(c.gameObject); i--; changed = true; }
+        }
+        Transform panelBack = jobs.Find("BackToHubButton");
+        if (panelBack != null)
+        {
+            if (back == null) { back = panelBack; back.SetParent(left, false); }
+            else Object.DestroyImmediate(panelBack.gameObject);
+            changed = true;
+        }
+        if (back == null) return changed;
+
         RectTransform jobsRt = (RectTransform)jobs;
-        if (!hasBar) jobsRt.offsetMax = new Vector2(jobsRt.offsetMax.x, -40f);
+        if (canvas.Find("StatusBar") == null && jobsRt.offsetMax.y != -40f)
+        {
+            jobsRt.offsetMax = new Vector2(jobsRt.offsetMax.x, -40f);   // 上の帯を外した分、上へ
+            changed = true;
+        }
 
-        // 「ハブに戻る」：一覧の列の下に、列と同じ幅で
         RectTransform backRt = (RectTransform)back;
-        backRt.SetParent(left, false);
         UnityEngine.UI.LayoutElement le = back.GetComponent<UnityEngine.UI.LayoutElement>();
         if (le != null) le.ignoreLayout = true;
         UiFactory.Anchor(backRt, Vector2.zero, new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, JobsBackHeight));
         RectTransform scroll = left.Find("JobScroll") as RectTransform;
         if (scroll != null) scroll.offsetMin = new Vector2(scroll.offsetMin.x, JobsBackHeight + JobsBackGap);
 
-        // 空いた分（ボタンとその上の間）を、依頼内容に
-        UnityEngine.UI.VerticalLayoutGroup v = jobs.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
-        float extra = (le != null && le.preferredHeight > 0f ? le.preferredHeight : JobsBackHeight) + (v != null ? v.spacing : 8f);
+        // 空いた右下は依頼内容に（何度実行しても同じ高さ）
         Transform right = jobs.Find("JobBody/MapColumn");
         RectTransform detail = right != null ? right.Find("JobDetail") as RectTransform : null;
         RectTransform map = right != null ? right.Find("AreaMap") as RectTransform : null;
-        if (detail != null) detail.sizeDelta = new Vector2(detail.sizeDelta.x, detail.sizeDelta.y + extra);
-        if (map != null) map.offsetMin = new Vector2(map.offsetMin.x, map.offsetMin.y + extra);
-        RectTransform desc = detail != null ? detail.Find("Body/DescriptionText") as RectTransform : null;
-        if (desc != null) desc.sizeDelta = new Vector2(desc.sizeDelta.x, desc.sizeDelta.y + extra);
-        Debug.Log("[GarageSceneBuilder] 依頼一覧を上へ伸ばし、「ハブに戻る」を一覧の下へ移して、空いた分を依頼内容に使いました。");
-        return true;
+        if (detail != null && detail.sizeDelta.y != JobsDetailHeight)
+        {
+            detail.sizeDelta = new Vector2(detail.sizeDelta.x, JobsDetailHeight);
+            changed = true;
+        }
+        if (map != null && map.offsetMin.y != JobsDetailHeight + 14f)
+        {
+            map.offsetMin = new Vector2(map.offsetMin.x, JobsDetailHeight + 14f);
+            changed = true;
+        }
+        if (changed) Debug.Log("[GarageSceneBuilder] 依頼一覧を上へ伸ばし、「ハブに戻る」を一覧の下へ移して、空いた分を依頼内容に使いました。");
+        return changed;
     }
 
     /// <summary>

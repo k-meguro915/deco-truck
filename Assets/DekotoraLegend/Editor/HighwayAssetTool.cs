@@ -19,7 +19,7 @@ public static class HighwayAssetTool
         return "hw_" + s;
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/高速の届け先を IC からまとめて作る")]
+    [DekoTool(DekoToolKind.Data, "高速", "届け先を IC からまとめて作る", 30, "高速の IC から、届け先のアセットをまとめて作る")]
     public static void CreateDestinationsFromMenu()
     {
         int made = CreateDestinations(HighwayJobs.DefaultRoute);
@@ -62,7 +62,7 @@ public static class HighwayAssetTool
         return made;
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/出発ICの解放表を開く")]
+    [DekoTool(DekoToolKind.Data, "高速", "出発ICの解放表を開く", 31, "信頼・人気でどの出発 IC が開くかの表を、Project で選んで開く")]
     public static void OpenOriginTable()
     {
         Selection.activeObject = EnsureOriginTable();

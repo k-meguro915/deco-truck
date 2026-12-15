@@ -1,5 +1,5 @@
-// タイトル画面の UI（Canvas とボタンなど）を Title シーンに置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → タイトル画面の UI を作る」で Title.unity を開いて作り、保存する
+﻿// タイトル画面の UI（Canvas とボタンなど）を Title シーンに置く（エディタ専用）
+// ・「シーンツール → タイトル → UI を作る」で Title.unity を開いて作り、保存する
 // ・作ったあとはふつうのシーンのオブジェクトなので、位置・色・文字はシーンで自由に直してよい
 // ・すでに TitleCanvas があるときは作り直さない（手で直した内容を消さないため）
 // ・環境（SceneEnvironment。プリセット「Title」）は、無ければ足す（前に作ったシーンにも足せる）
@@ -14,7 +14,7 @@ public static class TitleSceneBuilder
 {
     const string CanvasName = "TitleCanvas";
 
-    [MenuItem("デコトラ・レジェンド/タイトル画面の UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "タイトル", "UI を作る", 20, "Title を開いて UI を作り、保存する", Scene = "Title")]
     public static void BuildFromMenu()
     {
         Scene scene;

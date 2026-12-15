@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -35,7 +35,7 @@ namespace DekotoraLegend
 
     /// <summary>
     /// ノベルで読み進める台本1本分（オープニング・エンディング・途中のイベント）。
-    /// Data/Novel の CSV から作る（メニュー「デコトラ・レジェンド → ノベル → CSV から台本を読み込む」）。
+    /// Data/Novel の CSV から作る（「データツール → ノベル → CSV から台本を読み込む」）。
     /// 右クリック「作成 → デコトラ・レジェンド → ノベル台本」で空の台本も作れる。
     /// </summary>
     [CreateAssetMenu(menuName = "デコトラ・レジェンド/ノベル台本", fileName = "NewNovelScript")]

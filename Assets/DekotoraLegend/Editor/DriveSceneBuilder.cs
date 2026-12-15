@@ -1,5 +1,5 @@
-// 町の走行（Drive_Town シーン）のカメラ・月明かり・月・画面（uGUI）を置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で Drive_Town.unity を開いて作り、保存する
+﻿// 町の走行（Drive_Town シーン）のカメラ・月明かり・月・画面（uGUI）を置く（エディタ専用）
+// ・「シーンツール → 走行（町） → UI を作る」で Drive_Town.unity を開いて作り、保存する
 // ・町（道・建物・車）とトラックは再生時に組み立てるので、ここでは置かない
 // ・月の材質は Assets/DekotoraLegend/Materials/Drive に保存する
 // ・すでにあるもの（DriveCanvas・Moonlight・Moon・材質）は作り直さない（手で直した内容を消さないため）
@@ -28,7 +28,7 @@ public static class DriveSceneBuilder
     static readonly Vector2 MetersSize = new Vector2(980f, 300f);   // 計器盤の大きさ（縮尺 1 のとき）。変えたら、メニューで古い計器盤が作り直される
     static readonly Color NightSky = new Color(0.035f, 0.04f, 0.085f);
 
-    [MenuItem("デコトラ・レジェンド/走行（町）の UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "走行（町）", "UI を作る", 50, "Drive_Town を開いてメーター・ナビ・リプレイなどの UI を作り、保存する", Scene = "Drive_Town")]
     public static void BuildFromMenu()
     {
         Scene scene;

@@ -1,4 +1,4 @@
-// ノベルの台本を CSV から作る（エディタ専用）
+﻿// ノベルの台本を CSV から作る（エディタ専用）
 // ・Data/Csv/Novel の CSV 1つが台本（NovelScript）1つになる。ファイル名が台本の名前（Resources/Novel/Scripts/<ファイル名>.asset）
 // ・op.csv はオープニング（Opening シーン）の台本。ほかはイベント（Resources/NovelEvents）から流す
 // ・CSV の1行目は見出し。列：Speaker（話す人）, Text（文）, Background（背景）, Portrait（立ち絵）, Cue（演出）
@@ -36,14 +36,14 @@ public static class NovelCsvTool
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/ノベル/CSV から台本を読み込む")]
+    [DekoTool(DekoToolKind.Data, "ノベル", "CSV から台本を読み込む", 50, "Data/Novel の CSV から台本を作る")]
     public static void ImportFromMenu()
     {
         int n = ImportAll();
         EditorUtility.DisplayDialog("ノベルの台本", n + " 本の台本を読み込みました（" + CsvFolder + " → " + ScriptFolder + "）。\n警告はコンソールに出ています。", "OK");
     }
 
-    [MenuItem("デコトラ・レジェンド/ノベル/サンプルのイベントを作る")]
+    [DekoTool(DekoToolKind.Data, "ノベル", "サンプルのイベントを作る", 51, "確かめ用のノベルのイベントを作る")]
     public static void SampleEventsFromMenu()
     {
         int n = MakeSampleEvents();

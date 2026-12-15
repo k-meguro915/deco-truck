@@ -1,6 +1,6 @@
-// ノベルの画面のプレハブ（Resources/UI/NovelScreen）を作る（エディタ専用）
+﻿// ノベルの画面のプレハブ（Resources/UI/NovelScreen）を作る（エディタ専用）
 // ・プレハブが無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → ノベル → ノベル画面を作る」でも作れる（すでにあれば作り直さない）
+// ・「シーンツール → 共通の画面 → ノベル画面を作る」でも作れる（すでにあれば作り直さない）
 // ・作ったあとはプレハブを開いて、ウィンドウの位置・色・文字の大きさ・文字送りの速さを自由に直してよい
 using DekotoraLegend;
 using UnityEditor;
@@ -22,7 +22,7 @@ public static class NovelScreenBuilder
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/ノベル/ノベル画面を作る")]
+    [DekoTool(DekoToolKind.Scene, "共通の画面", "ノベル画面を作る", 71, "ノベル画面のプレハブを作る（あれば作り直さない）")]
     public static void BuildFromMenu()
     {
         GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);

@@ -1,12 +1,12 @@
-// パーツショップ（Shop シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → ショップの UI を作る」で Shop.unity を開いて作り、保存する
+﻿// パーツショップ（Shop シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
+// ・「シーンツール → ショップ → UI を作る」で Shop.unity を開いて作り、保存する
 // ・配置：左に細いパーツ一覧、右下にステータスの帯。右上の広いところにトラックが見える
 // ・パーツの1行は Assets/DekotoraLegend/UI/Shop/ShopPartRow（名前と2つのボタンを1列に）、
 //   ステータスの枠は UI/Shop/StatCell。見出しは車庫と同じプレハブ（UI/Garage/SectionLabel）を使う
 // ・建物の材質は Assets/DekotoraLegend/Materials/Shop に保存する
 // ・すでにあるもの（ShopBuilding・ShopCanvas・プレハブ・材質）は作り直さない（手で直した内容を消さないため）
 //   前の版の配置（右にステータスの大きいパネル）の ShopCanvas だけは、聞いてから作り直す。
-//   メニュー「デコトラ・レジェンド → ショップの UI を作り直す」なら、今の ShopCanvas を消して作り直す
+//   「シーンツール → ショップ → UI を作り直す」なら、今の ShopCanvas を消して作り直す
 // ・ビュー操作のボタン（向き・元に戻す・UI を隠す）と案内は、今の ShopCanvas に無ければ足す（作り直さない）
 // ・トラックを見せる場所（ショールーム・ドライブイン・商店街・港）は ShopSpotsBuilder が置く。
 // ・ステータスの帯とビュー操作のボタンを作る部分（StatusStrip・ViewControls）とプレハブは、車庫のカスタマイズ画面（GarageSceneBuilder）でも使う
@@ -33,7 +33,7 @@ public static class ShopSceneBuilder
     internal const float StripHeight = 210f;    // 右下のステータスの帯の高さ
     internal const float Margin = 40f;
 
-    [MenuItem("デコトラ・レジェンド/ショップの UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "ショップ", "UI を作る", 40, "Shop を開いて、無ければ UI を作る（あれば足りない所だけ）", Scene = "Shop")]
     public static void BuildFromMenu()
     {
         if (!System.IO.File.Exists("Assets/Scenes/" + GameScenes.Shop + ".unity"))
@@ -54,7 +54,7 @@ public static class ShopSceneBuilder
         if (Build(scene, rebuild)) EditorSceneManager.SaveScene(scene);
     }
 
-    [MenuItem("デコトラ・レジェンド/ショップの UI を作り直す")]
+    [DekoTool(DekoToolKind.Scene, "ショップ", "UI を作り直す", 41, "今の ShopCanvas を消して作り直す", Scene = "Shop")]
     public static void RebuildFromMenu()
     {
         if (!System.IO.File.Exists("Assets/Scenes/" + GameScenes.Shop + ".unity")) { BuildFromMenu(); return; }
@@ -163,7 +163,7 @@ public static class ShopSceneBuilder
         if (canvasGo != null)
         {
             Debug.Log("[ShopSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。"
-                + (IsOldLayout(canvasGo) || LacksCategoryColumn(canvasGo) ? "前の版の配置なので、メニュー「デコトラ・レジェンド → ショップの UI を作り直す」で今の配置（カテゴリの列つき）にできます。" : ""));
+                + (IsOldLayout(canvasGo) || LacksCategoryColumn(canvasGo) ? "前の版の配置なので、「シーンツール → ショップ → UI を作り直す」で今の配置（カテゴリの列つき）にできます。" : ""));
             Selection.activeGameObject = canvasGo;
         }
         else

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DekotoraLegend
 {
@@ -8,7 +8,7 @@ namespace DekotoraLegend
     /// 台本の各行の「演出」で舞台のカメラが切り替わる。読み終えたら車庫へ移る。
     /// 台本が付いていなければ Resources/Novel/Scripts/op（Data/Novel/op.csv から作る台本）を流す。
     /// Esc（パッドは B）でオープニングを飛ばせる。
-    /// シーンはメニュー「デコトラ・レジェンド → 本番のシーンを作る」で作れる（無ければエディタを開いたときに自動で作る）。
+    /// シーンは「シーンツール → 全体 → 本番のシーンを作る」で作れる（無ければエディタを開いたときに自動で作る）。
     /// </summary>
     public class OpeningScene : MonoBehaviour
     {
@@ -43,7 +43,7 @@ namespace DekotoraLegend
             if (script == null || script.lines.Count == 0)
             {
                 Debug.LogWarning("[OpeningScene] オープニングの台本がありません（Resources/" + DefaultScriptPath + "）。"
-                    + "メニュー「デコトラ・レジェンド → ノベル → CSV から台本を読み込む」で作れます。今は車庫へ進みます。");
+                    + "「データツール → ノベル → CSV から台本を読み込む」で作れます。今は車庫へ進みます。");
                 Leave();
                 return;
             }

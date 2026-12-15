@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -191,7 +191,7 @@ namespace DekotoraLegend
             if (prefab == null)
             {
                 Debug.LogWarning("[MainGameManager] ロード画面のプレハブ（Resources/" + LoadingScreen.ResourcePath + "）がありません。"
-                    + "メニュー「デコトラ・レジェンド → ロード画面を作る」で作れます。今は黒いフェードで切り替えます。");
+                    + "「シーンツール → 共通の画面 → ロード画面を作る」で作れます。今は黒いフェードで切り替えます。");
                 return null;
             }
             loadingScreen = Instantiate(prefab, transform);
@@ -213,7 +213,7 @@ namespace DekotoraLegend
             if (op == null)
             {
                 Debug.LogError("[MainGameManager] シーン「" + sceneName + "」を開けません。Build Settings に登録してください"
-                    + "（メニュー：デコトラ・レジェンド → 本番のシーンを作る）。");
+                    + "（シーンツール → 全体 → 本番のシーンを作る）。");
                 if (screen != null) yield return screen.Hide(); else yield return Fade(0f, 0.2f);
                 Loading = false;
                 yield break;
@@ -257,7 +257,7 @@ namespace DekotoraLegend
             if (prefab == null)
             {
                 Debug.LogWarning("[MainGameManager] ノベルの画面のプレハブ（Resources/" + NovelScreen.ResourcePath + "）がありません。"
-                    + "メニュー「デコトラ・レジェンド → ノベル → ノベル画面を作る」で作れます。今はノベルを飛ばします。");
+                    + "「シーンツール → 共通の画面 → ノベル画面を作る」で作れます。今はノベルを飛ばします。");
                 return null;
             }
             novelScreen = Instantiate(prefab, transform);

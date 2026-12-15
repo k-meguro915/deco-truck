@@ -1,5 +1,5 @@
-// オープニング（Opening シーン）の中身を置く（エディタ専用）
-// ・本番のシーンを作るとき（GameSceneGenerator）に呼ばれる。メニュー「デコトラ・レジェンド → ノベル → オープニングのシーンを整える」でも実行できる
+﻿// オープニング（Opening シーン）の中身を置く（エディタ専用）
+// ・本番のシーンを作るとき（GameSceneGenerator）に呼ばれる。「シーンツール → オープニング → シーンを整える」でも実行できる
 //   （あるものはそのまま使い、足りないものだけ足す）
 // ・置くもの：
 //   カメラ（走行と同じ夜の屋外の設定。再生中は OpeningStage が運転手の目の位置へ動かす）
@@ -20,7 +20,7 @@ public static class OpeningSceneBuilder
 {
     const string StageName = "OpeningStage";
 
-    [MenuItem("デコトラ・レジェンド/ノベル/オープニングのシーンを整える")]
+    [DekoTool(DekoToolKind.Scene, "オープニング", "シーンを整える", 60, "Opening の足りない物を足す", Scene = "Opening")]
     public static void BuildFromMenu()
     {
         Scene scene;
@@ -29,7 +29,7 @@ public static class OpeningSceneBuilder
         EditorSceneManager.SaveScene(scene);
     }
 
-    [MenuItem("デコトラ・レジェンド/ノベル/オープニングの道を作り直す")]
+    [DekoTool(DekoToolKind.Scene, "オープニング", "道を作り直す", 61, "オープニングの道（Scenery）を消して作り直す", Scene = "Opening")]
     public static void RebuildSceneryFromMenu()
     {
         Scene scene;

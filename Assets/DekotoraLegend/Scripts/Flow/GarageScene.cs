@@ -15,7 +15,7 @@ namespace DekotoraLegend
     /// 建物・照明・カメラ・画面（GarageCanvas）はシーンに置いたオブジェクト。トラックだけは装備に合わせて再生時に組み立てる。
     /// トラックの組み立て・ステータス表示・パーツの1行は ShowroomUI（ショップと共通）。
     /// 固定のボタンは OnClick からここの公開メソッドを呼ぶ。一覧（案件・パーツ）はプレハブを並べる。
-    /// シーンはメニュー「デコトラ・レジェンド → 車庫の UI を作る」で作れる。
+    /// シーンは「シーンツール → 車庫 → UI を作る」で作れる。
     /// カスタマイズの画面はショップと同じ配置：左に細いパーツ一覧（下に整備・補給）、右下にステータスの帯、右上の広いところにトラック。
     /// 選んだ行（マウスを乗せた・パッドで選んだ）だけメリット・デメリットを出し、ステータスは「今の装備 → そのパーツを付けると」で比べる。
     /// トラックの見え方は ShowroomViewControl（ドラッグで回す・ホイールで寄る・向きのボタン）、「UI を隠す」（Tab・X）でトラックだけを見せる。
@@ -160,11 +160,11 @@ namespace DekotoraLegend
         {
             if (hubPanel == null && jobsPanel == null)
             {
-                Debug.LogWarning("[GarageScene] 車庫の UI がありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」で作ってください。");
+                Debug.LogWarning("[GarageScene] 車庫の UI がありません。「シーンツール → 車庫 → UI を作る」で作ってください。");
                 return;
             }
             if (hubPanel == null)
-                Debug.LogWarning("[GarageScene] ハブメニューがありません。メニュー「デコトラ・レジェンド → 車庫の UI を作る」をもう一度実行すると足されます。");
+                Debug.LogWarning("[GarageScene] ハブメニューがありません。「シーンツール → 車庫 → UI を作る」をもう一度実行すると足されます。");
             ShowStep(hubPanel != null ? Step.Hub : Step.Jobs);
             PlayStory();
         }

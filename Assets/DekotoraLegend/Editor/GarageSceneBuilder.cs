@@ -1,5 +1,5 @@
 ﻿// 車庫（Garage シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → 車庫の UI を作る」で Garage.unity を開いて作り、保存する
+// ・「シーンツール → 車庫 → UI を作る」で Garage.unity を開いて作り、保存する
 // ・一覧の1行（案件・パーツ・見出し・ステータス）は Assets/DekotoraLegend/UI/Garage のプレハブ
 // ・建物の材質は Assets/DekotoraLegend/Materials/Garage に保存する
 // ・すでにあるもの（GarageBuilding・GarageCanvas・プレハブ・材質）は作り直さない（手で直した内容を消さないため）
@@ -9,7 +9,7 @@
 // ・カスタマイズの画面はショップと同じ配置（左に細いパーツ一覧と整備・補給、右下にステータスの帯、右上にビュー操作のボタン）。
 //   ステータスの帯・ビュー操作・パーツの1行のプレハブは ShopSceneBuilder のものを使う。
 //   前の版の配置（右にステータスの大きいパネル）の GarageCanvas は、聞いてからカスタマイズの部分（PrepPanel・StatusPanel）だけ作り直す。
-//   メニュー「デコトラ・レジェンド → 車庫のカスタマイズ画面を作り直す」なら、聞かずにその部分を作り直す
+//   「シーンツール → 車庫 → カスタマイズ画面を作り直す」なら、聞かずにその部分を作り直す
 using DekotoraLegend;
 using UnityEditor;
 using UnityEditor.Events;
@@ -33,7 +33,7 @@ public static partial class GarageSceneBuilder
         new Color(1f, 0.4f, 0.85f), new Color(1f, 0.8f, 0.25f), new Color(0.4f, 1f, 0.5f),
     };
 
-    [MenuItem("デコトラ・レジェンド/車庫の UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "車庫", "UI を作る", 30, "Garage を開いて、足りない部品を足し、前の版の配置を直す。何度押しても同じ形になる", Scene = "Garage")]
     public static void BuildFromMenu()
     {
         Scene scene;
@@ -48,7 +48,7 @@ public static partial class GarageSceneBuilder
         if (Build(scene, rebuild)) EditorSceneManager.SaveScene(scene);
     }
 
-    [MenuItem("デコトラ・レジェンド/車庫のカスタマイズ画面を作り直す")]
+    [DekoTool(DekoToolKind.Scene, "車庫", "カスタマイズ画面を作り直す", 31, "カスタマイズ画面（パーツ一覧など）を、聞かずに消して作り直す", Scene = "Garage")]
     public static void RebuildCustomizeFromMenu()
     {
         if (!EditorUtility.DisplayDialog("車庫のカスタマイズ画面を作り直す",
@@ -323,7 +323,7 @@ public static partial class GarageSceneBuilder
         {
             if (hasOld && !rebuild)
             {
-                Debug.Log("[GarageSceneBuilder] カスタマイズの画面は前の版の配置です。メニュー「デコトラ・レジェンド → 車庫のカスタマイズ画面を作り直す」でショップと同じ配置にできます。");
+                Debug.Log("[GarageSceneBuilder] カスタマイズの画面は前の版の配置です。「シーンツール → 車庫 → カスタマイズ画面を作り直す」でショップと同じ配置にできます。");
                 return false;
             }
             foreach (string name in new[] { "PrepPanel", "StatusPanel", "StatusStrip", "ViewBar", "ViewHelpText", "ViewModeHint" })
@@ -492,7 +492,8 @@ public static partial class GarageSceneBuilder
 
         // ---- 依頼：ハブへ戻る ----
         Transform jobsPanel = canvas.Find("JobsPanel");
-        if (jobsPanel != null && jobsPanel.Find("BackToHubButton") == null)
+        if (jobsPanel != null && jobsPanel.Find("BackToHubButton") == null
+            && jobsPanel.Find("JobBody/AreaColumn/BackToHubButton") == null)   // 一覧の列の下へ移したものもある
         {
             UnityEngine.UI.Button back = UiFactory.Button("BackToHubButton", jobsPanel, "ハブに戻る", 48f, 26);
             UnityEventTools.AddPersistentListener(back.onClick, controller.ShowHub);

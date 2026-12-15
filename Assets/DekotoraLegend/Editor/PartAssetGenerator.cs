@@ -1,6 +1,6 @@
-// カスタマイズパーツの標準アセットを Resources/Parts に作る（エディタ専用）
+﻿// カスタマイズパーツの標準アセットを Resources/Parts に作る（エディタ専用）
 // ・パーツのアセットが1つも無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → パーツの標準アセットを作る」で、足りないものだけ作り直せる（既存のアセットは上書きしない）
+// ・「データツール → 標準アセット → パーツ」で、足りないものだけ作り直せる（既存のアセットは上書きしない）
 using System.IO;
 using DekotoraLegend;
 using UnityEditor;
@@ -20,7 +20,7 @@ public static class PartAssetGenerator
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/パーツの標準アセットを作る")]
+    [DekoTool(DekoToolKind.Data, "標準アセット", "パーツ", 10, "足りないパーツのアセットだけ作る（あるものは上書きしない）")]
     public static void Generate()
     {
         if (!AssetDatabase.IsValidFolder(Folder))

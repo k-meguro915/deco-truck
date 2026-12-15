@@ -1,6 +1,6 @@
-// 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
+﻿// 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
 // ・どれかのシーンが無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → 本番のシーンを作る」で、足りないシーンだけ作り直し、Build Settings を並べ直す
+// ・「シーンツール → 全体 → 本番のシーンを作る」で、足りないシーンだけ作り直し、Build Settings を並べ直す
 // ・各シーンには、そのシーンを進める部品（TitleScene など）を付けた空のオブジェクトを1つ置くだけ。中身は再生時に組み立てる
 using System;
 using System.Collections.Generic;
@@ -37,7 +37,7 @@ public static class GameSceneGenerator
                     if (HasUntitledScene())
                     {
                         Debug.Log("[GameSceneGenerator] 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）がまだありません。"
-                            + "メニュー「デコトラ・レジェンド → 本番のシーンを作る」で作れます。");
+                            + "「シーンツール → 全体 → 本番のシーンを作る」で作れます。");
                         return;
                     }
                     Generate();
@@ -48,7 +48,7 @@ public static class GameSceneGenerator
 
     static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
 
-    [MenuItem("デコトラ・レジェンド/本番のシーンを作る")]
+    [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10, "足りないシーンだけ作り直し、Build Settings を並べ直す")]
     public static void Generate()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)

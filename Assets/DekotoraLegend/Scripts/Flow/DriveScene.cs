@@ -9,7 +9,7 @@ namespace DekotoraLegend
     /// 町の走行（Drive_Town シーン）の進行役。Garage で受けた仕事を運び、納品か失敗で精算して車庫へ戻る。
     /// カメラ・月明かり・月・画面（DriveCanvas：計器・ナビ・ミラー・一時停止・結果）はシーンに置いたオブジェクト。
     /// 町（道・建物・車）とトラックは再生時に組み立てる（町は手続きで作るため）。
-    /// シーンはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作れる。
+    /// シーンは「シーンツール → 走行（町） → UI を作る」で作れる。
     /// 中身は SampleScene の GameManager の走行部分と同じ（ライバル・無線はまだ移していない）。
     /// 長距離便（実在の高速道路）は DriveScene.Highway.cs：町の代わりに高速の区間を組み立てて走り、
     /// 届け先に町の届け先が付いていれば、IC を降りた後に町へ移って続きを走る。
@@ -135,7 +135,7 @@ namespace DekotoraLegend
             }
             if (sceneCamera == null) sceneCamera = Camera.main;
             if (timeText == null && meters == null && digitaco == null)
-                Debug.LogWarning("[DriveScene] 走行の UI がありません。メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作ってください。");
+                Debug.LogWarning("[DriveScene] 走行の UI がありません。「シーンツール → 走行（町） → UI を作る」で作ってください。");
 
             BuildTimer bt = new BuildTimer("走行画面の起動" + (job != null && job.highway ? "（長距離便）" : "（町）"));
             NaviMap.ClearMapData();

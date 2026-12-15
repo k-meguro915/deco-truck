@@ -7,7 +7,7 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// リプレイの画面（下の帯：再生バー・時間・速さ・視点・操作説明）。
-    /// シーンに置いた UI（メニュー「デコトラ・レジェンド → 走行（町）の UI を作る」で作る）に値を入れるだけ。
+    /// シーンに置いた UI（「シーンツール → 走行（町） → UI を作る」で作る）に値を入れるだけ。
     /// 再生バーを動かすと Seeked（0〜1）を出す。
     /// </summary>
     public class ReplayView : MonoBehaviour

@@ -11,7 +11,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 車庫の「リプレイ」の一覧。フォルダ（ReplayFile.Folder）のリプレイを新しい順に並べ、見る・消すができる。
     /// ほかの人からもらったファイル（.dkr）も、フォルダに入れれば並ぶ。
-    /// 画面はメニュー「デコトラ・レジェンド → 車庫の UI を作る」で作る（行はひな形を写して作る）。
+    /// 画面は「シーンツール → 車庫 → UI を作る」で作る（行はひな形を写して作る）。
     /// </summary>
     public class ReplayListPanel : MonoBehaviour
     {

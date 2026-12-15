@@ -1,5 +1,5 @@
 ﻿// パーツショップ（Shop シーン）の最初の場所を「下町の用品店の車庫」にして、エディターでシーンに置いて保存する（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → ショップの作り込みを置く」で Shop.unity を開き、ショールーム（ShopBuilding）の下の
+// ・「シーンツール → ショップ → 作り込みを置く」で Shop.unity を開き、ショールーム（ShopBuilding）の下の
 //   「ShopDecor」に、古いオープンガレージ・ホームセンター風の店舗・駐車場・通り（ShopYard）を置いて保存する。
 //   ショールームの部屋（壁・ステージ・ネオン）は隠す。ゲーム中には作らない
 // ・屋外なので、時間帯（朝・昼・夕方・夜）を選べる場所にする。映り込みはトラックの映り込み（毎フレーム写す）を使う
@@ -17,7 +17,7 @@ public static class ShopDecorBuilder
     const string RootName = "ShopDecor";
     const string Folder = "Assets/DekotoraLegend/Materials/Shop/Decor";
 
-    [MenuItem("デコトラ・レジェンド/ショップの作り込みを置く")]
+    [DekoTool(DekoToolKind.Scene, "ショップ", "作り込みを置く", 42, "ショールーム（ShopBuilding）の置き物を置き直す", Scene = "Shop")]
     public static void BuildFromMenu()
     {
         Scene scene;

@@ -18,7 +18,9 @@ namespace DekotoraLegend
         public Color line = new Color(0.21f, 0.23f, 0.31f, 1f);
         public float lineWidth = 2f;
 
-        static readonly List<int> tris = new List<int>();
+        // 三角形の分け方は形が変わったときだけ作り直す（色・太さだけの描き直しでは使い回す。ズーム中は毎フレーム描き直すため）
+        readonly List<int> tris = new List<int>();
+        bool trisValid;
 
         protected override void Awake()
         {
@@ -29,6 +31,7 @@ namespace DekotoraLegend
         public void SetPoints(Vector2[] p)
         {
             points = p;
+            trisValid = false;
             SetVerticesDirty();
         }
 
@@ -52,7 +55,11 @@ namespace DekotoraLegend
             // ---- 塗り（耳を切り落として三角形に分ける）----
             Color32 fc = fill * color;
             for (int i = 0; i < p.Length; i++) vh.AddVert(p[i], fc, Vector2.zero);
-            Triangulate(p, tris);
+            if (!trisValid)
+            {
+                Triangulate(p, tris);
+                trisValid = true;
+            }
             for (int i = 0; i + 2 < tris.Count; i += 3) vh.AddTriangle(tris[i], tris[i + 1], tris[i + 2]);
 
             // ---- 縁取り（辺ごとの帯。角のすき間が出ないよう、両端を少し伸ばす）----

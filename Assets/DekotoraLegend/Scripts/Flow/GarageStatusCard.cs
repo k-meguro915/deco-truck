@@ -12,7 +12,7 @@ namespace DekotoraLegend
     ///   ・疲労：コーヒーカップ5つ（疲れるほど減る）と %
     /// 会社の成績（信頼・人気・配送件数）は出さない（エリアの信頼・人気は依頼一覧の見出しに出す）。
     /// GarageScene が画面を出すとき・修理などで値が変わったときに Show を呼ぶ。
-    /// 組み立てはメニュー「デコトラ・レジェンド → 車庫の UI を作る」（GarageSceneBuilder.BuildStatusCard）。
+    /// 組み立ては「シーンツール → 車庫 → UI を作る」（GarageSceneBuilder.BuildStatusCard）。
     /// </summary>
     public class GarageStatusCard : MonoBehaviour
     {

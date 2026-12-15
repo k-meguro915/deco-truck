@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.EventSystems;
 
 namespace DekotoraLegend
@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// タイトル画面（Title シーン）の進行役。画面そのものはシーンに置いた Canvas（TitleCanvas）の UI。
     /// ボタンの OnClick からここの StartGame / ContinueGame / QuitGame を呼ぶ（インスペクターで付け替えられる）。
-    /// UI はメニュー「デコトラ・レジェンド → タイトル画面の UI を作る」で作れる。
+    /// UI は「シーンツール → タイトル → UI を作る」で作れる。
     /// </summary>
     public class TitleScene : MonoBehaviour
     {
@@ -60,7 +60,7 @@ namespace DekotoraLegend
         {
             if (firstSelected == null)
             {
-                Debug.LogWarning("[TitleScene] タイトル画面の UI がありません。メニュー「デコトラ・レジェンド → タイトル画面の UI を作る」で作ってください。");
+                Debug.LogWarning("[TitleScene] タイトル画面の UI がありません。「シーンツール → タイトル → UI を作る」で作ってください。");
                 return;
             }
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(firstSelected.gameObject);

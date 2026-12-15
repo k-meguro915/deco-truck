@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
@@ -12,7 +12,7 @@ namespace DekotoraLegend
     ///   ・クリック／Enter／Space／A：文字送り中なら全文を出す、出し終えていれば次の行へ
     ///   ・Ctrl（パッドは R）を押し続ける：早送り
     /// 背景は2枚を重ねてクロスフェードで切り替える。背景が無いときは、後ろにゲームの画面（車庫・町）が見える。
-    /// プレハブはメニュー「デコトラ・レジェンド → ノベル → ノベル画面を作る」で作れる（無いときはエディタを開いたときに自動で作る）。
+    /// プレハブは「シーンツール → 共通の画面 → ノベル画面を作る」で作れる（無いときはエディタを開いたときに自動で作る）。
     /// 時間は Time.unscaledDeltaTime で進める（走行中に Time.timeScale を 0 にして止めても動く）。
     /// </summary>
     public class NovelScreen : MonoBehaviour
