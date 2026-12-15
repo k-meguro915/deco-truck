@@ -345,6 +345,17 @@ namespace DekotoraLegend
         /// <summary>テスト用：0 以上なら事故・渋滞の種類を固定する（-1 でふだんどおり）。</summary>
         public static int DebugIncident = -1;
 
+        static readonly Dictionary<string, Texture2D> texCache = new Dictionary<string, Texture2D>();
+        /// <summary>一度作った模様は覚えておく（2 便目からは作り直さない）。</summary>
+        static Texture2D CachedTex(string key, Func<Texture2D> make)
+        {
+            Texture2D tx;
+            if (texCache.TryGetValue(key, out tx) && tx != null) return tx;
+            tx = make();
+            texCache[key] = tx;
+            return tx;
+        }
+
         public static int TollYen(HighwayRoute R, int fromJ, int toJ)
         {
             HighwayRoute.Joint A = R.Joints[fromJ], B = R.Joints[toJ];
@@ -419,11 +430,13 @@ namespace DekotoraLegend
             res.tollYen = TollYen(R, fromJ, toJ);
 
             // ---- マテリアル ----
-            Material concrete = Prim.MatTex(MeshGen.ConcreteTexture(3, new Color(0.42f, 0.42f, 0.44f)), Color.white, 0f, 0f, 0.25f);
-            Material deck = Prim.MatTex(MeshGen.ConcreteTexture(4, new Color(0.24f, 0.24f, 0.26f)), Color.white, 0f, 0f, 0.2f);
+            bt.Mark("中心線");
+            Material concrete = Prim.MatTex(CachedTex("concrete3", () => MeshGen.ConcreteTexture(3, new Color(0.42f, 0.42f, 0.44f))), Color.white, 0f, 0f, 0.25f);
+            Material deck = Prim.MatTex(CachedTex("concrete4", () => MeshGen.ConcreteTexture(4, new Color(0.24f, 0.24f, 0.26f))), Color.white, 0f, 0f, 0.2f);
             // トンネルの壁はナトリウム灯に照らされた色に（少し自分で光らせて、壁があると分かるように）
-            Material tunnelWall = Prim.MatTex(MeshGen.ConcreteTexture(6, new Color(0.5f, 0.42f, 0.3f)), new Color(1f, 0.8f, 0.55f), 0.18f, 0f, 0.35f);
-            Material soundWall = Prim.MatTex(MeshGen.SoundWallTexture(), Color.white, 0f, 0.3f, 0.75f);
+            Material tunnelWall = Prim.MatTex(CachedTex("concrete6", () => MeshGen.ConcreteTexture(6, new Color(0.5f, 0.42f, 0.3f))), new Color(1f, 0.8f, 0.55f), 0.18f, 0f, 0.35f);
+            Material soundWall = Prim.MatTex(CachedTex("soundwall", () => MeshGen.SoundWallTexture()), Color.white, 0f, 0.3f, 0.75f);
+            bt.Mark("壁・床の模様");
             Material reflectorWhite = Prim.Mat(new Color(0.9f, 0.95f, 1f), 3.5f);
             Material reflectorAmber = Prim.Mat(new Color(1f, 0.55f, 0.05f), 3.5f);
             Material glare = Prim.Mat(new Color(0.05f, 0.16f, 0.1f), 0f, 0.1f, 0.4f);
@@ -440,8 +453,15 @@ namespace DekotoraLegend
             // 首都高用：2車線の路面、下の一般道、建物の窓
             Material road2 = ShutoMats.Road2();
             Material streetMat = ShutoMats.Street();
+            // 実写のアスファルトの細かい粒（ambientCG・CC0）を、路面に重ねる（白線や継ぎ目の模様はそのまま）
+            AsphaltDetail(mainRoad, "asphalt_hw", 4.2f, 5.7f, 1.55f);
+            AsphaltDetail(road2, "asphalt_hw", 2.4f, 5.7f, 1.55f);
+            AsphaltDetail(rampRoad, "asphalt_hw", 2.0f, 5.7f, 1.55f);
+            AsphaltDetail(streetMat, "asphalt_st", 8.5f, 5.7f, 1.5f);
+            bt.Mark("首都高の路面");
             Material walkMat = Prim.Mat(new Color(0.26f, 0.26f, 0.27f), 0f, 0f, 0.2f);
             Material[] winMats = ShutoMats.Windows();
+            bt.Mark("窓の模様");
             Material roofMat = Prim.Mat(new Color(0.13f, 0.13f, 0.14f), 0f, 0f, 0.15f);
             Material carHead = Prim.Mat(new Color(1f, 0.95f, 0.85f), 4f), carTail = Prim.Mat(new Color(1f, 0.08f, 0.05f), 4f);
             CityKit.SetMaterial("Kit_Concrete", concrete);
@@ -450,6 +470,8 @@ namespace DekotoraLegend
             CityKit.SetMaterial("Kit_Lamp", lampHead);
             if (signFont == null)
                 signFont = Font.CreateDynamicFontFromOSFont(new[] { "Yu Gothic UI", "Meiryo UI", "Meiryo", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP" }, 64);
+            // URP では文字の材質が奥行きを無視して建物の向こうから透けて見えるので、手前の物に隠れるようにする
+            signFont.material.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.LessEqual);
 
             // ---- 区間の性質 ----
             Func<float, float> roadY = s => M.Point(s, 0f).y;
@@ -704,7 +726,7 @@ namespace DekotoraLegend
                 {
                     float sw = shutoA ? 13f : 7.5f;
                     StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -sw, es => sw, es => -0.04f, 20f, streetMat, true);
-                    if (!shutoA) DressStreet(t, E, 0f, eFoot - 10f, sw, walkMat, streamer);
+                    if (!shutoA) DressStreet(t, E, 0f, eFoot - 10f, sw, walkMat, streamer, sideA);
                 }
                 ExtrudeF("EntryDeck", t, E, eFoot, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
                 // 外側の壁は最後まで、本線側の壁は分かれ目まで（一般道の区間には壁を作らない）
@@ -731,7 +753,7 @@ namespace DekotoraLegend
                 {
                     float sw = shutoB ? 13f : 7.5f;
                     StripF("ExitStreet", t, X, xFoot - 30f, X.Length, xs => -sw, xs => sw, xs => -0.04f, 20f, streetMat, true);
-                    DressStreet(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer);
+                    DressStreet(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer, shutoB ? 0 : sideB);
                 }
                 Tollgate(t, X, xToll, B.Place + " 料金所", steel, signGreen, true);
                 // 照明柱はランプの上だけ（下りた先の一般道は DressStreet の街灯）
@@ -891,6 +913,17 @@ namespace DekotoraLegend
                 {
                     StripF("Mainline", ch, M, seg.x, seg.y, leftBase, rightBase, s => 0f, 20f, mainRoad, true);
                     StripF("Opposite", ch, M, seg.x, seg.y, oppInner, oppOuter, s => 0f, 20f, mainRoad, false);
+                }
+                // 路面の汚れ・補修跡・ひび・タイヤの跡（本線と反対車線。首都高は古いので多め）
+                {
+                    RoadDecals dec = new RoadDecals();
+                    for (float s = c0 + (float)rng.NextDouble() * 10f; s < c1; s += (shutoAt(s) ? 7f : 12f) + (float)rng.NextDouble() * 14f)
+                    {
+                        bool opp = rng.NextDouble() < 0.4;
+                        float l0 = opp ? oppInner(s) : leftBase(s), l1 = opp ? oppOuter(s) : rightBase(s);
+                        dec.AddRandom(M, s, l0 + 0.8f, l1 - 0.8f, s2 => 0.02f, rng, false);
+                    }
+                    dec.Build("RoadDecals", ch, DecalMat());
                 }
                 foreach (Vector2 r in auxRangesL)
                 {
@@ -1265,16 +1298,16 @@ namespace DekotoraLegend
                 if (a1 - a0 > 300f)
                 {
                     float r = UnityEngine.Random.value;
-                    // 渋滞で動けなくなるため、事故・渋滞は起こさない（試すときは DebugIncident に 1 か 2 を入れる）
-                    incKind = 0;
+                    // 事故だけ（約 4 割）。一般車は手前で右の車線へよけて流れるので、渋滞にはならない
+                    incKind = r < 0.4f ? 1 : 0;
                     if (DebugIncident >= 0) incKind = DebugIncident;
                     if (incKind > 0)
                     {
                         incS = Mathf.Lerp(a0, a1, UnityEngine.Random.Range(0.35f, 0.85f));
                         for (int k = 0; k < 12 && (inTunnel(incS) || restZone(incS) || R.CoverAt(Dat(incS))); k++) incS -= 120f;
                         if (incS < a0 || inTunnel(incS) || restZone(incS)) incKind = 0;
-                        jamLen = Mathf.Clamp((incS - mergeB) * 0.55f, 250f, 800f);
-                        res.jamDelaySec = jamLen * (1f / 6.5f - 1f / 16.7f) + 25f;
+                        jamLen = 300f;               // 案内・情報板を出す距離（渋滞はしない）
+                        res.jamDelaySec = 0f;
                         Debug.Log("[事故・渋滞] " + (incKind == 1 ? "事故" : "渋滞") + "　本線 " + Mathf.RoundToInt(incS - sA) + " m 地点、渋滞 " + Mathf.RoundToInt(jamLen) + " m");
                     }
                 }
@@ -1283,12 +1316,11 @@ namespace DekotoraLegend
             Func<float, float> jamSpeed = s =>
             {
                 if (incKind == 0) return 99f;
-                float head = incKind == 1 ? incS + 40f : incS;
-                if (s > head + 60f || s < incS - jamLen - 160f) return 99f;
-                float slow = incKind == 1 ? 6f : 7f;
-                if (s > head) return Mathf.Lerp(slow, 25f, (s - head) / 60f);
-                if (s < incS - jamLen) return Mathf.Lerp(25f, slow, (s - (incS - jamLen - 160f)) / 160f);
-                return slow;
+                // 事故現場の前後だけ 50km/h ほどに落とす（渋滞にはしない）
+                if (s < incS - 260f || s > incS + 100f) return 99f;
+                if (s < incS - 160f) return Mathf.Lerp(25f, 14f, (s - (incS - 260f)) / 100f);
+                if (s > incS + 40f) return Mathf.Lerp(14f, 25f, (s - (incS + 40f)) / 60f);
+                return 14f;
             };
             // 事故の車線（いちばん左）を避ける
             Func<float, float, float> avoidAccident = (s, lane) =>
@@ -1444,7 +1476,7 @@ namespace DekotoraLegend
             {
                 float cs = Mathf.Max(mergeB + 20f, incS - jamLen - 450f);
                 info.cues.Add(new NaviCue(Nearest(info.route, M.Point(cs, CourseBuilder.Lane1)),
-                    incKind == 1 ? "事故渋滞　左車線規制" : "渋滞　この先 " + Mathf.RoundToInt(jamLen / 100f) * 100 + "m",
+                    incKind == 1 ? "事故　左車線規制" : "渋滞　この先 " + Mathf.RoundToInt(jamLen / 100f) * 100 + "m",
                     incKind == 1 ? NaviIcon.KeepRight : NaviIcon.Straight));
             }
             info.cues.Sort((a, b) => a.index.CompareTo(b.index));
@@ -1477,7 +1509,7 @@ namespace DekotoraLegend
 
             bt.Mark("道順・案内・地図");
             // 交通
-            BuildTraffic(root, info, streamer, M, sA, sB, L, w3, s => oppInner(s) + 0.1f + rightBase(s), shutoA && shutoB ? 0.72f : 1f);
+            BuildTraffic(root, info, streamer, M, sA, sB, L, w3, s => oppInner(s) + 0.1f + rightBase(s), shutoA && shutoB ? 0.72f : 1f, avoidAccident);
             if (incKind > 0)
             {
                 Vector3 ip, it, ir;
@@ -1496,7 +1528,7 @@ namespace DekotoraLegend
                 Transform holder = new GameObject("InfoBoard").transform;
                 holder.SetParent(gt, false);
                 Gantry(holder, M, gs, steel, ledBack,
-                    incKind == 1 ? new[] { "事故　左車線規制", "この先 渋滞 " + Mathf.RoundToInt(jamLen / 100f) / 10f + "km" } : new[] { "この先 渋滞", Mathf.RoundToInt(jamLen / 100f) / 10f + "km　速度注意" },
+                    incKind == 1 ? new[] { "事故　左車線規制", "この先　速度注意" } : new[] { "この先 渋滞", Mathf.RoundToInt(jamLen / 100f) / 10f + "km　速度注意" },
                     new[] { 0.9f, 0.75f }, leftEdge(gs), rightEdge(gs) + 1.2f, "");
                 foreach (TextMesh tm in holder.GetComponentsInChildren<TextMesh>()) tm.color = new Color(1f, 0.62f, 0.12f);
             }
@@ -1539,8 +1571,41 @@ namespace DekotoraLegend
                     crossSig.Add(sig);
                 }
             }
-            // 雨の路面：本線・ランプ・下の道に、濡れた照り返しを重ねる
+            // 歩道の車道側に、白いガードパイプ（横断歩道・ランプの上がり口ではあける）
+            if (R.ShutoN > 0)
+            {
+                Material pipeMat = Prim.Mat(new Color(0.9f, 0.9f, 0.88f), 0f, 0.3f, 0.5f);
+                Dictionary<Transform, BoxBatch> rails = new Dictionary<Transform, BoxBatch>();
+                for (float s = 2f; s < L - 2f; s += 2f)
+                {
+                    if (!(shutoAt(s) && streetAt(s) && bridgeAt(s)) || rampW(s) > 0.01f) continue;
+                    if (s > eS0 - 120f && s < sA + 60f) continue;
+                    if (s > sB - 60f && s < xEnd + 220f) continue;
+                    bool nearCross = false;
+                    foreach (float cs in crossS) if (Mathf.Abs(s - cs) < 9f) nearCross = true;
+                    if (nearCross || (Mathf.RoundToInt(s) % 60) < 4) continue;   // ところどころ切れ目（店の出入り口）
+                    Transform ch = streamer.ChunkAt(s);
+                    BoxBatch bb;
+                    if (!rails.TryGetValue(ch, out bb)) { bb = new BoxBatch(); rails[ch] = bb; }
+                    float mid = streetMid(s), dy = groundAt(s, mid) - roadY(s) + 0.18f;
+                    Quaternion rot = M.Rotation(s + 1f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float lat = side < 0 ? streetLo(s) - 0.45f : streetHi(s) + 0.45f;
+                        Vector3 p0 = M.Point(s, lat, dy);
+                        bb.Add(p0 + Vector3.up * 0.4f, rot, new Vector3(0.06f, 0.8f, 0.06f));
+                        Vector3 p1 = M.Point(s + 2f, lat, dy);
+                        Vector3 mp = (p0 + p1) * 0.5f;
+                        Quaternion prot = Quaternion.LookRotation((p1 - p0).sqrMagnitude > 1e-4f ? p1 - p0 : Vector3.forward);
+                        bb.Add(mp + Vector3.up * 0.78f, prot, new Vector3(0.05f, 0.05f, 2.02f));
+                        bb.Add(mp + Vector3.up * 0.45f, prot, new Vector3(0.05f, 0.05f, 2.02f));
+                    }
+                }
+                foreach (var kv in rails) kv.Value.Build("GuardPipe", kv.Key, pipeMat);
+            }
+            // 雨の路面：本線・ランプ・下の道に、濡れた照り返しを重ねる。路面そのものもつややかで少し暗く
             NightVisuals.AddWetRoads(root, mainRoad, road2, rampRoad, streetMat);
+            rootGo.AddComponent<WetRoadLookUpdater>().mats = new[] { mainRoad, road2, rampRoad, streetMat };
             // 動かない物（路面・壁・建物・街灯など）を、かたまりごとにまとめて描く（描画の回数を減らす）
             foreach (Transform c in root)
                 if (c.name.StartsWith("Chunk_")) StaticBatchingUtility.Combine(c.gameObject);
@@ -1712,7 +1777,7 @@ namespace DekotoraLegend
         // 交通（近くの車だけを、前後へ入れ替えて使い回す）
         // =====================================================================
         static void BuildTraffic(Transform root, CourseInfo info, HighwayStreamer streamer, RoadPath M, float sA, float sB, float L,
-            Func<float, float> w3, Func<float, float> oppBase, float speedScale)
+            Func<float, float> w3, Func<float, float> oppBase, float speedScale, Func<float, float, float> laneAdjust = null)
         {
             Transform tr = new GameObject("Traffic").transform;
             tr.SetParent(root, false);
@@ -1729,7 +1794,11 @@ namespace DekotoraLegend
                 float lane = lanes[i % 3];
                 if (speedScale < 1f && i % 3 == 2) continue;   // 首都高だけの便は2車線ぶんだけ
                 // 2車線の所（首都高）では、いちばん右の車線の車は中央の車線を走る
-                Vector3[] path = M.Polyline(from, to, 6f, s => lane > 3f ? Mathf.Lerp(CourseBuilder.Lane2, lane, w3(s)) : lane);
+                Vector3[] path = M.Polyline(from, to, 6f, s =>
+                {
+                    float l = lane > 3f ? Mathf.Lerp(CourseBuilder.Lane2, lane, w3(s)) : lane;
+                    return laneAdjust != null ? laneAdjust(s, l) : l;
+                });
                 string model = models[i % models.Length];
                 bool big = model == "Car_BoxTruck" || model == "Car_Bus";
                 Color col = model == "Car_Bus" ? new Color(0.88f, 0.88f, 0.9f) : colors[(i * 7) % colors.Length];
@@ -1780,8 +1849,33 @@ namespace DekotoraLegend
             Func<float, float> dy = s => groundAt(s, mid(s)) - roadY(s) + 0.05f;
             LampGlow.Builder glow = new LampGlow.Builder();
             StripF("Street", ch, M, s0, s1, lo, hi, dy, 20f, street, false, 6f);
-            StripF("Walk", ch, M, s0, s1, s => lo(s) - 6f, lo, s => dy(s) + 0.18f, 20f, walk, false, 6f);
-            StripF("Walk", ch, M, s0, s1, hi, s => hi(s) + 6f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
+            StripF("Walk", ch, M, s0, s1, s => lo(s) - 6f, s => lo(s) - 0.2f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
+            StripF("Walk", ch, M, s0, s1, s => hi(s) + 0.2f, s => hi(s) + 6f, s => dy(s) + 0.18f, 20f, walk, false, 6f);
+            // 縁石（角を少し落とした段差）と、車道の端の側溝（コンクリートの帯）
+            CurbF("Curb", ch, M, s0, s1, lo, dy, -1, CurbMat());
+            CurbF("Curb", ch, M, s0, s1, hi, dy, 1, CurbMat());
+            StripF("Gutter", ch, M, s0, s1, lo, s => lo(s) + 0.45f, s => dy(s) + 0.012f, 4f, CurbMat(), false, 6f);
+            StripF("Gutter", ch, M, s0, s1, s => hi(s) - 0.45f, hi, s => dy(s) + 0.012f, 4f, CurbMat(), false, 6f);
+            {
+                RoadDecals dec = new RoadDecals();
+                Func<float, float> dh = s => dy(s) + 0.025f;
+                // 側溝の格子ぶた（15m ごと）
+                for (float s = Mathf.Ceil(s0 / 15f) * 15f + 4f; s < s1; s += 15f)
+                {
+                    dec.Add(M, s, lo(s) + 0.23f, dh(s), 0.42f, 0.9f, 14, 0f);
+                    dec.Add(M, s + 7f, hi(s + 7f) - 0.23f, dh(s + 7f), 0.42f, 0.9f, 14, 0f);
+                }
+                // マンホール（車線の中に、ところどころ）
+                for (float s = s0 + (float)rng.NextDouble() * 20f; s < s1; s += 22f + (float)rng.NextDouble() * 30f)
+                {
+                    float lat = Mathf.Lerp(mid(s) - 13f, mid(s) + 13f, (float)rng.NextDouble());
+                    dec.Add(M, s, lat, dh(s), 0.75f, 0.75f, 12 + rng.Next(2), (float)rng.NextDouble() * 360f);
+                }
+                // 汚れ・補修跡・ひび・タイヤの跡
+                for (float s = s0 + (float)rng.NextDouble() * 8f; s < s1; s += 6f + (float)rng.NextDouble() * 10f)
+                    dec.AddRandom(M, s, lo(s) + 1f, hi(s) - 1f, dh, rng, true);
+                dec.Build("StreetDecals", ch, DecalMat());
+            }
             for (float s = Mathf.Ceil(s0 / 40f) * 40f; s < s1; s += 40f)
             {
                 Quaternion rot = M.Rotation(s);
@@ -1808,6 +1902,133 @@ namespace DekotoraLegend
             glow.Build(ch, "LampGlowStreet");
             // 自販機（夜は明るく光る）と街灯の光だまり
             NightDress(ch, M, s0, s1, s => lo(s) - 5.3f, s => hi(s) + 5.3f, s => dy(s) + 0.18f, s => side => side < 0 ? lo(s) - 0.8f : hi(s) + 0.8f, rng);
+        }
+
+        /// <summary>
+        /// 路面の素材に「細かい模様（詳細マップ）」を重ねる。Resources/Road/name（灰色・平均 0.5）と name_n（法線）。
+        /// tx, ty：路面の UV（横は道幅で 0〜1、縦は 20m で 1）に対する繰り返しの数。ファイルが無ければ何もしない。
+        /// </summary>
+        static readonly HashSet<Material> brightened = new HashSet<Material>();
+        static void AsphaltDetail(Material m, string name, float tx, float ty, float bright)
+        {
+            if (m == null || !m.HasProperty("_DetailAlbedoMap")) return;
+            Texture2D a = Resources.Load<Texture2D>("Road/" + name);
+            if (a == null) return;
+            // 実際のアスファルトの明るさ（乾いた昼は中くらいの灰色）に近づける。1 つの素材に 1 回だけ
+            if (brightened.Add(m) && m.HasProperty("_BaseColor"))
+            {
+                Color c = m.GetColor("_BaseColor");
+                m.SetColor("_BaseColor", new Color(Mathf.Min(1f, c.r * bright), Mathf.Min(1f, c.g * bright), Mathf.Min(1f, c.b * bright), c.a));
+            }
+            Texture2D n = Resources.Load<Texture2D>("Road/" + name + "_n");
+            m.SetTexture("_DetailAlbedoMap", a);
+            m.SetTextureScale("_DetailAlbedoMap", new Vector2(tx, ty));
+            if (m.HasProperty("_DetailAlbedoMapScale")) m.SetFloat("_DetailAlbedoMapScale", 1f);
+            if (n != null && m.HasProperty("_DetailNormalMap"))
+            {
+                m.SetTexture("_DetailNormalMap", n);
+                if (m.HasProperty("_DetailNormalMapScale")) m.SetFloat("_DetailNormalMapScale", 0.9f);
+                // 元の法線が無い路面でも、法線マップの処理を有効にすると細かい模様の凹凸が効く（元は平らのまま）
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.EnableKeyword("_DETAIL_MULX2");
+        }
+
+        static Material decalMat, curbMat;
+        /// <summary>路面に重ねる汚れ・補修跡などの模様（Resources/Decals/road_decals、4×4 のマス）。</summary>
+        public static Material DecalMat()
+        {
+            if (decalMat != null) return decalMat;
+            Texture2D tex = Resources.Load<Texture2D>("Decals/road_decals");
+            Material m = Prim.MatGlass(Color.white, 0.35f);
+            if (tex != null)
+            {
+                m.mainTexture = tex;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+            }
+            m.color = Color.white;
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.renderQueue = 2990;   // 透明の物の中では先に（ガラスや光の玉より前）
+            decalMat = m;
+            return m;
+        }
+
+        /// <summary>縁石・側溝のコンクリート（少し白っぽい）。</summary>
+        static Material CurbMat()
+        {
+            if (curbMat != null) return curbMat;
+            curbMat = Prim.MatTex(CachedTex("curb", () => MeshGen.ConcreteTexture(12, new Color(0.62f, 0.62f, 0.6f))), Color.white, 0f, 0f, 0.2f);
+            return curbMat;
+        }
+
+        /// <summary>
+        /// 縁石：車道の端（lat）から外側（side の向き）へ、高さ 0.19m の段差。角を少し落とす。
+        /// 車道の高さは h(s)（道ごとに地面の高さが違うため、場所ごとに変える）。
+        /// </summary>
+        static void CurbF(string name, Transform parent, RoadPath path, float s0, float s1, Func<float, float> lat, Func<float, float> h, int side, Material mat)
+        {
+            if (s1 - s0 < 1f) return;
+            Vector2[] prof = { new Vector2(0f, 0f), new Vector2(0f, 0.14f), new Vector2(0.04f, 0.19f), new Vector2(0.2f, 0.19f) };
+            int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / 3f));
+            List<Vector3> v = new List<Vector3>();
+            List<Vector2> uv = new List<Vector2>();
+            List<int> tri = new List<int>();
+            for (int k = 0; k < prof.Length - 1; k++)
+            {
+                int b0 = v.Count;
+                for (int i = 0; i <= n; i++)
+                {
+                    float s = Mathf.Lerp(s0, s1, (float)i / n);
+                    Vector3 pos, tan, rgt;
+                    path.Sample(s, out pos, out tan, out rgt);
+                    Vector3 o = pos + rgt * lat(s) + Vector3.up * h(s);
+                    v.Add(o + rgt * (side * prof[k].x) + Vector3.up * prof[k].y);
+                    v.Add(o + rgt * (side * prof[k + 1].x) + Vector3.up * prof[k + 1].y);
+                    uv.Add(new Vector2(k * 0.1f, s * 0.25f));
+                    uv.Add(new Vector2((k + 1) * 0.1f, s * 0.25f));
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    int a = b0 + i * 2;
+                    if (side > 0) { tri.Add(a); tri.Add(a + 2); tri.Add(a + 1); tri.Add(a + 1); tri.Add(a + 2); tri.Add(a + 3); }
+                    else { tri.Add(a); tri.Add(a + 1); tri.Add(a + 2); tri.Add(a + 1); tri.Add(a + 3); tri.Add(a + 2); }
+                }
+            }
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            mesh.SetVertices(v);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            Make(name, parent, mesh, mat, false);
+        }
+
+        static readonly Dictionary<Material, Vector2> roadBase = new Dictionary<Material, Vector2>();
+        static readonly Dictionary<Material, Color> roadColor = new Dictionary<Material, Color>();
+        /// <summary>濡れ具合（0〜1）に合わせて、路面のつやと暗さを変える（元の値を覚えておく）。</summary>
+        public static void WetRoadLook(float wet, params Material[] mats)
+        {
+            foreach (Material m in mats)
+            {
+                if (m == null || !m.HasProperty("_Smoothness")) continue;
+                Vector2 b;
+                if (!roadBase.TryGetValue(m, out b))
+                {
+                    float metal = m.HasProperty("_Metallic") ? m.GetFloat("_Metallic") : 0f;
+                    b = new Vector2(Mathf.Min(m.GetFloat("_Smoothness"), 0.28f), metal);   // 乾いたアスファルトはつやが少ない（空が映って青黒く見えないように）
+                    roadBase[m] = b;
+                }
+                m.SetFloat("_Smoothness", Mathf.Lerp(b.x, 0.88f, wet));
+                if (m.HasProperty("_BaseColor"))
+                {
+                    Color c0;
+                    if (!roadColor.TryGetValue(m, out c0)) { c0 = m.GetColor("_BaseColor"); roadColor[m] = c0; }
+                    float k = Mathf.Lerp(1f, 0.62f, wet);
+                    m.SetColor("_BaseColor", new Color(c0.r * k, c0.g * k, c0.b * k, c0.a));
+                }
+            }
         }
 
         /// <summary>事故現場：左車線にぶつかった車 2 台、矢印板の標識車、パトカー、斜めに並べたパイロン。</summary>
@@ -1902,9 +2123,26 @@ namespace DekotoraLegend
         }
 
         /// <summary>一般道の歩道・街灯・並木（東名側の料金所まわりなど）。</summary>
-        static void DressStreet(Transform t, RoadPath P, float a, float b, float hw, Material walk, HighwayStreamer streamer)
+        static void DressStreet(Transform t, RoadPath P, float a, float b, float hw, Material walk, HighwayStreamer streamer, int houseSide = 0)
         {
             if (b - a < 10f) return;
+            // 道の外側（本線から離れる側）に、2〜4 階の家や店
+            if (houseSide != 0)
+            {
+                System.Random hr = new System.Random(Mathf.RoundToInt(a * 13f + b * 3f));
+                BuildingGen.Palette hp = BuildingGen.MakePalette();
+                for (float s = a + 8f; s < b - 8f; )
+                {
+                    float w = 9f + (float)hr.NextDouble() * 7f, d = 9f + (float)hr.NextDouble() * 5f;
+                    float h = 6f + (float)hr.NextDouble() * 7f;
+                    Vector3 pos, tan, right;
+                    P.Sample(s + w * 0.5f, out pos, out tan, out right);
+                    Vector3 p = pos + right * (houseSide * (hw + 3.5f + 1.2f + d * 0.5f)) - Vector3.up * 0.3f;
+                    float yaw = Mathf.Atan2(tan.x, tan.z) * Mathf.Rad2Deg;
+                    BuildingGen.Build(t, p, yaw, w, d, h, houseSide < 0 ? 1 : -1, false, hr, hp);
+                    s += w + 1.5f + (float)hr.NextDouble() * 4f;
+                }
+            }
             StripF("Walk", t, P, a, b, s => -hw - 3.5f, s => -hw, s => 0.14f, 20f, walk, true, 6f);
             StripF("Walk", t, P, a, b, s => hw, s => hw + 3.5f, s => 0.14f, 20f, walk, true, 6f);
             System.Random rng = new System.Random(Mathf.RoundToInt(a * 7f + b));
@@ -2509,7 +2747,7 @@ namespace DekotoraLegend
         }
 
         // ---- 標識 ----
-        static TextMesh Text(Transform parent, string text, float height, Color color)
+        internal static TextMesh Text(Transform parent, string text, float height, Color color)
         {
             GameObject go = new GameObject("SignText");
             go.transform.SetParent(parent, false);
@@ -2995,6 +3233,142 @@ namespace DekotoraLegend
         }
     }
 
+    /// <summary>
+    /// 路面に重ねる模様の板を、かたまりごとに 1 つのメッシュにまとめて作る。
+    /// 模様のマス：0〜3 補修跡、4〜7 ひび、8〜9 油じみ、10〜11 タイヤの跡、12〜13 マンホール、14 格子ぶた、15 水たまり。
+    /// </summary>
+    public class RoadDecals
+    {
+        readonly List<Vector3> v = new List<Vector3>();
+        readonly List<Vector3> nrm = new List<Vector3>();
+        readonly List<Vector2> uv = new List<Vector2>();
+        readonly List<int> tri = new List<int>();
+
+        /// <summary>道の位置 s・横 lat・高さ h に、幅 w・長さ len の模様（マス cell）を、yaw 度まわして置く。</summary>
+        public void Add(RoadPath P, float s, float lat, float h, float w, float len, int cell, float yaw)
+        {
+            if (s < 0f || s > P.Length) return;
+            Vector3 c = P.Point(s, lat, h);
+            Quaternion rot = P.Rotation(s) * Quaternion.Euler(0f, yaw, 0f);
+            Vector3 ax = rot * Vector3.right * (w * 0.5f), az = rot * Vector3.forward * (len * 0.5f);
+            int b = v.Count;
+            v.Add(c - ax - az); v.Add(c + ax - az); v.Add(c - ax + az); v.Add(c + ax + az);
+            for (int i = 0; i < 4; i++) nrm.Add(Vector3.up);
+            float u0 = (cell % 4) * 0.25f, v0 = 0.75f - (cell / 4) * 0.25f, e = 0.004f;
+            uv.Add(new Vector2(u0 + e, v0 + e)); uv.Add(new Vector2(u0 + 0.25f - e, v0 + e));
+            uv.Add(new Vector2(u0 + e, v0 + 0.25f - e)); uv.Add(new Vector2(u0 + 0.25f - e, v0 + 0.25f - e));
+            tri.Add(b); tri.Add(b + 2); tri.Add(b + 1);
+            tri.Add(b + 1); tri.Add(b + 2); tri.Add(b + 3);
+        }
+
+        /// <summary>車線のどこか（l0〜l1）に、汚れ・補修跡・ひび・タイヤの跡などを 1 つ置く。</summary>
+        public void AddRandom(RoadPath P, float s, float l0, float l1, Func<float, float> h, System.Random rng, bool street)
+        {
+            if (l1 - l0 < 1f) return;
+            float r = (float)rng.NextDouble();
+            float lat = Mathf.Lerp(l0, l1, (float)rng.NextDouble());
+            float hh = h(s) + 0.001f * v.Count % 0.004f;   // 重なったときのちらつきを減らす
+            if (r < 0.30f)        Add(P, s, lat, hh, 1.6f + (float)rng.NextDouble() * 2.5f, 1.6f + (float)rng.NextDouble() * 3f, 4 + rng.Next(4), (float)rng.NextDouble() * 360f);   // ひび
+            else if (r < 0.52f)   Add(P, s, lat, hh, 1.8f + (float)rng.NextDouble() * 2.2f, 1.5f + (float)rng.NextDouble() * 4f, rng.Next(4), (float)(rng.NextDouble() - 0.5) * 8f);  // 補修跡
+            else if (r < 0.70f)   Add(P, s, lat, hh, 2.0f, 7f + (float)rng.NextDouble() * 9f, 10 + rng.Next(2), (float)(rng.NextDouble() - 0.5) * 4f);                         // タイヤの跡
+            else if (r < 0.88f)   Add(P, s, lat, hh, 1.0f + (float)rng.NextDouble() * 1.4f, 1.0f + (float)rng.NextDouble() * 1.8f, 8 + rng.Next(2), (float)rng.NextDouble() * 360f); // 油じみ
+            else if (street && r < 0.94f) Add(P, s, lat, hh, 0.75f, 0.75f, 12 + rng.Next(2), (float)rng.NextDouble() * 360f);                                                  // マンホール
+            else                  Add(P, s, lat, hh, 1.5f + (float)rng.NextDouble() * 2f, 1.2f + (float)rng.NextDouble() * 1.5f, 15, (float)rng.NextDouble() * 360f);          // 水たまりのしみ
+        }
+
+        public GameObject Build(string name, Transform parent, Material mat)
+        {
+            if (v.Count == 0) return null;
+            Mesh mesh = new Mesh();
+            mesh.name = name;
+            if (v.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(v);
+            mesh.SetNormals(nrm);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(tri, 0);
+            mesh.RecalculateBounds();
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            return go;
+        }
+    }
+
+    /// <summary>たくさんの小さな箱（柵の柱やパイプなど）を、1 つのメッシュにまとめる。</summary>
+    public class BoxBatch
+    {
+        readonly List<Vector3> v = new List<Vector3>();
+        readonly List<Vector3> n = new List<Vector3>();
+        readonly List<Vector2> uv = new List<Vector2>();
+        readonly List<int> tri = new List<int>();
+        static readonly Vector3[] faceN = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+
+        public void Add(Vector3 center, Quaternion rot, Vector3 size)
+        {
+            Vector3 h = size * 0.5f;
+            foreach (Vector3 fn in faceN)
+            {
+                Vector3 a = Mathf.Abs(fn.y) > 0.5f ? Vector3.right : Vector3.up;
+                Vector3 bx = Vector3.Cross(fn, a);
+                int b0 = v.Count;
+                for (int k = 0; k < 4; k++)
+                {
+                    float su = (k == 1 || k == 2) ? 1f : -1f, sv = k >= 2 ? 1f : -1f;
+                    Vector3 lp = Vector3.Scale(fn + a * su + bx * sv, h);
+                    v.Add(center + rot * lp);
+                    n.Add(rot * fn);
+                    uv.Add(new Vector2(su * 0.5f + 0.5f, sv * 0.5f + 0.5f));
+                }
+                tri.Add(b0); tri.Add(b0 + 1); tri.Add(b0 + 2);
+                tri.Add(b0); tri.Add(b0 + 2); tri.Add(b0 + 3);
+            }
+        }
+
+        public void Build(string name, Transform parent, Material mat)
+        {
+            if (v.Count == 0) return;
+            Mesh m = new Mesh();
+            m.name = name;
+            if (v.Count > 65000) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            m.SetVertices(v);
+            m.SetNormals(n);
+            m.SetUVs(0, uv);
+            m.SetTriangles(tri, 0);
+            m.RecalculateBounds();
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = m;
+            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+        }
+    }
+
+    /// <summary>天気が変わったら、路面のつや（濡れ）を合わせる。</summary>
+    public class WetRoadLookUpdater : MonoBehaviour
+    {
+        public Material[] mats;
+        float last = -1f;
+        RainFX rain;
+
+        void Update()
+        {
+            if (rain == null) rain = FindFirstObjectByType<RainFX>();
+            float w = NightVisuals.Wetness;
+            if (rain != null) w = Mathf.Max(w, Weather.Look(rain.Kind).wet);
+            if (Mathf.Abs(w - last) < 0.02f) return;
+            last = w;
+            RealHighwayBuilder.WetRoadLook(w, mats);
+        }
+
+        void OnDestroy()
+        {
+            RealHighwayBuilder.WetRoadLook(0f, mats);
+        }
+    }
+
     /// <summary>赤色灯・矢印板の点滅。</summary>
     public class HazardBlinker : MonoBehaviour
     {
@@ -3073,8 +3447,26 @@ namespace DekotoraLegend
             Material glass = Prim.Mat(new Color(0.08f, 0.1f, 0.12f), 0f, 0.2f, 0.9f);
             Material head = Prim.Mat(new Color(1f, 0.95f, 0.85f), night ? 4f : 0.2f);
             Material tail = Prim.Mat(new Color(0.9f, 0.05f, 0.03f), night ? 3f : 0.3f);
+            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Taxi", "Car_Sedan", "Car_BoxTruck", "Car_Kei", "Car_Sedan", "Car_Minivan", "Car_Bus" };
+            Vector3[] dummy = { Vector3.zero, Vector3.forward * 10f };
             for (int i = 0; i < count; i++)
             {
+                // 高速の一般車と同じ車のモデル（Blender で作った車）で作り、動かす仕組みだけ外す
+                string model = models[i % models.Length];
+                TrafficCar tc = TrafficCar.Create(transform, "StreetCar", dummy, 10f, true, paint[rng.Next(paint.Length)], model);
+                if (tc != null)
+                {
+                    GameObject cg = tc.gameObject;
+                    tc.running = false;
+                    Rigidbody rb = cg.GetComponent<Rigidbody>();
+                    DestroyImmediate(tc);
+                    if (rb != null) DestroyImmediate(rb);
+                    foreach (Collider c in cg.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
+                    foreach (MeshRenderer r in cg.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    cg.SetActive(false);
+                    cars.Add(new Car { t = cg.transform, vMax = (model == "Car_Bus" || model == "Car_BoxTruck" ? 8f : 9.5f) + (float)rng.NextDouble() * 4f });
+                    continue;
+                }
                 GameObject go = new GameObject("StreetCar");
                 go.transform.SetParent(transform, false);
                 bool van = rng.NextDouble() < 0.2;
@@ -3812,19 +4204,42 @@ namespace DekotoraLegend
         }
         readonly List<Item> items = new List<Item>();
         Func<float, float, float> ground;
+        RoadPath road;
 
-        public static ShutoBuildingSet Create(HighwayRoute R, RoadPath M, Func<float, float> loc, float dir, float L,
-            Func<float, float, float> ground, Func<float, float, float, bool> blocked, Vector3 avoid, Func<float, float, float, bool> blockedFill = null)
+        /// <summary>
+        /// 建物のデータ（PLATEAU）を先に読んでおく。メニューを出している間に呼べば、最初の出発が速くなる。
+        /// 2 回目からは何もしない。読めなければ false。
+        /// </summary>
+        public static bool Prewarm()
         {
             if (data == null)
             {
                 TextAsset ta = Resources.Load<TextAsset>("Highways/shuto3_buildings");
-                if (ta == null) return null;
+                if (ta == null) return false;
                 data = JsonUtility.FromJson<ShutoBuildingsJson>(ta.text);
+            }
+            LoadL2();
+            return true;
+        }
+
+        public static ShutoBuildingSet Create(HighwayRoute R, RoadPath M, Func<float, float> loc, float dir, float L,
+            Func<float, float, float> ground, Func<float, float, float, bool> blocked, Vector3 avoid, Func<float, float, float, bool> blockedFill = null)
+        {
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            if (!Prewarm()) return null;
+            long tLoad = sw.ElapsedMilliseconds;
+            {
+                int n = Mathf.CeilToInt(L / NearStep) + 1;
+                nearPts = new Vector2[n];
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 p = M.Point(Mathf.Min(i * NearStep, L), 0f);
+                    nearPts[i] = new Vector2(p.x, p.z);
+                }
             }
             ShutoBuildingSet set = new ShutoBuildingSet();
             set.ground = ground;
-            LoadL2();
+            set.road = M;
             int l2InRange = 0, l2Placed = 0;
             // LOD2 の建物（道の近く）
             for (int k = 0; k < l2.Count; k++)
@@ -3856,14 +4271,7 @@ namespace DekotoraLegend
                 c /= Mathf.Max(1, b - a);
                 if ((c.x - avoid.x) * (c.x - avoid.x) + (c.z - avoid.z) * (c.z - avoid.z) < 120f * 120f) continue;
                 // 実際の走る道（ランプの手前の延長部分も含む）に対して、建物の位置を測り直す
-                float s = s0, best = float.MaxValue;
-                for (float t = s0 - 40f; t <= s0 + 40f; t += 2f)
-                {
-                    float tt = Mathf.Clamp(t, 0f, L);
-                    Vector3 p = M.Point(tt, 0f);
-                    float d = (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z);
-                    if (d < best) { best = d; s = tt; }
-                }
+                float s = NearestS(s0, c, L);
                 if (s <= 1f || s >= L - 1f) continue;
                 Vector3 pos, tan, rgt;
                 M.Sample(s, out pos, out tan, out rgt);
@@ -3871,9 +4279,12 @@ namespace DekotoraLegend
                 Vector3 rel = c - new Vector3(pos.x, 0f, pos.z);
                 float lat = Vector3.Dot(rel, rgt);
                 s += Vector3.Dot(rel, tan);
-                // 建物の角と辺の中点が、道路・ランプ・物流センターにかかっていないか調べる
-                bool hit = blocked(s, lat, 0f);
-                for (int q = a; q < b && !hit; q++)
+                // 建物の角と辺の中点が、道路・ランプ・物流センターにかかっていないか調べる（遠い建物は調べなくてよい）
+                float rad = 0f;
+                for (int q = a; q < b; q++) rad = Mathf.Max(rad, Mathf.Abs(data.x[q] - c.x) + Mathf.Abs(data.z[q] - c.z));
+                bool far = Mathf.Abs(lat) - rad > 160f;
+                bool hit = !far && blocked(s, lat, 0f);
+                for (int q = a; q < b && !hit && !far; q++)
                 {
                     int q1 = q + 1 < b ? q + 1 : a;
                     for (int m = 0; m < 2 && !hit; m++)
@@ -3887,22 +4298,34 @@ namespace DekotoraLegend
                 set.items.Add(new Item { k = k, s = s, lat = lat });
             }
             set.items.Sort((p, q) => p.s.CompareTo(q.s));
+            long tPlace = sw.ElapsedMilliseconds;
             set.MakeFills(M, L, blockedFill ?? blocked, avoid);
+            Debug.Log("[読み込みの内訳] 建物データ " + tLoad + " ms ／ 建物の配置 " + (tPlace - tLoad) + " ms ／ すき間の建物 " + (sw.ElapsedMilliseconds - tPlace) + " ms");
             return set;
         }
 
         /// <summary>建物の位置を走る道に対して測り、道路・ランプにかからないか調べる（LOD2 用）。</summary>
+        const float NearStep = 2f;
+        static Vector2[] nearPts;
+        /// <summary>s0 の前後 40m で、点 c にいちばん近い道の位置（先に計算した点の列から探す）。</summary>
+        static float NearestS(float s0, Vector3 c, float L)
+        {
+            int n = nearPts.Length;
+            int i0 = Mathf.Clamp(Mathf.FloorToInt((s0 - 40f) / NearStep), 0, n - 1);
+            int i1 = Mathf.Clamp(Mathf.CeilToInt((s0 + 40f) / NearStep), 0, n - 1);
+            float best = float.MaxValue, s = Mathf.Clamp(s0, 0f, L);
+            for (int i = i0; i <= i1; i++)
+            {
+                float dx = nearPts[i].x - c.x, dz = nearPts[i].y - c.z;
+                float d = dx * dx + dz * dz;
+                if (d < best) { best = d; s = Mathf.Min(i * NearStep, L); }
+            }
+            return s;
+        }
+
         static bool Place(RoadPath M, float L, Func<float, float, float, bool> blocked, float s0, Vector3 c, Vector2[] ring, out float s, out float lat)
         {
-            s = s0; lat = 0f;
-            float best = float.MaxValue;
-            for (float t = s0 - 40f; t <= s0 + 40f; t += 2f)
-            {
-                float tt = Mathf.Clamp(t, 0f, L);
-                Vector3 p = M.Point(tt, 0f);
-                float d = (p.x - c.x) * (p.x - c.x) + (p.z - c.z) * (p.z - c.z);
-                if (d < best) { best = d; s = tt; }
-            }
+            s = NearestS(s0, c, L); lat = 0f;
             if (s <= 1f || s >= L - 1f) return false;
             Vector3 pos, tan, rgt;
             M.Sample(s, out pos, out tan, out rgt);
@@ -3910,6 +4333,10 @@ namespace DekotoraLegend
             Vector3 rel = c - new Vector3(pos.x, 0f, pos.z);
             lat = Vector3.Dot(rel, rgt);
             s += Vector3.Dot(rel, tan);
+            // 道・ランプ・物流センターから十分に離れた建物は、角を調べなくてよい（よける所は道から 150m 以内）
+            float rad = 0f;
+            for (int q = 0; q < ring.Length; q++) rad = Mathf.Max(rad, Mathf.Abs(ring[q].x - c.x) + Mathf.Abs(ring[q].y - c.z));
+            if (Mathf.Abs(lat) - rad > 160f) return true;
             if (blocked(s, lat, 0f)) return false;
             for (int q = 0; q < ring.Length; q++)
             {
@@ -4525,6 +4952,190 @@ namespace DekotoraLegend
             BuildL2(parent, l2list, "PlateauLod2");
             castShadows = false;
             BuildFills(parent, c0, c1);
+            BuildSigns(parent, list, l2list, c0, c1);
+        }
+
+        // ---- 看板（袖看板・屋上看板）。店や会社の名前は架空 ----
+        static readonly string[] sodeWords = { "居酒屋", "カラオケ", "歯科", "不動産", "ラーメン", "くすり", "珈琲", "整骨院", "学習塾", "質", "ホテル", "焼肉", "麻雀", "眼科", "美容室", "そば", "BAR", "寿司", "中華", "英会話", "ネットカフェ", "金券", "鍼灸", "内科" };
+        static readonly string[] roofWords =
+        {
+            "夜街道運送", "デコトラ堂", "宝来ラーメン", "東京ダイヤ質店", "スーパー銀河", "ヒカリ眼科", "サクラ不動産", "まるいち歯科",
+            "新星ホテル", "金・プラチナ買取", "月光カラオケ", "あおば整骨院", "浪花丸急便", "星野家具", "みどり保険", "大江戸そば"
+        };
+        static readonly Color[] signCols =
+        {
+            new Color(0.75f, 0.06f, 0.06f), new Color(0.05f, 0.2f, 0.55f), new Color(0.95f, 0.75f, 0.1f), new Color(0.05f, 0.4f, 0.2f),
+            new Color(0.95f, 0.95f, 0.95f), new Color(0.5f, 0.1f, 0.5f), new Color(0.9f, 0.4f, 0.05f), new Color(0.08f, 0.08f, 0.1f)
+        };
+        Material[] signMats;
+        Material signSteel;
+
+        Material SignMat(int i)
+        {
+            if (signMats == null)
+            {
+                bool night = !TimeOfDay.IsDay;
+                signMats = new Material[signCols.Length];
+                for (int k = 0; k < signCols.Length; k++)
+                    signMats[k] = Prim.Mat(signCols[k], night ? (k == 7 ? 0.3f : 2.2f) : 0.08f, 0f, 0.45f);
+                signSteel = Prim.Mat(new Color(0.35f, 0.36f, 0.38f), 0f, 0.6f, 0.4f);
+            }
+            return signMats[i % signMats.Length];
+        }
+
+        /// <summary>看板の板 1 枚（文字は板の -z 側）。vertical なら縦書き（1 文字ずつ改行）。</summary>
+        void SignPanel(Transform parent, Vector3 pos, Quaternion rot, float w, float h, int col, string word, bool vertical)
+        {
+            Transform g = new GameObject("Sign").transform;
+            g.SetParent(parent, false);
+            g.SetPositionAndRotation(pos, rot);
+            Prim.Box("SignBack", g, new Vector3(0f, 0f, 0.06f), Quaternion.identity, new Vector3(w, h, 0.12f), SignMat(col));
+            // 縁（銀色の枠）
+            Prim.Box("SignRim", g, new Vector3(0f, 0f, 0.1f), Quaternion.identity, new Vector3(w + 0.16f, h + 0.16f, 0.08f), signSteel);
+            Color tc = col == 2 || col == 4 ? new Color(0.08f, 0.08f, 0.1f) : Color.white;
+            // 文字 1 つの見た目の大きさは、Text に渡す大きさのおよそ 0.43 倍
+            const float glyph = 0.43f;
+            if (vertical)
+            {
+                int n = Mathf.Max(1, word.Length);
+                float gs = Mathf.Min(w * 0.72f, h * 0.86f / n);
+                for (int i = 0; i < n; i++)
+                {
+                    TextMesh tm = RealHighwayBuilder.Text(g, word.Substring(i, 1), gs / glyph, tc);
+                    tm.transform.localPosition = new Vector3(0f, (n - 1) * 0.5f * gs * 1.12f - i * gs * 1.12f, -0.02f);
+                }
+            }
+            else
+            {
+                float est = 0f;
+                foreach (char ch in word) est += ch < 0x2000 ? 0.56f : 1.0f;
+                float gs = Mathf.Min(h * 0.6f, w * 0.86f / Mathf.Max(1f, est));
+                TextMesh tm = RealHighwayBuilder.Text(g, word, gs / glyph, tc);
+                tm.transform.localPosition = new Vector3(0f, 0f, -0.02f);
+            }
+            foreach (MeshRenderer r in g.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>道に面したビルに、袖看板（縦長・両面）と屋上看板（道のほうを向く）を付ける。</summary>
+        Vector3 RoadTan(float s)
+        {
+            Vector3 tan = road.Point(Mathf.Min(s + 2f, road.Length), 0f) - road.Point(Mathf.Max(s - 2f, 0f), 0f);
+            tan.y = 0f;
+            return tan.sqrMagnitude < 1e-4f ? Vector3.forward : tan.normalized;
+        }
+
+        void SodeSign(Transform parent, Vector3 corner, Vector3 toRoad, Vector3 tan, float bh, System.Random r)
+        {
+            float h = Mathf.Clamp(bh * 0.4f, 2.4f, 7.5f);
+            string w = sodeWords[r.Next(sodeWords.Length)];
+            int col = r.Next(signCols.Length);
+            Vector3 pos = corner + toRoad * 0.75f + Vector3.up * (3.6f + h * 0.5f);
+            // 2 枚を背中合わせに（板の厚み 0.14m ぶん、それぞれ後ろへずらして重ならないように）
+            SignPanel(parent, pos - tan * 0.14f, Quaternion.LookRotation(tan, Vector3.up), 0.9f, h, col, w, true);
+            SignPanel(parent, pos + tan * 0.14f, Quaternion.LookRotation(-tan, Vector3.up), 0.9f, h, col, w, true);
+            Prim.Box("SignArm", parent, pos - toRoad * 0.45f + Vector3.up * (h * 0.5f - 0.2f), Quaternion.LookRotation(toRoad), new Vector3(0.08f, 0.08f, 0.9f), SignMat(7));
+        }
+
+        void RoofSign(Transform parent, Vector3 c, Vector3 toRoad, System.Random r)
+        {
+            float w = 7f + (float)r.NextDouble() * 5f, h = 2.4f + (float)r.NextDouble() * 1.4f;
+            Vector3 pos = c + Vector3.up * (1.8f + h * 0.5f);
+            Quaternion rot = Quaternion.LookRotation(-toRoad, Vector3.up);
+            string word = roofWords[r.Next(roofWords.Length)];
+            SignPanel(parent, pos, rot, w, h, r.Next(signCols.Length), word, false);
+            for (int k = -1; k <= 1; k += 2)
+                Prim.Box("SignLeg", parent, c + rot * new Vector3(k * w * 0.35f, 0f, 0.4f) + Vector3.up * (0.9f + h * 0.25f), rot, new Vector3(0.15f, 1.8f + h * 0.5f, 0.15f), signSteel);
+        }
+
+        void BuildSigns(Transform parent, List<Item> list, List<Item> l2list, float c0, float c1)
+        {
+            if (road == null) return;
+            System.Random r = new System.Random(Mathf.RoundToInt(c0 * 3.1f) + 77);
+            SignMat(0);
+            // すき間の建物（道沿いの雑居ビル）：道に向いた面の角に袖看板、屋上に看板
+            foreach (Fill f in fills)
+            {
+                if (f.s < c0) continue;
+                if (f.s >= c1) break;
+                if (f.style == 4 || f.h < 7f || Mathf.Abs(f.lat) > 110f) continue;
+                double p = r.NextDouble();
+                float side = f.lat > 0f ? 1f : -1f;
+                float face = f.lat - side * f.d * 0.5f;
+                Vector3 tan = RoadTan(f.s);
+                if (p < 0.45 && f.h < 40f && Mathf.Abs(face) > 17f)
+                {
+                    float cs = f.s + (r.Next(2) == 0 ? -1f : 1f) * (f.w * 0.5f - 0.3f);
+                    Vector3 corner = road.Point(cs, face);
+                    corner.y = ground(cs, face);
+                    Vector3 toRoad = road.Point(cs, face - side) - road.Point(cs, face);
+                    toRoad.y = 0f;
+                    SodeSign(parent, corner, toRoad.normalized, tan, f.h, r);
+                }
+                else if (p < 0.62 && f.h >= 10f && f.h < 40f && Mathf.Abs(f.lat) < 80f)
+                {
+                    Vector3 c = road.Point(f.s, f.lat);
+                    c.y = ground(f.s, f.lat) + f.h;
+                    Vector3 toRoad = road.Point(f.s, f.lat - side) - road.Point(f.s, f.lat);
+                    toRoad.y = 0f;
+                    RoofSign(parent, c, toRoad.normalized, r);
+                }
+            }
+            // 箱形の建物（PLATEAU の外形）：いちばん道に近い角に袖看板、屋上に看板
+            foreach (Item it in list)
+            {
+                int k = it.k, a = data.start[k], e = data.start[k + 1];
+                float bh = data.h[k];
+                if (e - a < 3 || bh < 8f || Mathf.Abs(it.lat) > 120f) continue;
+                double p = r.NextDouble();
+                if (p > 0.55) continue;
+                Vector3 rp = road.Point(it.s, 0f);
+                float bd = float.MaxValue, cx = 0f, cz = 0f;
+                Vector3 corner = Vector3.zero;
+                for (int i = a; i < e; i++)
+                {
+                    cx += data.x[i]; cz += data.z[i];
+                    float d = (data.x[i] - rp.x) * (data.x[i] - rp.x) + (data.z[i] - rp.z) * (data.z[i] - rp.z);
+                    if (d < bd) { bd = d; corner = new Vector3(data.x[i], 0f, data.z[i]); }
+                }
+                float baseY = ground(it.s, it.lat);
+                corner.y = baseY;
+                Vector3 toRoad = new Vector3(rp.x - corner.x, 0f, rp.z - corner.z);
+                if (toRoad.sqrMagnitude < 1f) continue;
+                toRoad.Normalize();
+                if (p < 0.36 && bh < 40f && bd > 17f * 17f)
+                    SodeSign(parent, corner, toRoad, RoadTan(it.s), bh, r);
+                else if (bh >= 12f && bh < 45f && Mathf.Abs(it.lat) < 80f)
+                    RoofSign(parent, new Vector3(cx / (e - a), baseY + bh, cz / (e - a)), toRoad, r);
+            }
+            foreach (Item it in l2list)
+            {
+                L2B b = l2[it.k];
+                if (b.h < 8f || Mathf.Abs(it.lat) > 120f || b.hull == null || b.hull.Length < 3) continue;
+                double p = r.NextDouble();
+                if (p > 0.5) continue;
+                Vector3 rp = road.Point(it.s, 0f);
+                Vector3 tan = road.Point(Mathf.Min(it.s + 2f, road.Length), 0f) - road.Point(Mathf.Max(it.s - 2f, 0f), 0f);
+                tan.y = 0f;
+                if (tan.sqrMagnitude < 1e-4f) continue;
+                tan.Normalize();
+                // 道にいちばん近い角
+                Vector2 best = b.hull[0];
+                float bd = float.MaxValue;
+                foreach (Vector2 v in b.hull)
+                {
+                    float d = (v.x - rp.x) * (v.x - rp.x) + (v.y - rp.z) * (v.y - rp.z);
+                    if (d < bd) { bd = d; best = v; }
+                }
+                float baseY = ground(it.s, it.lat);
+                Vector3 corner = new Vector3(best.x, baseY, best.y);
+                Vector3 toRoad = new Vector3(rp.x - corner.x, 0f, rp.z - corner.z);
+                if (toRoad.sqrMagnitude < 1f) continue;
+                toRoad.Normalize();
+                if (p < 0.32 && b.h < 40f && bd > 17f * 17f)
+                    SodeSign(parent, corner, toRoad, tan, b.h, r);   // 袖看板：角から道のほうへ少し出し、両面に
+                else if (b.h >= 12f && b.h < 45f && Mathf.Abs(it.lat) < 80f)
+                    RoofSign(parent, new Vector3(b.cx, baseY + b.h, b.cz), toRoad, r);   // 屋上看板：道のほうへ向ける
+            }
         }
 
         /// <summary>高い建物は遠くからも見えるよう、走っている間ずっと表示しておく。</summary>

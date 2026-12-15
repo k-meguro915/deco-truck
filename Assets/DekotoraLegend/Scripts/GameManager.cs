@@ -405,8 +405,16 @@ namespace DekotoraLegend
             if (rival != null) radio.Say(RivalTruck.RivalName, Pick(RivalStartLines));
         }
 
+        bool prewarmed;
+
         void Update()
         {
+            // 案件選びの画面が出たら、首都高の建物データを先に読んでおく（最初の出発を速くする）
+            if (!prewarmed && phase == Phase.JobSelect && Time.frameCount > 60)
+            {
+                prewarmed = true;
+                ShutoBuildingSet.Prewarm();
+            }
             if (phase == Phase.Design)
             {
                 GameInput.MenuMode = true;
@@ -765,8 +773,8 @@ namespace DekotoraLegend
                     radio.Say(RadioChatter.Buddy, "こちら浪花丸。この先の工事で右の1車線だけになってるぞ。"
                         + (rival != null ? "銀河丸もそこで詰まるはずだ、狙い目だぜ！" : "幅に気をつけろよ。"));
                 if (c.text.StartsWith("事故") && d < 900f && d > 0f && Once("accident"))
-                    radio.Say(RadioChatter.Buddy, "こちら浪花丸。この先で事故だ、左の車線がふさがってる。渋滞してるから早めに右へ寄っとけ！"
-                        + (rival != null ? "銀河丸も足止めだぜ。" : ""));
+                    radio.Say(RadioChatter.Buddy, "こちら浪花丸。この先で事故だ、左の車線がふさがってる。早めに右へ寄っとけ！"
+                        + (rival != null ? "銀河丸より先に抜けちまえ。" : ""));
                 if ((c.text.StartsWith("事故") || c.text.StartsWith("渋滞")) && d < 900f && d > 0f && hw != null && hw.jamDelaySec > 0f && Once("jamtime"))
                 {
                     timeCut -= hw.jamDelaySec;
