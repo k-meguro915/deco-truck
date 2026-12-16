@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// ナビの地図の下の到着情報の帯（実際のカーナビの、画面の下の残り距離・到着の表示と同じ置き場所）。
     /// 左に配送先までの距離、右に納期までの残り（過ぎたら赤字で「納期超過」）。DriveScene が毎フレーム Show で値を渡す。
-    /// 組み立てはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」（DriveSceneBuilder.AddNaviBar）。
+    /// 組み立ては「シーンツール → 走行（町） → UI を作る」（DriveSceneBuilder.AddNaviBar）。
     /// </summary>
     public class NaviArrivalBar : MonoBehaviour
     {

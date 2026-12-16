@@ -28,7 +28,7 @@ public class HighwayJobBulkWindow : EditorWindow
         public readonly List<string> reasons = new List<string>();
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/長距離便の一括作成")]
+    [DekoTool(DekoToolKind.Data, "依頼", "長距離便の一括作成", 23, "長距離便をまとめて作るウィンドウを開く")]
     public static void Open()
     {
         GetWindow<HighwayJobBulkWindow>("長距離便の一括作成").minSize = new Vector2(520f, 560f);

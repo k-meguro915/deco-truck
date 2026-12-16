@@ -24,7 +24,7 @@ namespace DekotoraLegend
     ///   ・損傷：トラックの横から見た絵（緑 → 黄 → 赤）と %
     ///   ・疲労：コーヒーカップ5つ（疲れるほど減る）と連続運転の時間（休憩所で停まると 0 に戻る）。疲れたら「休憩しませんか」
     ///   ・警告：急ブレーキ・急加速・急ハンドル・衝撃を、警告音（ピピッ）と一緒に少しのあいだ出す（荷物が傷む前に気付けるように）
-    /// 組み立てはメニュー「デコトラ・レジェンド → 走行（町）の UI を作る」（DriveSceneBuilder.BuildDigitaco）。
+    /// 組み立ては「シーンツール → 走行（町） → UI を作る」（DriveSceneBuilder.BuildDigitaco）。
     /// </summary>
     public class DigitacoPanel : MonoBehaviour
     {

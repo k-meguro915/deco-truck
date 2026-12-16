@@ -1,5 +1,5 @@
 ﻿// 車庫（Garage シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → 車庫の UI を作る」で Garage.unity を開いて作り、保存する
+// ・「シーンツール → 車庫 → UI を作る」で Garage.unity を開いて作り、保存する
 // ・一覧の1行（案件・パーツ・見出し・ステータス）は Assets/DekotoraLegend/UI/Garage のプレハブ
 // ・建物の材質は Assets/DekotoraLegend/Materials/Garage に保存する
 // ・すでにあるもの（GarageBuilding・GarageCanvas・プレハブ・材質）は作り直さない（手で直した内容を消さないため）
@@ -9,7 +9,7 @@
 // ・カスタマイズの画面はショップと同じ配置（左に細いパーツ一覧と整備・補給、右下にステータスの帯、右上にビュー操作のボタン）。
 //   ステータスの帯・ビュー操作・パーツの1行のプレハブは ShopSceneBuilder のものを使う。
 //   前の版の配置（右にステータスの大きいパネル）の GarageCanvas は、聞いてからカスタマイズの部分（PrepPanel・StatusPanel）だけ作り直す。
-//   メニュー「デコトラ・レジェンド → 車庫のカスタマイズ画面を作り直す」なら、聞かずにその部分を作り直す
+//   「シーンツール → 車庫 → カスタマイズ画面を作り直す」なら、聞かずにその部分を作り直す
 using DekotoraLegend;
 using UnityEditor;
 using UnityEditor.Events;
@@ -18,7 +18,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Text = UnityEngine.UI.Text;
 
-public static class GarageSceneBuilder
+public static partial class GarageSceneBuilder
 {
     const string CanvasName = "GarageCanvas";
     const string BuildingName = "GarageBuilding";
@@ -33,7 +33,7 @@ public static class GarageSceneBuilder
         new Color(1f, 0.4f, 0.85f), new Color(1f, 0.8f, 0.25f), new Color(0.4f, 1f, 0.5f),
     };
 
-    [MenuItem("デコトラ・レジェンド/車庫の UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "車庫", "UI を作る", 30, "Garage を開いて、足りない部品を足し、前の版の配置を直す。何度押しても同じ形になる", Scene = "Garage")]
     public static void BuildFromMenu()
     {
         Scene scene;
@@ -48,7 +48,7 @@ public static class GarageSceneBuilder
         if (Build(scene, rebuild)) EditorSceneManager.SaveScene(scene);
     }
 
-    [MenuItem("デコトラ・レジェンド/車庫のカスタマイズ画面を作り直す")]
+    [DekoTool(DekoToolKind.Scene, "車庫", "カスタマイズ画面を作り直す", 31, "カスタマイズ画面（パーツ一覧など）を、聞かずに消して作り直す", Scene = "Garage")]
     public static void RebuildCustomizeFromMenu()
     {
         if (!EditorUtility.DisplayDialog("車庫のカスタマイズ画面を作り直す",
@@ -99,8 +99,18 @@ public static class GarageSceneBuilder
         if (EnsureStatusCard(canvasGo.transform, controller)) changed = true;
         if (EnsureRestOnHub(canvasGo.transform)) changed = true;
         if (EnsureJobDetail(canvasGo.transform, controller)) changed = true;
+        if (EnsureAreaJobs(canvasGo.transform, controller)) changed = true;
         if (EnsureLoadingGui(canvasGo.transform, controller)) changed = true;
         if (TidyLoading(canvasGo.transform, controller)) changed = true;
+        if (EnsureReplayList(canvasGo.transform)) changed = true;
+        if (TrimStatusCard(canvasGo.transform)) changed = true;
+        if (NarrowHub(canvasGo.transform, controller)) changed = true;
+        if (RemoveChapterGoal(canvasGo.transform)) changed = true;
+        if (RemoveCardGauges(canvasGo.transform)) changed = true;
+        if (RemoveStatusBar(canvasGo.transform, controller)) changed = true;
+        if (TidyJobsLayout(canvasGo.transform)) changed = true;
+        if (RelayoutJobDetail(canvasGo.transform)) changed = true;
+        if (EnsureHubGauges(canvasGo.transform, controller)) changed = true;
 
         SerializedObject so = new SerializedObject(controller);
         // 依頼の一覧の1件（前の版のプレハブなら作り直すので、つなぎ直す）
@@ -163,7 +173,7 @@ public static class GarageSceneBuilder
         UiFactory.EnsureFolder(MaterialFolder);
         Material floor = SaveMaterial("Floor", new Color(0.16f, 0.16f, 0.17f), 0f, 0f, 0.55f);
         Material wall = SaveMaterial("Wall", new Color(0.28f, 0.29f, 0.31f), 0f, 0f, 0.2f);
-        Material stripe = SaveMaterial("Stripe", new Color(0.95f, 0.75f, 0.1f), 0.4f, 0f, 0.3f);
+        Material stripe = SaveMaterial("Stripe", new Color(0.6f, 0.46f, 0.07f), 0f, 0f, 0.3f);   // 黄色い塗料の線（明るすぎると照明で白く飛ぶ。光らせない）
         Material lamp = SaveMaterial("Lamp", new Color(1f, 0.95f, 0.85f), 3f, 0f, 0.3f);
 
         Box("Floor", root, new Vector3(0f, -0.05f, 0f), new Vector3(40f, 0.1f, 44f), floor);
@@ -250,16 +260,7 @@ public static class GarageSceneBuilder
         RectTransform canvas = UiFactory.MakeCanvas(scene, CanvasName);
         SerializedObject so = new SerializedObject(controller);
 
-        // ---- 上の帯 ----
-        RectTransform bar = UiFactory.Child("StatusBar", canvas);
-        UiFactory.Anchor(bar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 64f));
-        UiFactory.Fill(bar, UiFactory.PanelColor);
-        Text status = UiFactory.Label("StatusText", bar, "車庫　｜　所持金 ¥0", 22, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft);
-        UiFactory.AnchorOffsets(status.rectTransform, Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(-220f, 0f));
-        UnityEngine.UI.Button toTitle = UiFactory.Button("TitleButton", bar, "タイトルへ", 44f, 24);
-        UiFactory.Anchor((RectTransform)toTitle.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(170f, 44f));
-        UnityEventTools.AddPersistentListener(toTitle.onClick, controller.GoToTitle);
-        UiFactory.SetRef(so, "statusText", status);
+        // 上の帯は置かない（所持金はハブのカード、車体・体力・燃料は右下の計器に出す。タイトルへはハブのボタン）
 
         // ---- ① 案件選択 ----
         RectTransform jobs = LeftPanel("JobsPanel", canvas);
@@ -299,7 +300,8 @@ public static class GarageSceneBuilder
     /// <summary>カスタマイズの部分が前の版の配置か（右下のステータスの帯が無い）。</summary>
     static bool IsOldCustomize(Transform canvas)
     {
-        return canvas.Find("StatusStrip") == null;
+        Transform prep = canvas.Find("PrepPanel");
+        return canvas.Find("StatusStrip") == null || (prep != null && prep.Find("PartBrowser") == null);   // カテゴリの列が無いのも前の版
     }
 
     /// <summary>お知らせを上のほう（トラックの見える場所の上。ショップと同じ）に置く。</summary>
@@ -317,14 +319,14 @@ public static class GarageSceneBuilder
     {
         bool changed = false;
         bool hasOld = canvas.Find("PrepPanel") != null || canvas.Find("StatusPanel") != null;
-        if (IsOldCustomize(canvas))
+        if (IsOldCustomize(canvas) || rebuild)   // メニューで「作り直す」ときは、今の版でも作り直す
         {
             if (hasOld && !rebuild)
             {
-                Debug.Log("[GarageSceneBuilder] カスタマイズの画面は前の版の配置です。メニュー「デコトラ・レジェンド → 車庫のカスタマイズ画面を作り直す」でショップと同じ配置にできます。");
+                Debug.Log("[GarageSceneBuilder] カスタマイズの画面は前の版の配置です。「シーンツール → 車庫 → カスタマイズ画面を作り直す」でショップと同じ配置にできます。");
                 return false;
             }
-            foreach (string name in new[] { "PrepPanel", "StatusPanel", "ViewBar", "ViewHelpText", "ViewModeHint" })
+            foreach (string name in new[] { "PrepPanel", "StatusPanel", "StatusStrip", "ViewBar", "ViewHelpText", "ViewModeHint" })
             {
                 Transform t = canvas.Find(name);
                 if (t != null) Object.DestroyImmediate(t.gameObject);
@@ -369,8 +371,9 @@ public static class GarageSceneBuilder
         UiFactory.Para("HeaderText", prep, "カスタマイズ", UiFactory.TitleSize, Color.white, true);
         UiFactory.Para("NoteText", prep, "行を選ぶと説明と、付けたときのステータスが出る。新しいパーツはパーツショップで買える。",
             UiFactory.SmallSize, UiFactory.SmallColor);
-        UnityEngine.UI.ScrollRect partScroll;
-        RectTransform partList = UiFactory.ScrollList("PartScroll", prep, out partScroll);
+        PartCategoryColumn column;
+        RectTransform partList = ShopSceneBuilder.PartBrowser(prep, out column);
+        UiFactory.SetRef(so, "categoryColumn", column);
         UiFactory.Para("ServiceHeader", prep, "整備・補給", UiFactory.HeadSize, Color.white, true);
         UnityEngine.UI.Button repair = UiFactory.Button("RepairButton", prep, "修理する", 44f, 20);
         UnityEngine.UI.Button fuel = UiFactory.Button("FuelButton", prep, "給油", 44f, 20);
@@ -489,7 +492,8 @@ public static class GarageSceneBuilder
 
         // ---- 依頼：ハブへ戻る ----
         Transform jobsPanel = canvas.Find("JobsPanel");
-        if (jobsPanel != null && jobsPanel.Find("BackToHubButton") == null)
+        if (jobsPanel != null && jobsPanel.Find("BackToHubButton") == null
+            && jobsPanel.Find("JobBody/AreaColumn/BackToHubButton") == null)   // 一覧の列の下へ移したものもある
         {
             UnityEngine.UI.Button back = UiFactory.Button("BackToHubButton", jobsPanel, "ハブに戻る", 48f, 26);
             UnityEventTools.AddPersistentListener(back.onClick, controller.ShowHub);
@@ -568,6 +572,167 @@ public static class GarageSceneBuilder
     /// ハブメニューにカードが無ければ、見出しのすぐ下に置く（前の版で依頼の一覧の上に作ったカードは、ハブへ移す）。
     /// カードが入るように、ハブのパネルを依頼の一覧と同じ幅に広げ、ボタンの高さと間を少し詰める。置いたら true。
     /// </summary>
+    // =====================================================================
+    // ハブの右下の計器（まず燃料：給油機のアイコンの横に縦の扇のメーター）
+    // =====================================================================
+    const string FuelIconPath = "Assets/DekotoraLegend/Resources/UI/fuel_icon.png";
+
+    /// <summary>給油機のアイコンをスプライトとして読み込む（読み込み設定だけ変える。画像はそのまま）。</summary>
+    static Sprite FuelIconSprite()
+    {
+        TextureImporter ti = AssetImporter.GetAtPath(FuelIconPath) as TextureImporter;
+        if (ti == null)
+        {
+            Debug.LogWarning("[GarageSceneBuilder] 給油機のアイコンがありません: " + FuelIconPath);
+            return null;
+        }
+        if (ti.textureType != TextureImporterType.Sprite || !ti.alphaIsTransparency || ti.mipmapEnabled)
+        {
+            ti.textureType = TextureImporterType.Sprite;
+            ti.spriteImportMode = SpriteImportMode.Single;
+            ti.alphaIsTransparency = true;
+            ti.mipmapEnabled = false;
+            ti.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(FuelIconPath);
+    }
+
+    /// <summary>
+    /// ハブの右下に計器の台と燃料計を置き、GarageScene につなぐ。置いたら true。
+    /// 左に縦の扇のメーター、そのすぐ右に小さい給油機、メーターの下に「今 / 上限」。
+    /// 前の版（大きい給油機が左）があれば置き直す。
+    /// </summary>
+    static bool EnsureHubGauges(Transform canvas, GarageScene controller)
+    {
+        const float meterHeight = 76f, meterWidth = 46f, iconSize = 30f, iconGap = 4f, pad = 14f, valueHeight = 24f;
+        const float fatigueWidth = 150f, damageWidth = 130f;
+        Transform old = canvas.Find("HubGauges");
+        if (old != null)
+        {
+            if (old.Find("DamageMeter") != null) return false;   // 今の版
+            Object.DestroyImmediate(old.gameObject);            // 前の版（車体なし）は置き直す
+        }
+        float fuelWidth = pad * 2f + meterWidth + iconGap + iconSize;
+        float height = pad * 2f + meterHeight + valueHeight;
+        RectTransform root = UiFactory.Child("HubGauges", canvas);
+        Vector2 size = new Vector2(damageWidth + 1f + fatigueWidth + 1f + fuelWidth, height);
+        UiFactory.Anchor(root, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-40f, 40f), size);
+        UiFactory.Fill(root, UiFactory.PanelColor, true);
+
+        // ---- 左：体力（1 杯のコーヒー）----
+        // ---- 左：車体（トラックにひびが入る）----
+        RectTransform dmg = UiFactory.Child("DamageMeter", root);
+        UiFactory.Anchor(dmg, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(damageWidth, 0f));
+        DamageMeterView dmgView = dmg.gameObject.AddComponent<DamageMeterView>();
+        RectTransform truckRt = UiFactory.Child("Truck", dmg);
+        UiFactory.Anchor(truckRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
+            new Vector2(0f, -pad - meterHeight * 0.5f), new Vector2(damageWidth - pad * 2f, meterHeight));
+        TruckCracks cracks = truckRt.gameObject.AddComponent<TruckCracks>();
+        cracks.raycastTarget = false;
+        UnityEngine.UI.Text dmgText = UiFactory.Label("ValueText", dmg, "車体：100%", 17, FontStyle.Bold, Color.white);
+        UiFactory.Anchor(dmgText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, pad - 4f), new Vector2(0f, valueHeight));
+        dmgText.raycastTarget = false;
+        SerializedObject dso = new SerializedObject(dmgView);
+        UiFactory.SetRef(dso, "truck", cracks);
+        UiFactory.SetRef(dso, "valueText", dmgText);
+        dso.ApplyModifiedPropertiesWithoutUndo();
+        RectTransform divider0 = UiFactory.Child("Divider0", root);
+        UiFactory.Anchor(divider0, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(damageWidth, 0f), new Vector2(1f, -pad * 2f));
+        UiFactory.Fill(divider0, new Color(1f, 1f, 1f, 0.15f)).raycastTarget = false;
+
+        // ---- 真ん中：体力（1 杯のコーヒー）----
+        RectTransform fat = UiFactory.Child("FatigueMeter", root);
+        UiFactory.Anchor(fat, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(damageWidth + 1f, 0f), new Vector2(fatigueWidth, 0f));
+        FatigueMeterView fatView = fat.gameObject.AddComponent<FatigueMeterView>();
+        RectTransform cupRt = UiFactory.Child("Cup", fat);
+        UiFactory.Anchor(cupRt, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -pad), new Vector2(64f, meterHeight));
+        CoffeeCup cup = cupRt.gameObject.AddComponent<CoffeeCup>();
+        cup.raycastTarget = false;
+        UnityEngine.UI.Text fatText = UiFactory.Label("ValueText", fat, "体力：残り100%", 17, FontStyle.Bold, Color.white);
+        UiFactory.Anchor(fatText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, pad - 4f), new Vector2(0f, valueHeight));
+        fatText.raycastTarget = false;
+        SerializedObject fso = new SerializedObject(fatView);
+        UiFactory.SetRef(fso, "cup", cup);
+        UiFactory.SetRef(fso, "valueText", fatText);
+        fso.ApplyModifiedPropertiesWithoutUndo();
+
+        // 区切りの線
+        RectTransform divider = UiFactory.Child("Divider", root);
+        UiFactory.Anchor(divider, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(damageWidth + 1f + fatigueWidth, 0f), new Vector2(1f, -pad * 2f));
+        UiFactory.Fill(divider, new Color(1f, 1f, 1f, 0.15f)).raycastTarget = false;
+
+        // ---- 右：燃料 ----
+        RectTransform fuel = UiFactory.Child("FuelMeter", root);
+        UiFactory.Anchor(fuel, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(fuelWidth, 0f));
+        FuelMeterView view = fuel.gameObject.AddComponent<FuelMeterView>();
+
+        // 給油機（小さく、扇のすぐ右。高さは扇の軸に合わせる。画像はそのまま、色は FuelMeterView が塗る）
+        RectTransform iconRt = UiFactory.Child("Icon", fuel);
+        UiFactory.Anchor(iconRt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+            new Vector2(pad + meterWidth + iconGap, -pad - meterHeight * 0.5f), new Vector2(iconSize, iconSize));
+        UnityEngine.UI.Image icon = iconRt.gameObject.AddComponent<UnityEngine.UI.Image>();
+        icon.sprite = FuelIconSprite();
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        // 今の量 / 上限（メーターの下、台の真ん中）
+        UnityEngine.UI.Text value = UiFactory.Label("ValueText", fuel, "40.0 / 40L", 19, FontStyle.Bold, Color.white);
+        UiFactory.Anchor(value.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, pad - 4f), new Vector2(0f, valueHeight));
+        value.supportRichText = true;
+        value.raycastTarget = false;
+
+        // 扇（左。右に開く）
+        RectTransform meterRt = UiFactory.Child("Meter", fuel);
+        UiFactory.Anchor(meterRt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(pad, -pad), new Vector2(meterWidth, meterHeight));
+        FanMeter meter = meterRt.gameObject.AddComponent<FanMeter>();
+        meter.raycastTarget = false;
+
+        RectTransform needleRt = UiFactory.Child("Needle", meterRt);
+        GaugeNeedle needle = needleRt.gameObject.AddComponent<GaugeNeedle>();
+        needle.width = 3.5f;
+        needle.tail = 0.12f;
+        needle.hubRadius = 4.5f;
+        needle.raycastTarget = false;
+        AnalogGauge gauge = meterRt.gameObject.AddComponent<AnalogGauge>();
+        gauge.needle = needleRt;
+        gauge.response = 5f;
+
+        UnityEngine.UI.Text e = UiFactory.Label("EmptyLabel", meterRt, "E", 13, FontStyle.Bold, UiFactory.SmallColor);
+        e.rectTransform.sizeDelta = new Vector2(20f, 18f);
+        e.raycastTarget = false;
+        UnityEngine.UI.Text f = UiFactory.Label("FullLabel", meterRt, "F", 13, FontStyle.Bold, UiFactory.SmallColor);
+        f.rectTransform.sizeDelta = new Vector2(20f, 18f);
+        f.raycastTarget = false;
+
+        SerializedObject vso = new SerializedObject(view);
+        UiFactory.SetRef(vso, "icon", icon);
+        UiFactory.SetRef(vso, "meter", meter);
+        UiFactory.SetRef(vso, "needle", needle);
+        UiFactory.SetRef(vso, "gauge", gauge);
+        UiFactory.SetRef(vso, "valueText", value);
+        UiFactory.SetRef(vso, "emptyLabel", e);
+        UiFactory.SetRef(vso, "fullLabel", f);
+        vso.ApplyModifiedPropertiesWithoutUndo();
+
+        // お知らせより奥に
+        Transform toast = canvas.Find("Toast");
+        if (toast != null) toast.SetAsLastSibling();
+        root.gameObject.SetActive(false);   // 再生中は GarageScene がハブのときだけ出す
+
+        SerializedObject so = new SerializedObject(controller);
+        UiFactory.SetRef(so, "hubGauges", root.gameObject);
+        UiFactory.SetRef(so, "fuelMeter", view);
+        UiFactory.SetRef(so, "fatigueMeter", fatView);
+        UiFactory.SetRef(so, "damageMeter", dmgView);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[GarageSceneBuilder] ハブの右下に車体（ひび）・体力（コーヒー）・燃料計を置きました。");
+        return true;
+    }
+
     static bool EnsureStatusCard(Transform canvas, GarageScene controller)
     {
         Transform hub = canvas.Find("HubPanel");
@@ -595,7 +760,7 @@ public static class GarageSceneBuilder
 
         // ハブを広げ、縦に収まるように詰める
         RectTransform hubRt = (RectTransform)hub;
-        if (hubRt.offsetMax.x < 900f) hubRt.offsetMax = new Vector2(900f, hubRt.offsetMax.y);
+        hubRt.offsetMax = new Vector2(HubRight, hubRt.offsetMax.y);
         UnityEngine.UI.VerticalLayoutGroup v = hub.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
         if (v != null && v.spacing > 12f) v.spacing = 12f;
         foreach (string name in new[] { "JobsButton", "CustomizeButton", "ShopButton" })
@@ -647,7 +812,9 @@ public static class GarageSceneBuilder
         return true;
     }
 
-    const float CardHeight = 248f;
+    const float CardHeight = 112f;   // 会社の成績の行と、燃料・損傷・疲労の行と、天気は外した
+    const float HubRight = 620f;     // ハブの右の端（左から。狭くしてトラックを広く見せる）
+    const string NarrowMark = "NarrowLayout";
     static readonly Color CardBack = new Color(0.07f, 0.08f, 0.12f, 1f);
     static readonly Color CardLine = new Color(0.25f, 0.27f, 0.34f, 1f);
 
@@ -661,98 +828,28 @@ public static class GarageSceneBuilder
         Color small = UiFactory.SmallColor;
 
         Txt(root, "CardTitle", "出発前の確認", 16f, 6f, 200f, 22f, 16, FontStyle.Normal, new Color(0.55f, 0.58f, 0.66f));
+        UiFactory.Child(NarrowMark, root);   // 幅の狭いハブ用の配置の印（前の版のカードは作り直す）
 
-        // ---- 1段目：所持金（左）・天気（右）----
+        // ---- 所持金 ----
         Box(root, "Coin", 16f, 42f, 54f, 54f, new Color(1f, 0.78f, 0.25f), true);
         Box(root, "CoinInner", 21f, 47f, 44f, 44f, new Color(0.93f, 0.66f, 0.15f), true);
         Txt(root, "CoinMark", "¥", 16f, 42f, 54f, 54f, 30, FontStyle.Bold, new Color(0.45f, 0.28f, 0.02f), TextAnchor.MiddleCenter);
         Txt(root, "MoneyName", "所持金", 84f, 32f, 120f, 22f, 17, FontStyle.Normal, small);
-        Text money = Txt(root, "MoneyText", "¥0", 84f, 52f, 330f, 54f, 44, FontStyle.Bold, new Color(1f, 0.85f, 0.35f));
-        Box(root, "LineV", 424f, 36f, 2f, 72f, CardLine);
+        Text money = Txt(root, "MoneyText", "¥0", 84f, 52f, 210f, 54f, 38, FontStyle.Bold, new Color(1f, 0.85f, 0.35f));
 
-        GameObject[] icons = WeatherIcons(root, 442f, 38f);
-        Txt(root, "WeatherName", "今夜の天気", 528f, 32f, 140f, 22f, 17, FontStyle.Normal, small);
-        Text weatherName = Txt(root, "WeatherText", "晴れ", 528f, 54f, 120f, 46f, 34, FontStyle.Bold, Color.white);
-        Text weatherNote = Txt(root, "WeatherNote", "走りやすい夜", 650f, 40f, 150f, 64f, 17, FontStyle.Normal, small);
-        weatherNote.alignment = TextAnchor.MiddleLeft;
+        // 天気は置かない（エリアごとに違うので、依頼一覧の地図に出す）
 
-        Box(root, "Line1", 16f, 118f, 772f, 2f, CardLine);
+        // 燃料・損傷・疲労の行は置かない（ハブの右下の計器 HubGauges に出す）
 
-        // ---- 2段目：燃料・損傷・疲労 ----
-        const float cellY = 126f, artY = 158f;
-        float x = 16f;
-        Txt(root, "FuelName", "燃料", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
-        Text fuelText = Txt(root, "FuelText", "40/40L", x + 60f, cellY - 2f, 180f, 30f, 26, FontStyle.Bold, Color.white, TextAnchor.MiddleRight);
-        Txt(root, "FuelE", "E", x, artY, 16f, 26f, 18, FontStyle.Bold, small, TextAnchor.MiddleCenter);
-        UnityEngine.UI.Image[] segs = new UnityEngine.UI.Image[10];
-        for (int i = 0; i < segs.Length; i++)
-            segs[i] = Box(root, "FuelSeg" + (i + 1), x + 22f + i * 19f, artY + 1f, 15f, 24f, new Color(0.29f, 0.89f, 0.48f), true);
-        Txt(root, "FuelF", "F", x + 210f, artY, 16f, 26f, 18, FontStyle.Bold, small, TextAnchor.MiddleCenter);
-        Box(root, "LineV2", 264f, 128f, 2f, 64f, CardLine);
-
-        x = 284f;
-        Txt(root, "DamageName", "損傷", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
-        Color g = new Color(0.29f, 0.89f, 0.48f);
-        UnityEngine.UI.Image[] parts =
-        {
-            Box(root, "TruckCab", x + 2f, artY + 4f, 26f, 24f, g, true),
-            Box(root, "TruckBox", x + 30f, artY - 4f, 64f, 32f, g),
-            Box(root, "TruckWheel1", x + 7f, artY + 24f, 12f, 12f, g, true),
-            Box(root, "TruckWheel2", x + 52f, artY + 24f, 12f, 12f, g, true),
-            Box(root, "TruckWheel3", x + 74f, artY + 24f, 12f, 12f, g, true),
-        };
-        Text damageText = Txt(root, "DamageText", "0%", x + 110f, artY - 10f, 120f, 46f, 34, FontStyle.Bold, Color.white);
-        Box(root, "LineV3", 524f, 128f, 2f, 64f, CardLine);
-
-        x = 544f;
-        Txt(root, "FatigueName", "疲労", x, cellY, 80f, 26f, 18, FontStyle.Normal, small);
-        UnityEngine.UI.Image[] cups = new UnityEngine.UI.Image[10];   // 本体と取っ手の組
-        Color cupColor = new Color(0.91f, 0.69f, 0.29f);
-        for (int i = 0; i < 5; i++)
-        {
-            float cx = x + i * 27f;
-            cups[i * 2] = Box(root, "Cup" + (i + 1), cx, artY + 4f, 16f, 22f, cupColor, true);
-            cups[i * 2 + 1] = Box(root, "CupHandle" + (i + 1), cx + 16f, artY + 9f, 6f, 10f, cupColor, true);
-        }
-        Text fatigueText = Txt(root, "FatigueText", "0%", x + 146f, artY - 10f, 100f, 46f, 34, FontStyle.Bold, Color.white);
-
-        Box(root, "Line2", 16f, 204f, 772f, 2f, CardLine);
-
-        // ---- 3段目：会社の成績（1行）----
-        const float rowY = 210f;
-        Txt(root, "TrustName", "信頼", 16f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
-        Text stars = Txt(root, "TrustStars", "★★★★★", 64f, rowY, 130f, 32f, 22, FontStyle.Normal, Color.white);
-        Text trustText = Txt(root, "TrustText", "0", 196f, rowY, 50f, 32f, 20, FontStyle.Bold, Color.white);
-        Txt(root, "PopularityName", "人気", 268f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
-        Box(root, "PopularityMeter", 318f, rowY + 10f, 160f, 12f, new Color(0.2f, 0.21f, 0.25f), true);
-        RectTransform fill = UiFactory.Child("PopularityFill", root.Find("PopularityMeter"));
-        UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0.3f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
-        UiFactory.Fill(fill, new Color(1f, 0.42f, 0.62f), true);
-        Text popText = Txt(root, "PopularityText", "0", 488f, rowY, 60f, 32f, 20, FontStyle.Bold, Color.white);
-        Txt(root, "DeliveriesName", "配送", 572f, rowY, 50f, 32f, 18, FontStyle.Normal, small);
-        Text deliveries = Txt(root, "DeliveriesText", "0件", 622f, rowY, 120f, 32f, 24, FontStyle.Bold, Color.white);
+        // 会社の成績（信頼・人気・配送件数）の行は置かない（エリアの信頼・人気は依頼一覧の見出しに出す）
 
         SerializedObject so = new SerializedObject(card);
         UiFactory.SetRef(so, "moneyText", money);
-        UiFactory.SetRefs(so, "weatherIcons", icons);
-        UiFactory.SetRef(so, "weatherName", weatherName);
-        UiFactory.SetRef(so, "weatherNote", weatherNote);
-        UiFactory.SetRefs(so, "fuelSegments", segs);
-        UiFactory.SetRef(so, "fuelText", fuelText);
-        UiFactory.SetRefs(so, "truckParts", parts);
-        UiFactory.SetRef(so, "damageText", damageText);
-        UiFactory.SetRefs(so, "cups", cups);
-        UiFactory.SetRef(so, "fatigueText", fatigueText);
-        UiFactory.SetRef(so, "trustStars", stars);
-        UiFactory.SetRef(so, "trustText", trustText);
-        UiFactory.SetRef(so, "popularityFill", fill);
-        UiFactory.SetRef(so, "popularityText", popText);
-        UiFactory.SetRef(so, "deliveriesText", deliveries);
         so.ApplyModifiedPropertiesWithoutUndo();
         return card;
     }
 
-    /// <summary>天気の絵（72×64）。WeatherKind の順に1つずつ作り、GarageStatusCard が今夜の天気の1つだけを出す。</summary>
+    /// <summary>天気の絵（72×64）。WeatherKind の順に1つずつ作る（出し分けは WeatherIconView）。</summary>
     static GameObject[] WeatherIcons(RectTransform root, float x, float y)
     {
         RectTransform box = UiFactory.Child("WeatherIcon", root);
@@ -1128,6 +1225,216 @@ public static class GarageSceneBuilder
     // =====================================================================
 
     /// <summary>積み込みが前の版（文字とトグルだけ）なら、作り直す。作り直したら true。</summary>
+    /// <summary>
+    /// ハブを狭くする（トラックを広く見せる）。前の版の広いカード（幅 804 の配置）は、狭い配置で作り直す。変えたら true。
+    /// </summary>
+    static bool NarrowHub(Transform canvas, GarageScene controller)
+    {
+        RectTransform hub = canvas.Find("HubPanel") as RectTransform;
+        if (hub == null) return false;
+        bool changed = false;
+        if (hub.offsetMax.x > HubRight + 0.5f)
+        {
+            hub.offsetMax = new Vector2(HubRight, hub.offsetMax.y);
+            changed = true;
+        }
+        Transform old = hub.Find("StatusCard");
+        if (old != null && old.Find(NarrowMark) == null)
+        {
+            int index = old.GetSiblingIndex();
+            Object.DestroyImmediate(old.gameObject);
+            GarageStatusCard card = BuildStatusCard(hub);
+            card.transform.SetSiblingIndex(index);
+            SerializedObject so = new SerializedObject(controller);
+            UiFactory.SetRef(so, "statusCard", card);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// <summary>
+    /// 上の帯（StatusBar）を外す。所持金・天気はハブのカード、車体・体力・燃料は右下の計器に出ていて、
+    /// タイトルへはハブのボタンがあるので。外したら true。
+    /// </summary>
+    static bool RemoveStatusBar(Transform canvas, GarageScene controller)
+    {
+        Transform bar = canvas.Find("StatusBar");
+        if (bar == null) return false;
+        Object.DestroyImmediate(bar.gameObject);
+        SerializedObject so = new SerializedObject(controller);
+        UiFactory.SetRef(so, "statusText", null);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[GarageSceneBuilder] 上の帯（StatusBar）を外しました。");
+        return true;
+    }
+
+    /// <summary>出発前の確認カードから、燃料・損傷・疲労の行を外す（前の版のシーン用）。外したら true。</summary>
+    static bool RemoveCardGauges(Transform canvas)
+    {
+        Transform hub = canvas.Find("HubPanel");
+        Transform card = hub != null ? hub.Find("StatusCard") : null;
+        if (card == null || card.Find("FuelName") == null) return false;
+        System.Collections.Generic.List<string> names = new System.Collections.Generic.List<string>
+        {
+            "Line1", "FuelName", "FuelText", "FuelE", "FuelF", "LineV2",
+            "DamageName", "DamageText", "TruckCab", "TruckBox", "TruckWheel1", "TruckWheel2", "TruckWheel3", "LineV3",
+            "FatigueName", "FatigueText",
+        };
+        for (int i = 1; i <= 10; i++) names.Add("FuelSeg" + i);
+        for (int i = 1; i <= 5; i++) { names.Add("Cup" + i); names.Add("CupHandle" + i); }
+        foreach (string name in names)
+        {
+            Transform t = card.Find(name);
+            if (t != null) Object.DestroyImmediate(t.gameObject);
+        }
+        UiFactory.Height((RectTransform)card, CardHeight);
+        Debug.Log("[GarageSceneBuilder] 出発前の確認カードから、燃料・損傷・疲労の行を外しました（右下の計器に出ています）。");
+        return true;
+    }
+
+    /// <summary>前の版の「出発前の確認」カードから、会社の成績の行と天気を消して低くする。消したら true。</summary>
+    static bool TrimStatusCard(Transform canvas)
+    {
+        Transform hub = canvas.Find("HubPanel");
+        Transform card = hub != null ? hub.Find("StatusCard") : null;
+        if (card == null || (card.Find("TrustName") == null && card.Find("WeatherIcon") == null)) return false;
+        // 前の版の会社の成績の行と、天気（エリアごとに違うので外した）
+        foreach (string name in new[] { "Line2", "TrustName", "TrustStars", "TrustText", "PopularityName", "PopularityMeter", "PopularityText", "DeliveriesName", "DeliveriesText",
+            "LineV", "WeatherIcon", "WeatherName", "WeatherText", "WeatherNote" })
+        {
+            Transform t = card.Find(name);
+            if (t != null) Object.DestroyImmediate(t.gameObject);
+        }
+        UiFactory.Height((RectTransform)card, CardHeight);
+        return true;
+    }
+
+    /// <summary>
+    /// 前の版の章目標（ハブの右下の「章の目標」カード GoalCard と、章クリアの選択 ChapterChoice）があれば消す。消したら true。
+    /// 章目標で行動を縛らないため、章目標は外した。
+    /// </summary>
+    static bool RemoveChapterGoal(Transform canvas)
+    {
+        bool removed = false;
+        foreach (string n in new[] { "GoalCard", "ChapterChoice" })
+        {
+            Transform old = canvas.Find(n);
+            if (old == null) continue;
+            Object.DestroyImmediate(old.gameObject);
+            removed = true;
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// リプレイの一覧（ReplayList）と、ハブの右上の「リプレイ」ボタンが無ければ作る。作ったら true。
+    /// 一覧の行はひな形（RowTemplate）を ReplayListPanel が写して並べる。
+    /// </summary>
+    static bool EnsureReplayList(Transform canvas)
+    {
+        bool changed = false;
+        Transform cover = canvas.Find("ReplayList");
+        ReplayListPanel listPanel = cover != null ? cover.GetComponent<ReplayListPanel>() : null;
+        if (listPanel == null)
+        {
+            listPanel = BuildReplayList(canvas);
+            changed = true;
+        }
+        if (ShadeReplayList(listPanel.transform)) changed = true;
+
+        Transform hub = canvas.Find("HubPanel");
+        if (hub != null && hub.Find("ReplayListButton") == null)
+        {
+            UnityEngine.UI.Button open = UiFactory.Button("ReplayListButton", hub, "リプレイ", 52f, 24);
+            open.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;   // 見出し「車庫」の右に置く
+            UiFactory.Anchor((RectTransform)open.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -28f), new Vector2(180f, 52f));
+            UnityEventTools.AddPersistentListener(open.onClick, listPanel.Open);
+            changed = true;
+        }
+        return changed;
+    }
+
+    static readonly Color ReplayCoverColor = new Color(0f, 0f, 0f, 0.78f);
+    static readonly Color ReplayPanelColor = new Color(0.02f, 0.02f, 0.04f, 0.97f);
+
+    /// <summary>後ろのハブが透けて見えないよう、幕を濃く、パネルをほぼ不透明にする（前の版の一覧も直す）。変えたら true。</summary>
+    static bool ShadeReplayList(Transform cover)
+    {
+        bool changed = false;
+        UnityEngine.UI.Image c = cover.GetComponent<UnityEngine.UI.Image>();
+        if (c != null && c.color != ReplayCoverColor) { c.color = ReplayCoverColor; changed = true; }
+        Transform panel = cover.Find("ListPanel");
+        UnityEngine.UI.Image p = panel != null ? panel.GetComponent<UnityEngine.UI.Image>() : null;
+        if (p != null && p.color != ReplayPanelColor) { p.color = ReplayPanelColor; changed = true; }
+        return changed;
+    }
+
+    static ReplayListPanel BuildReplayList(Transform canvas)
+    {
+        RectTransform cover = UiFactory.Child("ReplayList", canvas);
+        UiFactory.Stretch(cover);
+        UiFactory.Fill(cover, new Color(0f, 0f, 0f, 0.6f)).raycastTarget = true;   // 後ろのボタンを押せないようにする
+        ReplayListPanel listPanel = cover.gameObject.AddComponent<ReplayListPanel>();
+        RectTransform panel = UiFactory.Panel("ListPanel", cover);
+        UiFactory.Anchor(panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 860f));
+        UnityEngine.UI.VerticalLayoutGroup v = panel.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        if (v != null)
+        {
+            v.spacing = 12f;
+            v.padding = new RectOffset(36, 36, 28, 28);
+        }
+        UiFactory.Para("HeaderText", panel, "リプレイ", UiFactory.TitleSize, Color.white, true);
+        UiFactory.Para("NoteText", panel, "保存したリプレイを見る。ほかの人からもらったファイル（.dkr）も、下のフォルダに入れれば並ぶ。", UiFactory.SmallSize, UiFactory.SmallColor);
+        Text folder = UiFactory.Para("FolderText", panel, "フォルダ：", 18, UiFactory.SmallColor);
+
+        UnityEngine.UI.ScrollRect scroll;
+        RectTransform list = UiFactory.ScrollList("ReplayScroll", panel, out scroll);
+        Text empty = UiFactory.Para("EmptyText", panel, "保存したリプレイはまだ無い。", UiFactory.BodySize, UiFactory.SmallColor);
+
+        // ---- 1 行のひな形（日時・依頼・結果、見る、消す）----
+        RectTransform row = UiFactory.Child("RowTemplate", list);
+        UiFactory.Height(row, 96f);
+        UiFactory.Fill(row, UiFactory.ItemColor, true);
+        UnityEngine.UI.HorizontalLayoutGroup h = row.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        h.padding = new RectOffset(20, 16, 12, 12);
+        h.spacing = 12f;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = true;
+        Text label = UiFactory.Label("Label", row, "町の定期便　納品完了\n2026/12/14 21:05", 26, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft);
+        label.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        UnityEngine.UI.Button watch = UiFactory.Button("WatchButton", row, "見る", 72f, 28);
+        watch.GetComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 150f;
+        UnityEngine.UI.Button delete = UiFactory.Button("DeleteButton", row, "消す", 72f, 22);
+        delete.GetComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 170f;
+        ReplayRowView rowView = row.gameObject.AddComponent<ReplayRowView>();
+        SerializedObject rs = new SerializedObject(rowView);
+        UiFactory.SetRef(rs, "label", label);
+        UiFactory.SetRef(rs, "watchButton", watch);
+        UiFactory.SetRef(rs, "deleteButton", delete);
+        rs.ApplyModifiedPropertiesWithoutUndo();
+        row.gameObject.SetActive(false);
+
+        UnityEngine.UI.Button openFolder = UiFactory.Button("FolderButton", panel, "フォルダを開く", 52f, 24);
+        UnityEngine.UI.Button close = UiFactory.Button("CloseButton", panel, "閉じる", 60f, 28);
+        UnityEventTools.AddPersistentListener(openFolder.onClick, listPanel.OpenFolder);
+        UnityEventTools.AddPersistentListener(close.onClick, listPanel.Close);
+
+        SerializedObject so = new SerializedObject(listPanel);
+        UiFactory.SetRef(so, "list", list);
+        UiFactory.SetRef(so, "rowTemplate", rowView);
+        UiFactory.SetRef(so, "emptyText", empty);
+        UiFactory.SetRef(so, "folderText", folder);
+        UiFactory.SetRef(so, "closeButton", close);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        cover.SetAsLastSibling();
+        cover.gameObject.SetActive(false);
+        return listPanel;
+    }
+
     static bool EnsureLoadingGui(Transform canvas, GarageScene controller)
     {
         SerializedObject so = new SerializedObject(controller);

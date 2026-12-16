@@ -215,7 +215,7 @@ namespace DekotoraLegend
             rainSrc.volume = Mathf.MoveTowards(rainSrc.volume, cabin ? 0.14f : 0.24f, Time.deltaTime);
         }
 
-        static AudioClip MakeRainClip()
+        public static AudioClip MakeRainClip()
         {
             const int rate = 44100;
             int n = rate * 2;

@@ -1,4 +1,4 @@
-// 実在高速道路データの取得（エディタ専用）
+﻿// 実在高速道路データの取得（エディタ専用）
 // 国土数値情報「高速道路時系列」(N06) と 国土地理院 標高タイルを、プロジェクト直下の RoadData フォルダに保存する。
 // 出典：国土数値情報（高速道路時系列データ）国土交通省 / 国土地理院 標高タイル
 #if UNITY_EDITOR
@@ -26,7 +26,7 @@ public static class RoadDataFetcher
         EditorApplication.update += Poll;
     }
 
-    [MenuItem("デコトラ/実在高速データを取得")]
+    [DekoTool(DekoToolKind.Data, "高速", "実在高速データを取得", 32, "実在の高速道路のデータを今すぐ取りに行く")]
     public static void FetchNow() { nextCheck = 0; Poll(); }
 
     static void Poll()

@@ -29,6 +29,8 @@ namespace DekotoraLegend
         public RectTransform lockFill;
         [Tooltip("依頼が1つも無いときに隠すもの")]
         public GameObject body;
+        [Tooltip("地図の下の短い詳細：届け先を1行にし、違約金の注を付けない")]
+        public bool compact;
 
         public Color segOn = new Color(0.55f, 0.78f, 1f, 1f);
         public Color segOff = new Color(0.22f, 0.24f, 0.3f, 1f);
@@ -56,14 +58,14 @@ namespace DekotoraLegend
             if (titleText != null) titleText.text = j.name;
             if (weatherText != null)
             {
-                weatherText.gameObject.SetActive(s.raining);
-                weatherText.text = "今夜は" + Weather.NameOf(s.weather) + "：報酬 " + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
+                weatherText.gameObject.SetActive(j.raining);
+                weatherText.text = "今夜は" + Weather.NameOf(j.weather) + "：報酬 " + Tuning.RainRewardRate.ToString("F1") + "倍。路面が滑り、荷崩れしやすい。";
             }
             string dest = Destinations.Name(j);
             string place = Destinations.Place(j);
             string route = HighwayJobs.RouteLine(j);     // 長距離便は「東京IC → 名古屋IC」
             if (destText != null) destText.text = (route ?? dest)
-                + (string.IsNullOrEmpty(place) ? "" : "\n<size=19><color=#ccd1e0>" + place + "</color></size>")
+                + (string.IsNullOrEmpty(place) ? "" : (compact ? "　" : "\n") + "<size=19><color=#ccd1e0>" + place + "</color></size>")
                 + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "");
             if (cargoText != null) cargoText.text = j.cargoName;
 
@@ -81,7 +83,7 @@ namespace DekotoraLegend
                     if (fragilityDots[i] != null) fragilityDots[i].color = i < level ? fc : segOff;
             if (fragilityText != null) fragilityText.text = FlowUI.Fragility(j.fragility);
             if (timeText != null) timeText.text = FlowUI.Time(j.timeLimitSec);
-            if (penaltyText != null) penaltyText.text = FlowUI.Yen(j.penalty) + "<size=18><color=#ccd1e0>（荷物が全部だめになったとき）</color></size>";
+            if (penaltyText != null) penaltyText.text = FlowUI.Yen(j.penalty) + (compact ? "" : "<size=18><color=#ccd1e0>（荷物が全部だめになったとき）</color></size>");
             if (descriptionText != null) descriptionText.text = j.description;
             if (rewardText != null) rewardText.text = FlowUI.Yen(j.reward);
 

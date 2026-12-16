@@ -47,9 +47,14 @@ namespace DekotoraLegend
 
         public static TruckLook Load()
         {
+            return FromJson(PlayerPrefs.GetString(Key, ""));
+        }
+
+        /// <summary>保存した JSON から戻す（古い版の形も直す。空・壊れていたら標準）。セーブ（SaveData.lookJson）からも使う。</summary>
+        public static TruckLook FromJson(string json)
+        {
             try
             {
-                string json = PlayerPrefs.GetString(Key, "");
                 if (!string.IsNullOrEmpty(json))
                 {
                     TruckLook l = JsonUtility.FromJson<TruckLook>(json);

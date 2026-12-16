@@ -1,6 +1,6 @@
-// 本番のシーン（Title・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
+﻿// 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
 // ・どれかのシーンが無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → 本番のシーンを作る」で、足りないシーンだけ作り直し、Build Settings を並べ直す
+// ・「シーンツール → 全体 → 本番のシーンを作る」で、足りないシーンだけ作り直し、Build Settings を並べ直す
 // ・各シーンには、そのシーンを進める部品（TitleScene など）を付けた空のオブジェクトを1つ置くだけ。中身は再生時に組み立てる
 using System;
 using System.Collections.Generic;
@@ -19,6 +19,7 @@ public static class GameSceneGenerator
     static readonly Dictionary<string, Type> Controllers = new Dictionary<string, Type>
     {
         { GameScenes.Title, typeof(TitleScene) },
+        { GameScenes.Opening, typeof(OpeningScene) },
         { GameScenes.Garage, typeof(GarageScene) },
         { GameScenes.Shop, typeof(ShopScene) },
         { GameScenes.DriveTown, typeof(DriveScene) },
@@ -35,8 +36,8 @@ public static class GameSceneGenerator
                     // 保存していない無題のシーンがあると作れないので、自動では作らずに知らせるだけにする
                     if (HasUntitledScene())
                     {
-                        Debug.Log("[GameSceneGenerator] 本番のシーン（Title・Garage・Shop・Drive_Town）がまだありません。"
-                            + "メニュー「デコトラ・レジェンド → 本番のシーンを作る」で作れます。");
+                        Debug.Log("[GameSceneGenerator] 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）がまだありません。"
+                            + "「シーンツール → 全体 → 本番のシーンを作る」で作れます。");
                         return;
                     }
                     Generate();
@@ -47,7 +48,7 @@ public static class GameSceneGenerator
 
     static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
 
-    [MenuItem("デコトラ・レジェンド/本番のシーンを作る")]
+    [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10, "足りないシーンだけ作り直し、Build Settings を並べ直す")]
     public static void Generate()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -79,6 +80,7 @@ public static class GameSceneGenerator
             SceneManager.MoveGameObjectToScene(go, scene);
             go.AddComponent(kv.Value);
             if (kv.Key == GameScenes.Title) TitleSceneBuilder.Build(scene);   // タイトル画面の UI も置く
+            if (kv.Key == GameScenes.Opening) OpeningSceneBuilder.Build(scene); // カメラと台本も置く
             if (kv.Key == GameScenes.Garage) GarageSceneBuilder.Build(scene);  // 車庫の建物と画面も置く
             if (kv.Key == GameScenes.Shop) ShopSceneBuilder.Build(scene);      // ショップの建物と画面も置く
             if (kv.Key == GameScenes.DriveTown) DriveSceneBuilder.Build(scene); // 走行の画面なども置く

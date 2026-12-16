@@ -34,9 +34,11 @@ namespace DekotoraLegend
         void NextWeather()
         {
             RainFX rain = Object.FindAnyObjectByType<RainFX>();
-            WeatherKind now = rain != null ? rain.Kind : weather;
+            GarageWeatherFX garage = GarageWeatherFX.Current;
+            WeatherKind now = rain != null ? rain.Kind : garage != null ? garage.Kind : weather;
             weather = (WeatherKind)(((int)now + 1) % Weather.Names.Length);
             if (rain != null) rain.SetWeather(weather);   // 降るもの・ワイパー・滑りやすさも一緒に
+            else if (garage != null) garage.Apply(weather);   // 車庫の外の雨・雪・濡れた地面も一緒に
             else env.SetWeather(weather);
             Show("天気：" + Weather.NameOf(weather));
         }

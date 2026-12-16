@@ -174,9 +174,56 @@ namespace DekotoraLegend
 
 		public float ThrottleInput { get; private set; }
 
-		public float SpeedKmh => Body.linearVelocity.magnitude * 3.6f;
+		public float SpeedKmh => Velocity.magnitude * 3.6f;
 
-		public float ForwardSpeed => Vector3.Dot(Body.linearVelocity, base.transform.forward);
+		public float ForwardSpeed => Vector3.Dot(Velocity, base.transform.forward);
+
+		/// <summary>速度。リプレイの再生中は記録の値（物理は止めている）。</summary>
+		public Vector3 Velocity => ReplayDriven ? replayVelocity : Body.linearVelocity;
+
+		/// <summary>リプレイの再生中（ReplayPlayer が位置を置き直している）。</summary>
+		public bool ReplayDriven { get; private set; }
+
+		/// <summary>見た目に使う損傷（煙）。リプレイの再生中は記録の値。</summary>
+		public float ShownDamage => ReplayDriven ? replayDamage : (State != null ? State.damage : 0f);
+
+		/// <summary>前輪の切れ角（度）。リプレイの再生中は記録の値。</summary>
+		public float SteerAngle => ReplayDriven ? replaySteerAngle : wheels[0].steerAngle;
+
+		public int WheelCount => wheelVisuals.Length;
+
+		public Transform WheelVisual(int i) => wheelVisuals[i];
+
+		private Vector3 replayVelocity;
+		private float replayDamage, replaySteerAngle, replayRpm;
+
+		/// <summary>リプレイの再生を始める：物理を止め、位置は ApplyReplay で置く。</summary>
+		public void BeginReplay()
+		{
+			SetParked(true);
+			Body.interpolation = RigidbodyInterpolation.None;   // 置いた位置を物理の補間で上書きしない
+			ReplayDriven = true;
+		}
+
+		public void EndReplay()
+		{
+			ReplayDriven = false;
+			replayVelocity = Vector3.zero;
+			ThrottleInput = 0f;
+			Body.interpolation = RigidbodyInterpolation.Interpolate;
+		}
+
+		public void ApplyReplay(Vector3 position, Quaternion rotation, Vector3 velocity, float rpm, float throttle, float steerAngle, float damage)
+		{
+			base.transform.SetPositionAndRotation(position, rotation);
+			Body.position = position;
+			Body.rotation = rotation;
+			replayVelocity = velocity;
+			replayRpm = rpm;
+			ThrottleInput = throttle;
+			replaySteerAngle = steerAngle;
+			replayDamage = damage;
+		}
 
 		public bool InDeliveryZone => Time.time - LastDeliveryZoneTime < 0.25f;
 
@@ -271,6 +318,7 @@ namespace DekotoraLegend
 			BuildHeadlights();
 			ApplySuspension();
 			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f);
+			base.gameObject.AddComponent<TruckRideFx>();   // 接地影・タイヤの回転のぼかし
 		}
 
 		private void BuildVisual()
@@ -444,7 +492,79 @@ namespace DekotoraLegend
 			return obj2;
 		}
 
-		public static GameObject CreateRivalModel(Transform parent)
+		/// <summary>
+		/// オープニングで主人公が乗る、飾りのない仕事のトラック（運転席から見る用）。
+		/// 本編と同じモデルを使い、内装の金華山・シャンデリア・電飾などを地味な色に替えるか隠す。
+		/// 当たり判定・車輪・追加パーツは付けない。ミラーは SideMirrors を別に付ける。
+		/// </summary>
+		public static GameObject CreatePlainCabModel(Transform parent)
+		{
+			GameObject prefab = Resources.Load<GameObject>("DekotoraTruck");
+			if (prefab == null)
+			{
+				return null;
+			}
+			GameObject model = UnityEngine.Object.Instantiate(prefab, parent, worldPositionStays: false);
+			model.name = "PlainCabModel";
+			foreach (Collider c in model.GetComponentsInChildren<Collider>(includeInactive: true))
+			{
+				c.enabled = false;
+				UnityEngine.Object.Destroy(c);
+			}
+			// 元の材質の名前を覚えてから、本編の材質を付ける
+			Renderer[] renderers = model.GetComponentsInChildren<Renderer>(includeInactive: true);
+			string[][] names = new string[renderers.Length][];
+			for (int i = 0; i < renderers.Length; i++)
+			{
+				Material[] m = renderers[i].sharedMaterials;
+				names[i] = new string[m.Length];
+				for (int k = 0; k < m.Length; k++) names[i][k] = m[k] != null ? m[k].name : "";
+			}
+			ApplyModelMaterials(model);
+
+			Material white = Prim.MatPaint(new Color(0.86f, 0.87f, 0.88f), 0.2f, 0.55f, 0.9f);
+			Material aluminum = Prim.Mat(new Color(0.66f, 0.68f, 0.71f), 0f, 0.75f, 0.48f);
+			Material cloth = Prim.Mat(new Color(0.2f, 0.2f, 0.21f), 0f, 0f, 0.12f);
+			Material plastic = Prim.Mat(new Color(0.07f, 0.07f, 0.075f), 0f, 0.05f, 0.35f);
+			Material bulbOff = Prim.Mat(new Color(0.35f, 0.33f, 0.3f), 0f, 0.2f, 0.7f);
+			for (int i = 0; i < renderers.Length; i++)
+			{
+				Material[] m = renderers[i].sharedMaterials;
+				for (int k = 0; k < m.Length && k < names[i].Length; k++)
+				{
+					string n = names[i][k];
+					Material x = null;
+					if (n.StartsWith("DT_CabPaint")) x = white;
+					else if (n.StartsWith("DT_Mural") || n.StartsWith("DT_Andon")) x = aluminum;
+					else if (n.StartsWith("DT_Kinkazan") || n.StartsWith("DT_Velvet") || n.StartsWith("DT_Leopard") || n.StartsWith("DT_Sakura")
+						|| n.StartsWith("DT_Botan") || n.StartsWith("DT_Suede") || n.StartsWith("DT_FloorMat")) x = cloth;
+					else if (n.StartsWith("DT_Gold") || n.StartsWith("DT_Crystal") || n.StartsWith("DT_Knob") || n.StartsWith("DT_Petal")
+						|| n.StartsWith("DT_Flower") || n.StartsWith("DT_Gel") || n.StartsWith("DT_Frame") || n.StartsWith("DT_Plush")
+						|| n.StartsWith("DT_Wood") || n.StartsWith("DT_Marble") || n.StartsWith("DT_Leather") || n.StartsWith("DT_Nav")) x = plastic;
+					else if (n.StartsWith("DT_Bulb")) x = bulbOff;
+					if (x != null) m[k] = x;
+				}
+				renderers[i].sharedMaterials = m;
+			}
+			string[] hide = { "Chandelier", "InteriorDeco", "InteriorTuft" };
+			foreach (Transform t in model.GetComponentsInChildren<Transform>(includeInactive: true))
+			{
+				if (Array.IndexOf(hide, t.name) >= 0 || t.name.StartsWith("Part_") || t.name.StartsWith("Proto_"))
+				{
+					t.gameObject.SetActive(value: false);
+				}
+				Renderer r = t.GetComponent<Renderer>();
+				if (r != null)
+				{
+					r.gameObject.layer = 0;
+					if (t.name == "CabGlass") r.shadowCastingMode = ShadowCastingMode.Off;
+				}
+			}
+			return model;
+		}
+
+		/// <param name="capture">渡すと、材質の部分（元の材質の名前つき）を記録する。電飾を後から差し替えるときに使う</param>
+		public static GameObject CreateRivalModel(Transform parent, List<MatSlot> capture = null)
 		{
 			GameObject gameObject = Resources.Load<GameObject>("DekotoraTruck");
 			if (gameObject == null)
@@ -462,7 +582,7 @@ namespace DekotoraLegend
 			rivalPaint = true;
 			try
 			{
-				ApplyModelMaterials(gameObject2);
+				ApplyModelMaterials(gameObject2, capture);
 			}
 			finally
 			{
@@ -626,7 +746,8 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Cargo"))
 					{
-						material = Surf(new Color(0.66f, 0.68f, 0.71f), 0.85f, 0.68f, InteriorSurfaces.Kind.Brushed, 0.18f, 2f, 0.3f);
+						// 荷台のアルミの箱：低い朝日・夕日で屋根全体が白く飛ばないよう、つやは控えめ（実物も細かい傷と汚れで鈍く光る）
+						material = Surf(new Color(0.66f, 0.68f, 0.71f), 0.75f, 0.48f, InteriorSurfaces.Kind.Brushed, 0.18f, 2f, 0.45f);
 					}
 					else if (text.StartsWith("DT_Aluminum"))
 					{
@@ -988,13 +1109,13 @@ namespace DekotoraLegend
 			{
 				return;
 			}
-			float b = wheels[0].steerAngle * 12f;
+			float b = SteerAngle * 12f;
 			shownSteer = Mathf.Lerp(shownSteer, b, 1f - Mathf.Exp(-14f * dt));
 			if (wheelPivot != null)
 			{
 				wheelPivot.localRotation = Quaternion.AngleAxis(shownSteer, WheelAxis);
 			}
-			float num = (Body.isKinematic ? 0f : SpeedKmh);
+			float num = ((Body.isKinematic && !ReplayDriven) ? 0f : SpeedKmh);
 			shownSpeed = Mathf.Lerp(shownSpeed, num, 1f - Mathf.Exp(-8f * dt));
 			if (speedPivot != null)
 			{
@@ -1020,7 +1141,7 @@ namespace DekotoraLegend
 					b2 = 650f + ThrottleInput * 900f;
 				}
 			}
-			shownRpm = Mathf.Lerp(shownRpm, b2, 1f - Mathf.Exp(-6f * dt));
+			shownRpm = ReplayDriven ? replayRpm : Mathf.Lerp(shownRpm, b2, 1f - Mathf.Exp(-6f * dt));
 			if (tachPivot != null)
 			{
 				tachPivot.localRotation = Quaternion.AngleAxis(-135f + 270f * Mathf.Clamp01(shownRpm / 3500f), Vector3.back);
@@ -1033,7 +1154,7 @@ namespace DekotoraLegend
 			}
 			if (chandelierPivot != null)
 			{
-				Vector3 vector = (Body.isKinematic ? Vector3.zero : Body.linearVelocity);
+				Vector3 vector = (ReplayDriven ? replayVelocity : (Body.isKinematic ? Vector3.zero : Body.linearVelocity));
 				Vector3 vector2 = base.transform.InverseTransformDirection((vector - prevVelocity) / dt);
 				prevVelocity = vector;
 				vector2 = Vector3.ClampMagnitude(vector2, 12f);
@@ -1392,10 +1513,13 @@ namespace DekotoraLegend
 
 		private void Update()
 		{
-			for (int i = 0; i < wheels.Length; i++)
+			if (!ReplayDriven)   // リプレイの再生中は ReplayPlayer が車輪の見た目を置く
 			{
-				wheels[i].GetWorldPose(out var pos, out var quat);
-				wheelVisuals[i].SetPositionAndRotation(pos, quat);
+				for (int i = 0; i < wheels.Length; i++)
+				{
+					wheels[i].GetWorldPose(out var pos, out var quat);
+					wheelVisuals[i].SetPositionAndRotation(pos, quat);
+				}
 			}
 			UpdateCabin(Time.deltaTime);
 		}

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using Text = UnityEngine.UI.Text;
@@ -18,7 +18,7 @@ namespace DekotoraLegend
     /// 「UI を隠す」（Tab・パッドの上のボタン）でトラックだけを画面のまん中に見せ、もう一度押すと戻る。
     /// 見せる場所（ショールーム・駐車場・商店街・港）と時間帯は ShopEnvironment で切り替える（UI を隠しているときは ←→ / ↑↓）。
     /// 建物・照明・カメラ・画面（ShopCanvas）はシーンに置いたオブジェクト。トラックは再生時に組み立てる。
-    /// シーンはメニュー「デコトラ・レジェンド → ショップの UI を作る」で作れる。
+    /// シーンは「シーンツール → ショップ → UI を作る」で作れる。
     /// </summary>
     public class ShopScene : MonoBehaviour
     {
@@ -36,6 +36,9 @@ namespace DekotoraLegend
         [SerializeField] PartItemView partItemPrefab;
         [Tooltip("パーツ一覧のカテゴリ見出し")]
         [SerializeField] Text sectionLabelPrefab;
+        [Tooltip("パーツ一覧の左の、カテゴリの列（無ければ今までどおり全部を1本に並べる）")]
+        [SerializeField] PartCategoryColumn categoryColumn;
+        bool columnHooked;
 
         [Header("ステータス（右下の帯）")]
         [Tooltip("速度・ハンドリング・重量・かっこよさ・燃料・燃費 の順")]
@@ -106,7 +109,7 @@ namespace DekotoraLegend
             NightVisuals.AttachTruckProbe(truck.transform);
             if (sceneEnvironment == null) sceneEnvironment = FindAnyObjectByType<SceneEnvironment>();
             if (sceneEnvironment == null)
-                Debug.LogWarning("[ShopScene] SceneEnvironment がありません。メニュー「デコトラ・レジェンド → ショップの UI を作る」で足せます。");
+                Debug.LogWarning("[ShopScene] SceneEnvironment がありません。「シーンツール → ショップ → UI を作る」で足せます。");
             env = gameObject.AddComponent<ShopEnvironment>();
             env.spots = spots;
             env.scene = sceneEnvironment;
@@ -121,7 +124,7 @@ namespace DekotoraLegend
         {
             if (statusText == null)
             {
-                Debug.LogWarning("[ShopScene] ショップの UI がありません。メニュー「デコトラ・レジェンド → ショップの UI を作る」で作ってください。");
+                Debug.LogWarning("[ShopScene] ショップの UI がありません。「シーンツール → ショップ → UI を作る」で作ってください。");
                 return;
             }
             BuildPartList();
@@ -170,11 +173,23 @@ namespace DekotoraLegend
         {
             ShowroomUI.Clear(partList);
             partItems.Clear();
+            focused = null;
+            if (categoryColumn != null)
+            {
+                categoryColumn.Setup(ShowroomUI.ListedCategories(), c => PartCatalog.InCategory(c).Count, PartCategory.Aero);
+                if (!columnHooked)
+                {
+                    columnHooked = true;
+                    categoryColumn.Changed += () => { BuildPartList(); Refresh(); };
+                }
+            }
+            bool all = categoryColumn == null || !categoryColumn.Selected.HasValue;
             foreach (PartCategory c in ShowroomUI.ListedCategories())
             {
+                if (categoryColumn != null && !categoryColumn.Shows(c)) continue;
                 List<CustomPart> list = PartCatalog.InCategory(c);
                 if (list.Count == 0) continue;
-                ShowroomUI.AddSection(sectionLabelPrefab, partList, c);
+                if (all) ShowroomUI.AddSection(sectionLabelPrefab, partList, c);
                 foreach (CustomPart p in list)
                 {
                     PartItemView v = Instantiate(partItemPrefab, partList);
@@ -214,11 +229,12 @@ namespace DekotoraLegend
                 bool own = state.Owns(p);
                 bool on = state.IsEquipped(p);
                 bool trying = on && !own;
-                string tag = trying ? "<color=#8ec9ff>試着中</color>　" + FlowUI.Yen(p.price)
+                // 値段は「購入」ボタンに出ているので、名前の行には載せない（長い名前でも折り返さないように）
+                string tag = trying ? "<color=#8ec9ff>試着中</color>"
                     : on ? "<color=#66ff99>装着中</color>"
                     : own ? "所有（未装着）"
-                    : "<color=#ffe08a>" + FlowUI.Yen(p.price) + "</color>";
-                v.nameText.text = p.displayName + "　" + tag;
+                    : "";
+                v.nameText.text = tag.Length > 0 ? p.displayName + "　" + tag : p.displayName;
                 bool isFocused = v == focused;
                 bool hasMerit = !string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit);
                 v.meritText.gameObject.SetActive(isFocused && hasMerit);

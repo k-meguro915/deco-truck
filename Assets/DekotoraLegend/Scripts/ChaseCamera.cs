@@ -16,6 +16,8 @@ namespace DekotoraLegend
     {
         public Transform target;
         public Rigidbody targetBody;
+        [Tooltip("リプレイの再生中は、この車の記録の速度で引き方・画角を決める（空なら targetBody）")]
+        public TruckController targetTruck;
         public Camera cam;
         public bool LookingAround { get { return mode == CameraMode.Cabin && (Mathf.Abs(shownYaw) > 5f || Mathf.Abs(shownPitch) > 5f); } }
         public CameraMode mode = CameraMode.Orbit;
@@ -316,7 +318,8 @@ namespace DekotoraLegend
                 if (cutRecheck <= 0f) { cutRecheck = 0.5f; ApplyCabCut(); }
             }
 
-            float speed = (targetBody != null && !targetBody.isKinematic) ? targetBody.linearVelocity.magnitude : 0f;
+            float speed = (targetTruck != null && targetTruck.ReplayDriven) ? targetTruck.Velocity.magnitude
+                : (targetBody != null && !targetBody.isKinematic) ? targetBody.linearVelocity.magnitude : 0f;
             float speed01 = Mathf.Clamp01(speed / TruckController.MaxSpeed);
             float wantFov = BaseFov;
 
@@ -331,7 +334,8 @@ namespace DekotoraLegend
                     case GarageView.Rear: pos = new Vector3(-4.5f, 3.4f, -15.5f); look = new Vector3(0f, 2.3f, -4.5f); break;
                     case GarageView.Interior: pos = new Vector3(-0.1f, 2.72f, 3.45f); look = new Vector3(0.25f, 1.95f, 4.7f); fovG = 82f; break;
                     case GarageView.Top: pos = new Vector3(7.5f, 7.0f, 11.5f); look = new Vector3(0f, 2.8f, 3.0f); break;
-                    default: pos = new Vector3(6.5f, 3.0f, 12.5f); look = new Vector3(0f, 2.0f, 2.5f); break;
+                    // 正面：車庫の外の前庭の低い所（膝くらい）から、トラックの顔を斜めに見上げる。上と右に夜空と外の天気が入る
+                    default: pos = new Vector3(3.4f, 0.7f, 12.6f); look = new Vector3(0.2f, 2.7f, 3.0f); fovG = 50f; break;
                 }
                 if (garageView != GarageView.Interior)
                 {

@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEngine;
 
 namespace DekotoraLegend
@@ -6,6 +6,8 @@ namespace DekotoraLegend
     /// <summary>
     /// 調査用：プロジェクト直下の RoadData/frames_request.txt があると、続けて 30 フレームを画像に保存する。
     /// （チラつきや揺れを 1 コマずつ確かめるため。ふだんは何もしない）
+    /// RoadData/times_request.txt があると、時間を止めて、朝・昼・夕方・夜を同じ場所で、晴れと雨の 1 枚ずつ RoadData/frames/t_0朝_晴れ.png などに保存する
+    /// （環境光を時間帯どうしで比べるため。撮り終えたら元の時間帯に戻して、時間を動かす）。
     /// </summary>
     public class FrameDump : MonoBehaviour
     {
@@ -117,11 +119,54 @@ namespace DekotoraLegend
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "probe.txt"), sb.ToString());
             }
+            string treq = Path.Combine(Path.GetDirectoryName(req), "times_request.txt");
+            if (File.Exists(treq) && !shootingTimes)
+            {
+                File.Delete(treq);
+                StartCoroutine(ShootTimes());
+                return;
+            }
             if (!File.Exists(req)) return;
             File.Delete(req);
             Directory.CreateDirectory(dir);
             foreach (string f in Directory.GetFiles(dir)) File.Delete(f);
             left = 30; n = 0;
+        }
+
+        bool shootingTimes;
+
+        System.Collections.IEnumerator ShootTimes()
+        {
+            SceneEnvironment env = SceneEnvironment.Active;
+            if (env == null) { Debug.LogWarning("[FrameDump] 環境（SceneEnvironment）が無いので、時間帯ごとには撮れない"); yield break; }
+            shootingTimes = true;
+            Directory.CreateDirectory(dir);
+            foreach (string f in Directory.GetFiles(dir, "t_*.png")) File.Delete(f);
+            TimeOfDay.Mode keep = TimeOfDay.Current;
+            RainFX rain = FindAnyObjectByType<RainFX>();
+            WeatherLook keepLook = env.Weather;
+            WeatherKind keepKind = rain != null ? rain.Kind : WeatherKind.Clear;
+            float scale = Time.timeScale;
+            Time.timeScale = 0f;
+            WeatherKind[] kinds = { WeatherKind.Clear, WeatherKind.Rain };
+            foreach (WeatherKind wk in kinds)
+            {
+                if (rain != null) rain.SetWeather(wk); else env.SetWeather(wk);
+                for (int i = 0; i < TimeOfDay.Names.Length; i++)
+                {
+                    TimeOfDay.Current = (TimeOfDay.Mode)i;
+                    env.Apply(TimeOfDay.Preset);
+                    yield return new WaitForSecondsRealtime(1.2f);   // ギザギザ消し（TAA）が落ち着くまで待つ
+                    ScreenCapture.CaptureScreenshot(Path.Combine(dir, "t_" + i + TimeOfDay.Names[i] + "_" + Weather.NameOf(wk) + ".png"));
+                    yield return new WaitForSecondsRealtime(0.3f);
+                }
+            }
+            if (rain != null) rain.SetWeather(keepKind); else env.Weather = keepLook;
+            TimeOfDay.Current = keep;
+            env.Apply(TimeOfDay.Preset);
+            Time.timeScale = scale;
+            shootingTimes = false;
+            Debug.Log("[FrameDump] 時間帯ごとの画面を撮った（" + dir + "）");
         }
     }
 }

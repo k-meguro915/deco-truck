@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using Text = UnityEngine.UI.Text;
 
@@ -7,7 +7,7 @@ namespace DekotoraLegend
     /// <summary>
     /// シーンを切り替えるあいだに出すロード画面（プレハブ Resources/UI/LoadingScreen）。
     /// MainGameManager が1つだけ作って使い回す。行き先の見出し・ヒント・進み具合を出す。
-    /// プレハブはメニュー「デコトラ・レジェンド → ロード画面を作る」で作れる（無いときはエディタを開いたときに自動で作る）。
+    /// プレハブは「シーンツール → 共通の画面 → ロード画面を作る」で作れる（無いときはエディタを開いたときに自動で作る）。
     /// </summary>
     public class LoadingScreen : MonoBehaviour
     {

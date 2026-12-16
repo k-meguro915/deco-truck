@@ -21,6 +21,13 @@ namespace DekotoraLegend
         [Tooltip("一覧に並べる順（小さいほど上。同じなら必要な人気・報酬の順）")]
         public int sortOrder = 0;
 
+        [Header("エリア")]
+        [Tooltip("依頼を受けるエリア（Resources/Areas の AreaData のファイル名）。依頼一覧ではエリアごとのタブに並ぶ。空なら最初に開くエリア")]
+        [AreaId] public string areaId = "";
+
+        /// <summary>依頼のエリアの ID（空・無い ID なら最初に開くエリア）。</summary>
+        public string AreaId { get { return AreaCatalog.Resolve(areaId); } }
+
         [Header("届け先")]
         [Tooltip("届け先の ID（Resources/Destinations の DestinationData のファイル名。例：shotengai・port・onsen）")]
         public string destinationId = "";
@@ -83,6 +90,7 @@ namespace DekotoraLegend
                 cargoName = cargoName,
                 description = description,
                 destinationId = DestinationId,
+                areaId = AreaId,
                 reward = reward,
                 penalty = penalty,
                 cargoKg = cargoKg,

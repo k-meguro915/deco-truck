@@ -62,6 +62,12 @@ public static partial class JobCsvTool
                 DestinationData destData = DestinationCatalog.Get(dest);
                 bool highway = destData != null && destData.IsHighway;
                 string origin = get("origin_ic");
+                // エリア（ID の tokyo か、名前の 東京 など。空なら最初に開くエリア）。列が無い CSV なら、アセットの今のエリアのまま
+                bool hasArea = col.ContainsKey("area");
+                string area = "";
+                string areaText = get("area");
+                if (areaText.Length > 0 && !AreaCatalog.TryParse(areaText, out area))
+                    bad.Add("area「" + areaText + "」のエリアが無い（Resources/Areas のファイル名か名前）");
 
                 // 長距離便は、報酬・違約金・納期を空か auto にすると距離から決める
                 bool autoReward = highway && IsAuto(get("reward"));
@@ -106,6 +112,7 @@ public static partial class JobCsvTool
                 j.cargoName = get("cargo");
                 j.description = get("description");
                 j.destinationId = dest;
+                if (hasArea) j.areaId = area ?? "";
                 j.originIc = highway ? origin : "";
                 j.autoReward = autoReward;
                 j.autoPenalty = autoPenalty;
@@ -163,7 +170,7 @@ public static partial class JobCsvTool
         {
             string[] v =
             {
-                j.Id, j.displayName, j.cargoName, j.DestinationId, j.originIc,
+                j.Id, j.displayName, j.cargoName, j.areaId, j.DestinationId, j.originIc,
                 j.autoReward ? "auto" : j.reward.ToString(ci), j.autoPenalty ? "auto" : j.penalty.ToString(ci),
                 j.cargoKg.ToString(ci), j.fragility.ToString(ci),
                 j.autoTimeLimit ? "auto" : j.timeLimitSec.ToString(ci), j.requiredPopularity.ToString(ci), j.sortOrder.ToString(ci),

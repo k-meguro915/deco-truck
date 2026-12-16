@@ -60,6 +60,13 @@ namespace DekotoraLegend
             if (spots[index] == null) return;
             for (int i = 0; i < spots.Length; i++)
                 if (spots[i] != null) spots[i].gameObject.SetActive(i == index);
+            // 場所に映り込み（エディターで写した反射プローブ：ShopDecor）があれば、トラックに付いた映り込み
+            // （2 フレームごとに写し直す・重い）は止める。止めないと、そちらが強く効いて床やメッキに部屋が映らない
+            if (truck != null)
+            {
+                Transform tp = truck.transform.Find("TruckReflectionProbe");
+                if (tp != null) tp.gameObject.SetActive(spots[index].GetComponentInChildren<ReflectionProbe>(false) == null);
+            }
             bool moved = current != index;
             current = index;
             if (moved) MoveTruck(spots[index].Spot);

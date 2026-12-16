@@ -1,12 +1,12 @@
-// パーツショップ（Shop シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → ショップの UI を作る」で Shop.unity を開いて作り、保存する
+﻿// パーツショップ（Shop シーン）の建物・照明・カメラ・画面（uGUI）を置く（エディタ専用）
+// ・「シーンツール → ショップ → UI を作る」で Shop.unity を開いて作り、保存する
 // ・配置：左に細いパーツ一覧、右下にステータスの帯。右上の広いところにトラックが見える
 // ・パーツの1行は Assets/DekotoraLegend/UI/Shop/ShopPartRow（名前と2つのボタンを1列に）、
 //   ステータスの枠は UI/Shop/StatCell。見出しは車庫と同じプレハブ（UI/Garage/SectionLabel）を使う
 // ・建物の材質は Assets/DekotoraLegend/Materials/Shop に保存する
 // ・すでにあるもの（ShopBuilding・ShopCanvas・プレハブ・材質）は作り直さない（手で直した内容を消さないため）
 //   前の版の配置（右にステータスの大きいパネル）の ShopCanvas だけは、聞いてから作り直す。
-//   メニュー「デコトラ・レジェンド → ショップの UI を作り直す」なら、今の ShopCanvas を消して作り直す
+//   「シーンツール → ショップ → UI を作り直す」なら、今の ShopCanvas を消して作り直す
 // ・ビュー操作のボタン（向き・元に戻す・UI を隠す）と案内は、今の ShopCanvas に無ければ足す（作り直さない）
 // ・トラックを見せる場所（ショールーム・ドライブイン・商店街・港）は ShopSpotsBuilder が置く。
 // ・ステータスの帯とビュー操作のボタンを作る部分（StatusStrip・ViewControls）とプレハブは、車庫のカスタマイズ画面（GarageSceneBuilder）でも使う
@@ -28,11 +28,12 @@ public static class ShopSceneBuilder
     const string MaterialFolder = "Assets/DekotoraLegend/Materials/Shop";
 
     // 画面の大きさ（1920×1080 基準。車庫のカスタマイズ画面も同じ）
-    internal const float ListWidth = 600f;      // 左のパーツ一覧の幅
+    internal const float ListWidth = 800f;      // 左のパーツ一覧の幅（左にカテゴリの列を含む）
+    internal const float CategoryWidth = 180f;  // パーツ一覧の左の、カテゴリの列の幅
     internal const float StripHeight = 210f;    // 右下のステータスの帯の高さ
     internal const float Margin = 40f;
 
-    [MenuItem("デコトラ・レジェンド/ショップの UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "ショップ", "UI を作る", 40, "Shop を開いて、無ければ UI を作る（あれば足りない所だけ）", Scene = "Shop")]
     public static void BuildFromMenu()
     {
         if (!System.IO.File.Exists("Assets/Scenes/" + GameScenes.Shop + ".unity"))
@@ -53,7 +54,7 @@ public static class ShopSceneBuilder
         if (Build(scene, rebuild)) EditorSceneManager.SaveScene(scene);
     }
 
-    [MenuItem("デコトラ・レジェンド/ショップの UI を作り直す")]
+    [DekoTool(DekoToolKind.Scene, "ショップ", "UI を作り直す", 41, "今の ShopCanvas を消して作り直す", Scene = "Shop")]
     public static void RebuildFromMenu()
     {
         if (!System.IO.File.Exists("Assets/Scenes/" + GameScenes.Shop + ".unity")) { BuildFromMenu(); return; }
@@ -68,6 +69,63 @@ public static class ShopSceneBuilder
     static bool IsOldLayout(GameObject canvas)
     {
         return canvas.transform.Find("StatusStrip") == null && canvas.transform.Find("StatusPanel") != null;
+    }
+
+    /// <summary>パーツ一覧にカテゴリの列が無い（前の版）か。</summary>
+    static bool LacksCategoryColumn(GameObject canvas)
+    {
+        Transform panel = canvas.transform.Find("ShopPanel");
+        return panel != null && panel.Find("PartBrowser") == null;
+    }
+
+    /// <summary>
+    /// パーツ一覧（左にカテゴリの列、右にスクロールする行の一覧）を作る。カスタマイズ画面でも使う。
+    /// 戻り値は行を並べる Content。
+    /// </summary>
+    internal static RectTransform PartBrowser(Transform panel, out PartCategoryColumn column)
+    {
+        RectTransform browser = UiFactory.Child("PartBrowser", panel);
+        UnityEngine.UI.LayoutElement le = browser.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+        le.minHeight = 120f;
+        le.flexibleHeight = 1f;
+        UnityEngine.UI.HorizontalLayoutGroup h = browser.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        h.spacing = 10f;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = true;
+
+        // 左：カテゴリの列（ボタンは実行時に見本から並べる）
+        RectTransform col = UiFactory.Child("CategoryColumn", browser);
+        UnityEngine.UI.LayoutElement colLe = col.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+        colLe.preferredWidth = CategoryWidth;
+        colLe.minWidth = CategoryWidth;
+        colLe.flexibleWidth = 0f;   // 中の縦並びが伸びたがるので、列は決まった幅のまま
+        UnityEngine.UI.VerticalLayoutGroup cv = UiFactory.Vertical(col, 4f, new RectOffset(0, 6, 0, 0));
+        cv.childForceExpandHeight = false;
+        cv.childControlHeight = true;
+        UnityEngine.UI.Button template = UiFactory.Button("CategoryButtonTemplate", col, "カテゴリ", 40f, 19);
+        UnityEngine.UI.Text tl = template.GetComponentInChildren<UnityEngine.UI.Text>();
+        if (tl != null) tl.alignment = TextAnchor.MiddleLeft;
+        template.gameObject.SetActive(false);
+        UnityEngine.UI.Text group = UiFactory.Para("GroupLabelTemplate", col, "装飾", 17, UiFactory.SmallColor, true);
+        group.gameObject.SetActive(false);
+        column = col.gameObject.AddComponent<PartCategoryColumn>();
+        SerializedObject cso = new SerializedObject(column);
+        UiFactory.SetRef(cso, "buttonTemplate", template);
+        UiFactory.SetRef(cso, "groupLabelTemplate", group);
+        cso.ApplyModifiedPropertiesWithoutUndo();
+
+        // 右：パーツの行
+        UnityEngine.UI.ScrollRect scroll;
+        RectTransform list = UiFactory.ScrollList("PartScroll", browser, out scroll);
+        UnityEngine.UI.LayoutElement sle = scroll.GetComponent<UnityEngine.UI.LayoutElement>();
+        if (sle != null)
+        {
+            sle.flexibleWidth = 1f;
+            sle.minWidth = 0f;
+        }
+        return list;
     }
 
     /// <summary>シーンにショップの建物と画面を置く。何か置いたら true。</summary>
@@ -105,7 +163,7 @@ public static class ShopSceneBuilder
         if (canvasGo != null)
         {
             Debug.Log("[ShopSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。"
-                + (IsOldLayout(canvasGo) ? "前の版の配置なので、メニュー「デコトラ・レジェンド → ショップの UI を作り直す」で今の配置にできます。" : ""));
+                + (IsOldLayout(canvasGo) || LacksCategoryColumn(canvasGo) ? "前の版の配置なので、「シーンツール → ショップ → UI を作り直す」で今の配置（カテゴリの列つき）にできます。" : ""));
             Selection.activeGameObject = canvasGo;
         }
         else
@@ -228,9 +286,10 @@ public static class ShopSceneBuilder
         UiFactory.Para("HeaderText", shop, "パーツショップ", UiFactory.TitleSize, Color.white, true);
         UiFactory.Para("NoteText", shop, "行を選ぶと説明と、付けたときのステータスが出る。「試着」でトラックに付けて見られる。",
             UiFactory.SmallSize, UiFactory.SmallColor);
-        UnityEngine.UI.ScrollRect partScroll;
-        RectTransform partList = UiFactory.ScrollList("PartScroll", shop, out partScroll);
+        PartCategoryColumn column;
+        RectTransform partList = PartBrowser(shop, out column);
         UnityEngine.UI.Button back = UiFactory.Button("BackToGarageButton", shop, "車庫に戻る", 52f, 26);
+        UiFactory.SetRef(so, "categoryColumn", column);
         UnityEventTools.AddPersistentListener(back.onClick, controller.BackToGarage);
         UiFactory.SetRef(so, "shopPanel", shop.gameObject);
         UiFactory.SetRef(so, "partList", partList);
