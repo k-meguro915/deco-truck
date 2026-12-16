@@ -1,6 +1,6 @@
-// ロード画面のプレハブ（Resources/UI/LoadingScreen）を作る（エディタ専用）
+﻿// ロード画面のプレハブ（Resources/UI/LoadingScreen）を作る（エディタ専用）
 // ・プレハブが無いときは、エディタを開いたときに自動で作る
-// ・メニュー「デコトラ・レジェンド → ロード画面を作る」でも作れる（すでにあれば作り直さない）
+// ・「シーンツール → 共通の画面 → ロード画面を作る」でも作れる（すでにあれば作り直さない）
 // ・作ったあとはプレハブを開いて、位置・色・文字・ヒントを自由に直してよい
 using DekotoraLegend;
 using UnityEditor;
@@ -22,7 +22,7 @@ public static class LoadingScreenBuilder
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/ロード画面を作る")]
+    [DekoTool(DekoToolKind.Scene, "共通の画面", "ロード画面を作る", 70, "ロード画面のプレハブを作る（あれば作り直さない）")]
     public static void BuildFromMenu()
     {
         GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);

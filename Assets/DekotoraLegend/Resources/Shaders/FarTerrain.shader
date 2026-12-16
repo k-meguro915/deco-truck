@@ -1,6 +1,7 @@
 // 遠くの山なみと街明かり。霧で消えないように、霧の代わりに距離で空の色を混ぜる（空気遠近）。
 // 頂点カラーの a が 1 の点は「明かり」として自分で光る（昼は消す）。
-// _Day が 1 に近いほど昼：標高と斜面の向きで、田畑・森・岩・雪の色を付け、太陽で陰影を付ける。
+// 昼の明るさ（_DekoDaylight）が 0 より大きいと昼：標高と斜面の向きで、田畑・森・岩・雪の色を付け、太陽で陰影を付ける。
+// 昼の明るさ・太陽の向きと色・空の色（霧の色）は、EnvironmentApplier が渡す共通の値を読む（時間帯や天気を変えたらそのまま付いてくる）。
 Shader "Dekotora/FarTerrain"
 {
     Properties
@@ -28,6 +29,9 @@ Shader "Dekotora/FarTerrain"
                 float4 _SunDir;
                 float4 _SunColor;
             CBUFFER_END
+            float _DekoDaylight;
+            float4 _DekoSunDir;
+            float4 _DekoSunColor;
             struct A { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
             struct V { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 nrm : TEXCOORD0; float3 wpos : TEXCOORD1; float2 urb : TEXCOORD2; };
             V vert(A v)
@@ -50,12 +54,15 @@ Shader "Dekotora/FarTerrain"
             half4 frag(V i) : SV_Target
             {
                 float dist = distance(i.wpos, _WorldSpaceCameraPos);
+                float dayK = saturate(_DekoDaylight * 4.0);
+                float3 skyColor = unity_FogColor.rgb;
+                float hazeFar = _HazeFar * lerp(1.0, 2.0, dayK);   // 昼は空気が澄んで遠くまで見える
                 float3 n = normalize(i.nrm);
                 if (i.color.a > 0.5)
                 {
-                    clip(0.5 - _Day);
+                    clip(0.5 - dayK);
                     // 街明かり：遠いほど小さく弱く見える
-                    float haze0 = saturate(dist / _HazeFar);
+                    float haze0 = saturate(dist / hazeFar);
                     float k = lerp(1.0, 0.35, haze0);
                     return half4(i.color.rgb * 3.0 * k, 1);
                 }
@@ -63,7 +70,7 @@ Shader "Dekotora/FarTerrain"
                 float3 moon = normalize(float3(-0.35, 0.6, 0.45));
                 float litN = saturate(dot(n, moon)) * 0.55 + 0.25;
                 float3 night = i.color.rgb * litN;
-                night = lerp(night, _SkyColor.rgb * 0.85, saturate(dist / _HazeFar) * 0.75);
+                night = lerp(night, skyColor * 0.85, saturate(dist / hazeFar) * 0.75);
 
                 // ---- 昼：標高（ゲームの高さ。実際の 1/10）と傾きで地面の色を決める ----
                 float h = i.wpos.y;
@@ -92,14 +99,16 @@ Shader "Dekotora/FarTerrain"
                 c = lerp(c, forest, smoothstep(4.0, 14.0, h + nz * 4.0));
                 c = lerp(c, rock, smoothstep(0.55, 0.85, slope) * 0.6 + smoothstep(150.0, 220.0, h) * 0.6);
                 c = lerp(c, snow, smoothstep(200.0, 260.0, h + nz * 20.0) * (1.0 - smoothstep(0.75, 0.95, slope)));
-                float3 sun = normalize(_SunDir.xyz);
+                float3 sun = normalize(_DekoSunDir.xyz);
                 float ndl = saturate(dot(n, sun));
-                float3 day = c * (_SunColor.rgb * ndl * 1.05 + float3(0.36, 0.40, 0.48));
+                float3 sunC = _DekoSunColor.rgb * 0.7;
+                sunC *= min(1.0, 1.2 / max(max(sunC.r, sunC.g), max(sunC.b, 1e-4)));   // 強すぎる太陽で山が白飛びしないように
+                float3 day = c * (sunC * ndl * 1.05 + unity_AmbientSky.rgb * 0.6);
                 // 空気遠近：遠い山ほど空の色に溶ける
-                float aerial = 1.0 - exp(-dist / _HazeFar);
-                day = lerp(day, _SkyColor.rgb, saturate(aerial * 0.92));
+                float aerial = 1.0 - exp(-dist / hazeFar);
+                day = lerp(day, skyColor, saturate(aerial * 0.92));
 
-                return half4(lerp(night, day, _Day), 1);
+                return half4(lerp(night, day, dayK), 1);
             }
             ENDHLSL
         }

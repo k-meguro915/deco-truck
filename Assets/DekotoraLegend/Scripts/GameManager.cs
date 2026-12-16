@@ -493,7 +493,7 @@ namespace DekotoraLegend
             if (signals != null) signals.ResetAll();
             if (navi != null) navi.Active = false;
             float cargo = truck.CargoIntegrity;
-            int popularity = state.Popularity;
+            int popularity = state.AreaPopularity(job.areaId);
             int safety = state.SafetyCost;
             resultLines.Clear();
 
@@ -529,11 +529,10 @@ namespace DekotoraLegend
                 if (rivalPenalty > 0) trustDelta -= 2;
 
                 state.money += income;
-                int trustBefore = state.trust;
-                state.trust += trustDelta;
-                trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
-                state.fame += fameDelta;
+                trustDelta = state.AddTrust(job.areaId, trustDelta);   // 下限 0 で止まった分は数えない
+                state.AddFame(job.areaId, fameDelta);
                 state.deliveries++;
+                state.MarkCleared(job.id);
 
                 resultTitle = (late <= 0f) ? "納品完了" : "納品完了（遅延）";
                 resultLines.Add("所要時間　" + FormatTime(elapsed) + " ／ 納期 " + FormatTime(TimeLimit)
@@ -570,8 +569,7 @@ namespace DekotoraLegend
                 if (state.damage >= 100f) { tow = Tuning.TowPrice; state.damage = Tuning.TowRepairDamage; }
                 state.money -= fine + safety + tow;
                 // 信頼は 0 より下げない（0 未満だと最初の便まで受けられなくなり、先へ進めなくなる）
-                int trustLoss = Mathf.Min(15, Mathf.Max(0, state.trust));
-                state.trust -= trustLoss;
+                int trustLoss = -state.AddTrust(job.areaId, -15);
                 resultTitle = "配送失敗";
                 resultLines.Add(failReason);
                 resultLines.Add("");
@@ -583,13 +581,6 @@ namespace DekotoraLegend
             }
 
             resultLines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
-
-            if (!state.chapterCleared && state.deliveries >= Tuning.ChapterClearDeliveries && state.trust >= Tuning.ChapterClearTrust)
-            {
-                state.chapterCleared = true;
-                resultLines.Add("");
-                resultLines.Add("<color=#ffd24a><b>章1「町の定期便」クリア！</b>　町で名前が知られてきた。次は商店街配送（章2・未実装）。</color>");
-            }
 
             foreach (TrafficCar car in course.traffic) car.running = false;
             if (rival != null) rival.Stop();
@@ -1294,10 +1285,6 @@ namespace DekotoraLegend
             }
             GUILayout.EndScrollView();
 
-            if (state.chapterCleared)
-                GUILayout.Label("<color=#ffd24a>章1クリア済み。続けて稼いで愛車を飾れる。</color>", sSmall);
-            else
-                GUILayout.Label("章1の目標：配送 " + Tuning.ChapterClearDeliveries + "件 と 信頼 " + Tuning.ChapterClearTrust + " 以上", sSmall);
             EndPanel();
         }
 

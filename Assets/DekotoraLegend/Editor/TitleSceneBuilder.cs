@@ -1,5 +1,5 @@
-// タイトル画面の UI（Canvas とボタンなど）を Title シーンに置く（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → タイトル画面の UI を作る」で Title.unity を開いて作り、保存する
+﻿// タイトル画面の UI（Canvas とボタンなど）を Title シーンに置く（エディタ専用）
+// ・「シーンツール → タイトル → UI を作る」で Title.unity を開いて作り、保存する
 // ・作ったあとはふつうのシーンのオブジェクトなので、位置・色・文字はシーンで自由に直してよい
 // ・すでに TitleCanvas があるときは作り直さない（手で直した内容を消さないため）
 // ・環境（SceneEnvironment。プリセット「Title」）は、無ければ足す（前に作ったシーンにも足せる）
@@ -14,7 +14,7 @@ public static class TitleSceneBuilder
 {
     const string CanvasName = "TitleCanvas";
 
-    [MenuItem("デコトラ・レジェンド/タイトル画面の UI を作る")]
+    [DekoTool(DekoToolKind.Scene, "タイトル", "UI を作る", 20, "Title を開いて UI を作り、保存する", Scene = "Title")]
     public static void BuildFromMenu()
     {
         Scene scene;
@@ -33,10 +33,12 @@ public static class TitleSceneBuilder
         GameObject existing = UiFactory.FindRoot(scene, CanvasName);
         if (existing != null)
         {
+            bool upgraded = UpgradeForSave(scene, existing.transform);
             Debug.Log("[TitleSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。"
-                + (hadEnvironment ? "" : "環境（Environment）だけ足しました。"));
+                + (hadEnvironment ? "" : "環境（Environment）だけ足しました。")
+                + (upgraded ? "「続きから」をセーブに合わせて直しました。" : ""));
             Selection.activeGameObject = existing;
-            return !hadEnvironment;
+            return !hadEnvironment || upgraded;
         }
 
         TitleScene controller = UiFactory.FindOrCreateRoot<TitleScene>(scene, GameScenes.Title);
@@ -76,19 +78,16 @@ public static class TitleSceneBuilder
         UiFactory.Vertical(menu, 20f).childAlignment = TextAnchor.UpperCenter;
 
         UnityEngine.UI.Button start = UiFactory.Button("StartButton", menu, "はじめる", 88f, 44);
-        UnityEngine.UI.Button cont = UiFactory.Button("ContinueButton", menu, "続きから（セーブは未実装）", 68f, 32);
+        UnityEngine.UI.Button cont = UiFactory.Button("ContinueButton", menu, "続きから", 68f, 32);
         UnityEngine.UI.Button quit = UiFactory.Button("QuitButton", menu, "終わる", 68f, 32);
-        cont.interactable = false;
-        cont.GetComponentInChildren<UnityEngine.UI.Text>().color = new Color(1f, 1f, 1f, 0.4f);
 
         // ボタンを押したときの動き（インスペクターの OnClick に出る）
         UnityEventTools.AddPersistentListener(start.onClick, controller.StartGame);
         UnityEventTools.AddPersistentListener(cont.onClick, controller.ContinueGame);
         UnityEventTools.AddPersistentListener(quit.onClick, controller.QuitGame);
 
-        // 上下の選択でボタン間を移動する（「続きから」は押せないので飛ばす）
-        start.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Explicit, selectOnDown = quit, selectOnUp = quit };
-        quit.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Explicit, selectOnUp = start, selectOnDown = start };
+        // 上下の選択でボタン間を移動する（セーブが無いときの「続きから」は押せないので、自動で飛ばされる）
+        SetVerticalNavigation(start, cont, quit);
 
         // ---- 下の文字 ----
         UnityEngine.UI.Text footer = UiFactory.Label("FooterText", canvas, "お試し版", 28, FontStyle.Normal, UiFactory.SmallColor);
@@ -98,11 +97,60 @@ public static class TitleSceneBuilder
         SerializedObject so = new SerializedObject(controller);
         UiFactory.SetRef(so, "firstSelected", start);
         UiFactory.SetRef(so, "continueButton", cont);
+        UiFactory.SetRef(so, "startButton", start);
         so.ApplyModifiedPropertiesWithoutUndo();
 
         EditorSceneManager.MarkSceneDirty(scene);
         Selection.activeGameObject = canvas.gameObject;
         Debug.Log("[TitleSceneBuilder] タイトル画面の UI を " + scene.path + " に作りました。");
         return true;
+    }
+
+    static void SetVerticalNavigation(params UnityEngine.UI.Button[] buttons)
+    {
+        foreach (UnityEngine.UI.Button b in buttons)
+            if (b != null) b.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Vertical, wrapAround = true };
+    }
+
+    /// <summary>
+    /// セーブを入れる前に作ったタイトル画面を直す：「続きから（セーブは未実装）」の文字と薄い色を戻し、
+    /// 上下の移動に「続きから」を入れ、進行役に「はじめる」ボタンをつなぐ。直したら true。
+    /// </summary>
+    static bool UpgradeForSave(Scene scene, Transform canvas)
+    {
+        Transform menu = canvas.Find("Menu");
+        if (menu == null) return false;
+        UnityEngine.UI.Button start = menu.Find("StartButton") != null ? menu.Find("StartButton").GetComponent<UnityEngine.UI.Button>() : null;
+        UnityEngine.UI.Button cont = menu.Find("ContinueButton") != null ? menu.Find("ContinueButton").GetComponent<UnityEngine.UI.Button>() : null;
+        UnityEngine.UI.Button quit = menu.Find("QuitButton") != null ? menu.Find("QuitButton").GetComponent<UnityEngine.UI.Button>() : null;
+        TitleScene controller = UiFactory.FindOrCreateRoot<TitleScene>(scene, GameScenes.Title);
+        bool changed = false;
+        if (cont != null)
+        {
+            UnityEngine.UI.Text t = cont.GetComponentInChildren<UnityEngine.UI.Text>();
+            if (t != null && (t.text != "続きから" || t.color.a < 1f))
+            {
+                t.text = "続きから";
+                t.color = Color.white;
+                EditorUtility.SetDirty(t);
+                changed = true;
+            }
+            if (!cont.interactable) { cont.interactable = true; changed = true; }   // 押せるかはセーブの有無で TitleScene が決める
+        }
+        if (start != null && start.navigation.mode != UnityEngine.UI.Navigation.Mode.Vertical)
+        {
+            SetVerticalNavigation(start, cont, quit);
+            changed = true;
+        }
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty sp = so.FindProperty("startButton");
+        if (sp != null && sp.objectReferenceValue == null && start != null)
+        {
+            UiFactory.SetRef(so, "startButton", start);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            changed = true;
+        }
+        if (changed) EditorSceneManager.MarkSceneDirty(scene);
+        return changed;
     }
 }

@@ -8,8 +8,8 @@ using UnityEngine;
 
 public static class HighwayAssetTool
 {
-    const string DestFolder = "Assets/DekotoraLegend/Resources/" + DestinationCatalog.ResourceFolder + "/Highway";
-    public const string OriginPath = "Assets/DekotoraLegend/Resources/" + OriginIcTable.ResourceName + ".asset";
+    const string DestFolder = "Assets/DekotoraLegend/Data/Resources/" + DestinationCatalog.ResourceFolder + "/Highway";
+    public const string OriginPath = "Assets/DekotoraLegend/Data/Resources/" + OriginIcTable.ResourceName + ".asset";
 
     /// <summary>IC の表示名から作る届け先の ID（例：名古屋IC → hw_名古屋IC）。</summary>
     public static string DestId(string icLabel)
@@ -19,7 +19,7 @@ public static class HighwayAssetTool
         return "hw_" + s;
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/高速の届け先を IC からまとめて作る")]
+    [DekoTool(DekoToolKind.Data, "高速", "届け先を IC からまとめて作る", 30, "高速の IC から、届け先のアセットをまとめて作る")]
     public static void CreateDestinationsFromMenu()
     {
         int made = CreateDestinations(HighwayJobs.DefaultRoute);
@@ -62,7 +62,7 @@ public static class HighwayAssetTool
         return made;
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/出発ICの解放表を開く")]
+    [DekoTool(DekoToolKind.Data, "高速", "出発ICの解放表を開く", 31, "信頼・人気でどの出発 IC が開くかの表を、Project で選んで開く")]
     public static void OpenOriginTable()
     {
         Selection.activeObject = EnsureOriginTable();

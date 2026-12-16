@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 受けられる依頼（JobDef）を作るところ。依頼の元のデータ（JobData）は JobCatalog から読む。
     ///   ・町の依頼の一覧（Board）：データを写し、今夜の天気の条件を入れる
-    ///   ・雨の夜の条件（Weathered）：報酬が上がり、荷物が崩れやすくなる
+    ///   ・雨の夜の条件（Weathered）：依頼のエリアの今夜が雨・雪なら、報酬が上がり、荷物が崩れやすくなる
     ///   ・高速の長距離便（Highway）：選んだ IC の区間から、その場で作る
     /// 依頼の決め方（ランダムに入れ替える・日替わりにするなど）を変えるときは、ここを直す。
     /// </summary>
@@ -37,7 +37,10 @@ namespace DekotoraLegend
             {
                 if (!d.available) continue;
                 if (d.IsHighway && !IncludeHighway) continue;
-                list.Add(Weathered(d.ToJob(), state.raining));
+                // 天気は依頼のエリアの今夜の天気（エリアの週間の天気。AreaData.week）
+                JobDef j = d.ToJob();
+                j.weather = state.AreaWeather(j.areaId);
+                list.Add(Weathered(j, j.raining));
             }
             return list;
         }
@@ -62,6 +65,8 @@ namespace DekotoraLegend
 
         /// <summary>
         /// 依頼を受けられるか調べる：依頼の必要な人気と、長距離便は出発IC の解放（出発ICの解放表の信頼・人気）。
+        /// 信頼は全エリアの合計（よそのエリアで積んだ信頼でも水準の高い依頼を受けられる）、
+        /// 人気はその依頼のエリアでの人気（見た目＋そのエリアでの評判）で比べる。
         /// </summary>
         public static Lock LockOf(JobDef j, PlayerState s)
         {
@@ -91,10 +96,11 @@ namespace DekotoraLegend
                 need.Add("信頼 " + trustNeed + "（いま " + s.trust + "）");
                 l.progress = Mathf.Min(l.progress, (float)s.trust / Mathf.Max(1, trustNeed));
             }
-            if (s.Popularity < popNeed)
+            int pop = s.AreaPopularity(j.areaId);
+            if (pop < popNeed)
             {
-                need.Add("人気 " + popNeed + "（いま " + s.Popularity + "）");
-                l.progress = Mathf.Min(l.progress, (float)s.Popularity / Mathf.Max(1, popNeed));
+                need.Add(AreaCatalog.Name(j.areaId) + "の人気 " + popNeed + "（いま " + pop + "）");
+                l.progress = Mathf.Min(l.progress, (float)pop / Mathf.Max(1, popNeed));
             }
             l.locked = need.Count > 0;
             if (!l.locked) return l;
@@ -147,6 +153,7 @@ namespace DekotoraLegend
                 timeLimitSec = Mathf.Round(HighwayDriveSec(r, a.InS(dir), b.OutS(dir)) * 1.22f + 50f),
                 penalty = reward / 2,
                 requiredPopularity = 0,
+                areaId = AreaCatalog.HomeId,
                 highway = true,
                 highwayRoute = routeResource,
                 fromJoint = from,

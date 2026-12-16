@@ -13,12 +13,15 @@ namespace DekotoraLegend
         public string title;
         public readonly List<string> Lines = new List<string>();
         public int income;
-        public bool chapterCleared;
+        /// <summary>届け先の ID（ノベルのイベントの条件に使う）。</summary>
+        public string destinationId = "";
+        /// <summary>この結果のノベル（配送のあと）を車庫で流し終えたか。</summary>
+        public bool storyPlayed;
 
         public static JobSettlement Delivered(PlayerState state, JobDef job, float elapsed, float timeLimit, float cargo)
         {
-            JobSettlement r = new JobSettlement { delivered = true };
-            int popularity = state.Popularity;
+            JobSettlement r = new JobSettlement { delivered = true, destinationId = job.destinationId };
+            int popularity = state.AreaPopularity(job.areaId);   // 看板車両ボーナスは、そのエリアでの人気
             int safety = state.SafetyCost;
             float late = elapsed - timeLimit;
             float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
@@ -36,11 +39,11 @@ namespace DekotoraLegend
             int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
 
             state.money += r.income;
-            int trustBefore = state.trust;
-            state.trust += trustDelta;
-            trustDelta = state.trust - trustBefore;   // 下限 0 で止まった分は数えない
-            state.fame += fameDelta;
+            // 信頼と評判は、依頼のエリアに入る（下限 0 で止まった分は数えない）
+            trustDelta = state.AddTrust(job.areaId, trustDelta);
+            state.AddFame(job.areaId, fameDelta);
             state.deliveries++;
+            state.MarkCleared(job.id);
 
             r.title = late <= 0f ? "納品完了" : "納品完了（遅延）";
             r.Lines.Add("所要時間　" + FlowUI.Time(elapsed) + " ／ 納期 " + FlowUI.Time(timeLimit)
@@ -54,14 +57,14 @@ namespace DekotoraLegend
             if (safety > 0) r.Lines.Add("<color=#ff6655>保安コスト　-" + FlowUI.Yen(safety) + "</color>");
             r.Lines.Add("<b>収益　" + (r.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(r.income)) + "</b>");
             r.Lines.Add("");
-            r.Lines.Add("信頼　" + FlowUI.Signed(trustDelta) + "　／　評判（人気に加算）　" + FlowUI.Signed(fameDelta));
+            r.Lines.Add(AreaCatalog.Name(job.areaId) + "の信頼　" + FlowUI.Signed(trustDelta) + "　／　評判（人気に加算）　" + FlowUI.Signed(fameDelta));
             r.Finish(state);
             return r;
         }
 
         public static JobSettlement Failed(PlayerState state, JobDef job, string reason)
         {
-            JobSettlement r = new JobSettlement { delivered = false };
+            JobSettlement r = new JobSettlement { delivered = false, destinationId = job.destinationId };
             int fine = job.penalty / 2;
             int safety = state.SafetyCost;
             r.income = -(fine + safety);
@@ -75,15 +78,14 @@ namespace DekotoraLegend
             }
             state.money += r.income;
             // 信頼は 0 より下げない（0 未満だと、信頼 0 で受けられる最初の便まで受けられなくなり、先へ進めなくなる）
-            int trustLoss = Mathf.Min(15, Mathf.Max(0, state.trust));
-            state.trust -= trustLoss;
+            int trustLoss = -state.AddTrust(job.areaId, -15);   // 依頼のエリアの信頼が下がる
             r.title = "配送失敗";
             r.Lines.Add(reason);
             r.Lines.Add("");
             r.Lines.Add("<color=#ff6655>違約金　-" + FlowUI.Yen(fine) + "</color>");
             if (safety > 0) r.Lines.Add("<color=#ff6655>保安コスト　-" + FlowUI.Yen(safety) + "</color>");
             if (tow > 0) r.Lines.Add("<color=#ff6655>レッカー・応急修理　-" + FlowUI.Yen(tow) + "（損傷 " + Tuning.TowRepairDamage.ToString("F0") + "% まで直した）</color>");
-            r.Lines.Add("信頼　-" + trustLoss);
+            r.Lines.Add(AreaCatalog.Name(job.areaId) + "の信頼　-" + trustLoss);
             r.Finish(state);
             return r;
         }
@@ -91,13 +93,6 @@ namespace DekotoraLegend
         void Finish(PlayerState state)
         {
             Lines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
-            if (!state.chapterCleared && state.deliveries >= Tuning.ChapterClearDeliveries && state.trust >= Tuning.ChapterClearTrust)
-            {
-                state.chapterCleared = true;
-                chapterCleared = true;
-                Lines.Add("");
-                Lines.Add("<color=#ffd24a><b>章1「町の定期便」クリア！</b>　町で名前が知られてきた。次は商店街配送（章2・未実装）。</color>");
-            }
         }
     }
 }

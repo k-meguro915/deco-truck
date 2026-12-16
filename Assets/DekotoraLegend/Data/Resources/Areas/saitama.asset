@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0aae304047cc79b458a04e424e20f324, type: 3}
+  m_Name: saitama
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.AreaData
+  displayName: "\u57FC\u7389"
+  sortOrder: 3
+  outline:
+  - {x: 202, y: 240}
+  - {x: 227, y: 242}
+  - {x: 249, y: 247}
+  - {x: 270, y: 263}
+  - {x: 278, y: 259}
+  - {x: 291, y: 259}
+  - {x: 307, y: 254}
+  - {x: 314, y: 256}
+  - {x: 319, y: 283}
+  - {x: 321, y: 285}
+  - {x: 326, y: 285}
+  - {x: 330, y: 281}
+  - {x: 335, y: 283}
+  - {x: 340, y: 293}
+  - {x: 346, y: 315}
+  - {x: 350, y: 320}
+  - {x: 352, y: 328}
+  - {x: 356, y: 332}
+  - {x: 342, y: 357}
+  - {x: 330, y: 352}
+  - {x: 322, y: 360}
+  - {x: 307, y: 356}
+  - {x: 297, y: 362}
+  - {x: 289, y: 364}
+  - {x: 285, y: 359}
+  - {x: 286, y: 353}
+  - {x: 281, y: 352}
+  - {x: 272, y: 358}
+  - {x: 255, y: 362}
+  - {x: 238, y: 347}
+  - {x: 232, y: 347}
+  - {x: 227, y: 343}
+  - {x: 217, y: 343}
+  - {x: 212, y: 339}
+  - {x: 201, y: 339}
+  - {x: 196, y: 335}
+  - {x: 188, y: 335}
+  - {x: 180, y: 331}
+  - {x: 176, y: 331}
+  - {x: 161, y: 345}
+  - {x: 141, y: 340}
+  - {x: 128, y: 334}
+  - {x: 119, y: 335}
+  - {x: 119, y: 322}
+  - {x: 117, y: 320}
+  - {x: 119, y: 320}
+  - {x: 122, y: 310}
+  - {x: 177, y: 281}
+  - {x: 187, y: 270}
+  - {x: 188, y: 264}
+  - {x: 192, y: 261}
+  - {x: 193, y: 255}
+  - {x: 196, y: 253}
+  - {x: 196, y: 248}
+  labelPosition: {x: 247.5, y: 301.5}
+  week: 00000000010000000200000000000000000000000300000000000000
+  note: 

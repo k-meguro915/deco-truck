@@ -7,13 +7,14 @@ namespace DekotoraLegend
     public static class GameScenes
     {
         public const string Title = "Title";
+        public const string Opening = "Opening";
         public const string Garage = "Garage";
         public const string Shop = "Shop";
         public const string DriveTown = "Drive_Town";
         public const string TestScene = "SampleScene";
 
         /// <summary>Build Settings に並べる順（先頭がゲームを起動したときに開くシーン）。</summary>
-        public static readonly string[] BuildOrder = { Title, Garage, Shop, DriveTown, TestScene };
+        public static readonly string[] BuildOrder = { Title, Opening, Garage, Shop, DriveTown, TestScene };
 
         /// <summary>ロード画面に出す見出し（行き先）。</summary>
         public static string Heading(string sceneName)
@@ -21,6 +22,7 @@ namespace DekotoraLegend
             switch (sceneName)
             {
                 case Title: return "タイトルへ";
+                case Opening: return "物語のはじまり";
                 case Garage: return "車庫へ";
                 case Shop: return "パーツショップへ";
                 case DriveTown: return "町へ出発";

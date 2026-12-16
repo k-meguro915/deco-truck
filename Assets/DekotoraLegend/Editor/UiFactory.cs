@@ -118,7 +118,7 @@ public static class UiFactory
         string path = "Assets/Scenes/" + sceneName + ".unity";
         if (!File.Exists(path))
         {
-            Debug.LogWarning("[UiFactory] " + path + " がありません。先に「デコトラ・レジェンド → 本番のシーンを作る」を実行してください。");
+            Debug.LogWarning("[UiFactory] " + path + " がありません。先に「シーンツール → 全体 → 本番のシーンを作る」を実行してください。");
             return false;
         }
         scene = SceneManager.GetSceneByPath(path);

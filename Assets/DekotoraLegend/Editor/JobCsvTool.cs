@@ -1,7 +1,7 @@
 ﻿// 依頼の CSV の読み込み・書き出し（エディタ専用）
-// ・依頼の中身は CSV（Assets/DekotoraLegend/Data/jobs.csv）で管理し、ここで JobData アセット（Resources/Jobs）に取り込む
+// ・依頼の中身は CSV（Assets/DekotoraLegend/Data/Csv/jobs.csv）で管理し、ここで JobData アセット（Data/Resources/Jobs）に取り込む
 // ・届け先は Unity で作る DestinationData（Resources/Destinations）。CSV の destination_id でつなぐ
-// ・CSV を保存し直すと自動で取り込む。メニュー「デコトラ・レジェンド → 依頼 → …」からも実行できる
+// ・CSV を保存し直すと自動で取り込む。「データツール → 依頼 → …」からも実行できる
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -13,20 +13,20 @@ using UnityEngine;
 
 public static partial class JobCsvTool
 {
-    public const string CsvPath = "Assets/DekotoraLegend/Data/jobs.csv";
-    const string JobFolder = "Assets/DekotoraLegend/Resources/" + JobCatalog.ResourceFolder;
+    public const string CsvPath = "Assets/DekotoraLegend/Data/Csv/jobs.csv";
+    const string JobFolder = "Assets/DekotoraLegend/Data/Resources/" + JobCatalog.ResourceFolder;
 
     /// <summary>CSV の列（1行目の見出し）。並び順は自由。id・name・destination_id は必須。</summary>
     static readonly string[] Columns =
     {
-        "id", "name", "cargo", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
+        "id", "name", "cargo", "area", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
         "time_limit_sec", "required_popularity", "sort_order", "available", "description",
     };
     static readonly string[] Required = { "id", "name", "destination_id" };
 
     static bool writing;   // 書き出し中は自動の取り込みをしない
 
-    [MenuItem("デコトラ・レジェンド/依頼/CSV から読み込む")]
+    [DekoTool(DekoToolKind.Data, "依頼", "CSV から読み込む", 21, "CSV の内容で依頼のアセットを作る・直す")]
     public static void ImportFromMenu()
     {
         if (!File.Exists(CsvPath))
@@ -39,7 +39,7 @@ public static partial class JobCsvTool
         EditorUtility.DisplayDialog("依頼の CSV を読み込みました", r.Summary(), "OK");
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/CSV に書き出す")]
+    [DekoTool(DekoToolKind.Data, "依頼", "CSV に書き出す", 22, "今の依頼のアセットを CSV に書き出す")]
     public static void ExportFromMenu()
     {
         if (File.Exists(CsvPath) && !EditorUtility.DisplayDialog("依頼の CSV", CsvPath + " を今の依頼のアセットの内容で上書きします。\nCSV だけで直した所があれば消えます。", "上書きする", "やめる"))
@@ -49,7 +49,7 @@ public static partial class JobCsvTool
         EditorUtility.RevealInFinder(CsvPath);
     }
 
-    [MenuItem("デコトラ・レジェンド/依頼/CSV を開く")]
+    [DekoTool(DekoToolKind.Data, "依頼", "CSV を開く", 20, "依頼の CSV を開く（保存し直すと自動で取り込む）")]
     public static void OpenCsv()
     {
         if (!File.Exists(CsvPath)) { ImportFromMenu(); return; }

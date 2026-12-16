@@ -65,7 +65,7 @@ namespace DekotoraLegend
         {
             float t = Time.unscaledTime;
             Shader.SetGlobalFloat("_DekoTime", t);
-            float damage = truck != null && truck.State != null ? Mathf.Clamp01(truck.State.damage / 100f) : 0f;
+            float damage = truck != null ? Mathf.Clamp01(truck.ShownDamage / 100f) : 0f;   // リプレイの再生中は記録の損傷
 
             Material[] mats = styler != null ? styler.BulbMaterials : null;
             if (mats != null)

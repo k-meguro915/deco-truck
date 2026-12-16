@@ -6,7 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 道路の絵（RoadTextureHQ で作る 1024×2048 の絵）を、エディタで前もって書き出した画像から読む。
     ///   ・画像は Resources/BakedTextures/road_名前.png（色。a = 艶）・_e（夜の白線の光）・_n（凹凸）
-    ///   ・書き出しはメニュー「デコトラ・レジェンド → 絵 → 道路の絵を書き出す」。画像が無いときはエディタを開いたときにも書き出す
+    ///   ・書き出しは「素材ツール → 道路の絵 → 道路の絵を書き出す」。画像が無いときはエディタを開いたときにも書き出す
     ///   ・画像が無いとき（書き出し前）は、今まで通りその場で作る（1 枚 1.5 秒ほどかかる）
     /// 道路の絵の種類（幅・白線の位置・乱数の種）を変えたり足したりするときは、Roads を直して書き出し直す。
     /// </summary>
@@ -71,7 +71,7 @@ namespace DekotoraLegend
                 if (set.color == null || set.emission == null || set.normal == null)
                 {
                     Debug.LogWarning("[BakedTextures] 道路の絵「" + name + "」の画像が無いので、その場で作る（重い）。" +
-                        "メニュー「デコトラ・レジェンド → 絵 → 道路の絵を書き出す」で書き出すと速くなる");
+                        "「素材ツール → 道路の絵 → 道路の絵を書き出す」で書き出すと速くなる");
                     set.color = Generate(spec, out set.emission, out set.normal);
                 }
                 cache[name] = set;

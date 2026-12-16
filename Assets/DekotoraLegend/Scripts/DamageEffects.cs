@@ -18,6 +18,11 @@ namespace DekotoraLegend
         float scrapeLevel, scrapeTarget, scrapeSeen;
         float lastCrash;
 
+        /// <summary>ぶつかった（位置・面の向き・相対速度・強さ）。リプレイの記録に使う。</summary>
+        public event System.Action<Vector3, Vector3, Vector3, float> Crashed;
+        /// <summary>こすった（位置・面の向き・こすった向きの速度・速さ）。リプレイの記録に使う。</summary>
+        public event System.Action<Vector3, Vector3, Vector3, float> Scraped;
+
         static readonly Vector3 HoodPoint = new Vector3(0f, 2.05f, 5.35f);   // 煙の出どころ（キャブ前面、グリルの上）
 
         public static DamageEffects Attach(TruckController truck)
@@ -159,9 +164,16 @@ namespace DekotoraLegend
             if (IsGround(p)) return;
             float hit = c.relativeVelocity.magnitude;
             if (hit < 2.5f) return;
+            PlayCrash(p.point, p.normal, c.relativeVelocity, hit);
+            if (Crashed != null) Crashed(p.point, p.normal, c.relativeVelocity, hit);
+        }
+
+        /// <summary>ぶつかった火花・光・音（リプレイからも呼ぶ）。</summary>
+        public void PlayCrash(Vector3 point, Vector3 normal, Vector3 relVel, float hit)
+        {
             float k = Mathf.Clamp01((hit - 2.5f) / 14f);
-            EmitSparks(p.point, p.normal, c.relativeVelocity, Mathf.RoundToInt(Mathf.Lerp(25f, 160f, k)), Mathf.Lerp(5f, 13f, k));
-            flash.transform.position = p.point + p.normal * 0.3f;
+            EmitSparks(point, normal, relVel, Mathf.RoundToInt(Mathf.Lerp(25f, 160f, k)), Mathf.Lerp(5f, 13f, k));
+            flash.transform.position = point + normal * 0.3f;
             flash.intensity = Mathf.Lerp(4f, 14f, k);
             flash.enabled = true;
             flashUntil = Time.time + 0.12f;
@@ -183,14 +195,21 @@ namespace DekotoraLegend
             Vector3 slide = v - Vector3.Dot(v, p.normal) * p.normal;
             float sp = slide.magnitude;
             if (sp < 1.5f) return;
+            PlayScrape(p.point, p.normal, slide, sp, 1f);
+            if (Scraped != null) Scraped(p.point, p.normal, slide, sp);
+        }
+
+        /// <summary>こすった火花・音（リプレイからも呼ぶ）。countScale は火花の数の倍率（記録は間引いているので多めに出す）。</summary>
+        public void PlayScrape(Vector3 point, Vector3 normal, Vector3 slide, float sp, float countScale)
+        {
             float k = Mathf.Clamp01((sp - 1.5f) / 18f);
             scrapeTarget = Mathf.Max(Time.time - scrapeSeen > 0.05f ? 0f : scrapeTarget, Mathf.Lerp(0.25f, 1f, k));
             scrapeSeen = Time.time;
-            int n = Mathf.RoundToInt(Mathf.Lerp(2f, 12f, k) * Time.fixedDeltaTime * 50f);
-            EmitSparks(p.point, p.normal, -slide, n, Mathf.Lerp(3f, 9f, k));
+            int n = Mathf.RoundToInt(Mathf.Lerp(2f, 12f, k) * Time.fixedDeltaTime * 50f * countScale);
+            EmitSparks(point, normal, -slide, n, Mathf.Lerp(3f, 9f, k));
             if (Random.value < 0.25f)
             {
-                flash.transform.position = p.point + p.normal * 0.3f;
+                flash.transform.position = point + normal * 0.3f;
                 flash.intensity = Random.Range(2f, 6f);
                 flash.enabled = true;
                 flashUntil = Time.time + 0.05f;
@@ -207,7 +226,7 @@ namespace DekotoraLegend
             {
                 Vector3 dir = (normal * Random.Range(0.3f, 1f) + along * Random.Range(0.2f, 1.2f) + Random.insideUnitSphere * 0.7f + Vector3.up * 0.4f).normalized;
                 ep.position = at + Random.insideUnitSphere * 0.12f;
-                ep.velocity = dir * speed * Random.Range(0.4f, 1.3f) + (truck.Body != null ? truck.Body.linearVelocity * 0.6f : Vector3.zero);
+                ep.velocity = dir * speed * Random.Range(0.4f, 1.3f) + (truck.Body != null ? truck.Velocity * 0.6f : Vector3.zero);
                 ep.startLifetime = Random.Range(0.18f, 0.6f);
                 ep.startSize = Random.Range(0.02f, 0.055f);
                 sparks.Emit(ep, 1);
@@ -235,7 +254,7 @@ namespace DekotoraLegend
             else if (scrapeSrc.isPlaying) scrapeSrc.Stop();
 
             // 煙：損傷 50% から出はじめ、100% に近いほど濃く黒くなる
-            float damage = truck.State != null ? truck.State.damage : 0f;
+            float damage = truck.ShownDamage;
             float s = Mathf.InverseLerp(50f, 100f, damage);
             var em = smoke.emission;
             em.rateOverTime = s <= 0f ? 0f : Mathf.Lerp(5f, 34f, s);

@@ -1,5 +1,5 @@
 ﻿// 道路の絵を前もって画像に書き出す（エディタ専用）
-// ・メニュー「デコトラ・レジェンド → 絵 → 道路の絵を書き出す」で、BakedTextures.Roads の全部を
+// ・「素材ツール → 道路の絵 → 道路の絵を書き出す」で、BakedTextures.Roads の全部を
 //   Resources/BakedTextures/road_名前.png（色。a = 艶）・_e.png（夜の白線の光）・_n.png（凹凸）に書き出す（上書き）
 // ・画像が足りないときは、エディタを開いたときに足りない分だけ書き出す
 // ・走行画面ではこの画像を読むだけになるので、道路の絵を作る時間（1 枚 1.5 秒ほど）がかからない
@@ -22,7 +22,7 @@ public static class RoadTextureBaker
         };
     }
 
-    [MenuItem("デコトラ・レジェンド/絵/道路の絵を書き出す")]
+    [DekoTool(DekoToolKind.Asset, "道路の絵", "道路の絵を書き出す", 10, "道路の絵を全部書き出す（ゲームの起動が速くなる）")]
     static void BakeAll() { Bake(true); }
 
     static string FilePath(BakedTextures.RoadSpec s, string suffix) { return Folder + "/road_" + s.name + suffix + ".png"; }

@@ -35,6 +35,32 @@ namespace DekotoraLegend
 
         const float Period = 0.72f;   // 1分に約83回
 
+        // ---- リプレイの再生：記録したウインカー・ホーンを見せる ----
+        bool replay, replayHorn;
+
+        public void BeginReplay()
+        {
+            ResetAll();
+            replay = true;
+        }
+
+        public void EndReplay()
+        {
+            replay = false;
+            ResetAll();
+        }
+
+        /// <summary>記録のコマのウインカーとホーン。sound が false なら、カチカチの音は出さない（早送り・飛ばしたとき）。</summary>
+        public void ApplyReplay(Blinker mode, bool lampOn, bool horn, bool sound)
+        {
+            replayHorn = horn;
+            if (mode != Mode) { Mode = mode; autoSet = false; }
+            if (lampOn == LampOn) return;
+            LampOn = lampOn;
+            if (sound && tickSrc != null && (mode != Blinker.Off || !lampOn)) tickSrc.PlayOneShot(lampOn ? tick : tock);
+            SetLamps(lampOn && (mode == Blinker.Left || mode == Blinker.Hazard), lampOn && (mode == Blinker.Right || mode == Blinker.Hazard));
+        }
+
         public static TruckSignals Attach(TruckController truck)
         {
             TruckSignals s = truck.gameObject.AddComponent<TruckSignals>();
@@ -182,7 +208,7 @@ namespace DekotoraLegend
 
         void Update()
         {
-            bool driving = truck != null && truck.ControlEnabled;
+            bool driving = truck != null && truck.ControlEnabled && !replay;
             if (driving)
             {
                 if (GameInput.LeftBlinkerPressed) Toggle(Blinker.Left);
@@ -191,7 +217,7 @@ namespace DekotoraLegend
             }
 
             // ---- ホーン：押している間だけ鳴る（立ち上がりと余韻を少し付ける）----
-            HornHeld = (driving && GameInput.HornHeld) || Time.unscaledTime < testHornUntil;
+            HornHeld = replay ? replayHorn : (driving && GameInput.HornHeld) || Time.unscaledTime < testHornUntil;
             float want = HornHeld ? hornVolume : 0f;
             hornVol = Mathf.MoveTowards(hornVol, want, Time.unscaledDeltaTime * (HornHeld ? 9f : 5f));
             if (hornVol > 0.001f)
@@ -201,8 +227,8 @@ namespace DekotoraLegend
             }
             else if (hornSrc.isPlaying) hornSrc.Stop();
 
-            // ---- ウインカー ----
-            if (Mode == Blinker.Off) return;
+            // ---- ウインカー（リプレイの再生中は ApplyReplay が点ける）----
+            if (Mode == Blinker.Off || replay) return;
 
             // 曲がり終えたら自動で消す（45度以上曲がってから、ハンドルがほぼまっすぐに戻ったら）
             float yaw = transform.eulerAngles.y;
