@@ -148,7 +148,7 @@ namespace DekotoraLegend
                     talkedZone = z;
                     bool fan;
                     RoadsideTalk.PaTalk((who, line) => radio.Say(who, line), state.Looks, out fan);
-                    if (fan) { state.fame += 1; ShowToast("PAで愛車を撮ってもらった（評判 +1）"); }
+                    if (fan) { state.AddFame(job != null ? job.areaId : AreaCatalog.HomeId, 1); ShowToast("PAで愛車を撮ってもらった（評判 +1）"); }
                 }
                 state.fatigue = Mathf.Max(0f, state.fatigue - 7f * Time.deltaTime);
                 serviceText = state.fatigue > 0.5f
