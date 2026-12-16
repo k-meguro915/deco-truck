@@ -1,7 +1,9 @@
 ﻿// 車庫（Garage シーン）の作り込みを、エディターでシーンに置いて保存する（エディタ専用）
 // ・「シーンツール → 車庫 → 作り込みを置く」で Garage.unity を開き、ルート「GarageDecor」の下に
-//   建物（GarageInterior）・小物（GarageProps）・空気感（GarageAtmosphere）・照明と映り込み（GarageLighting）を置いて保存する
-// ・ゲーム中には作らない（車庫を開くたびに作ると重いため）。ゲーム中は GarageWeatherFX が水たまりと雨音を出し入れするだけ
+//   一台分の建物（GarageInterior）・外の前庭と道路と街並み（GarageExterior）・小物（GarageProps）・空気感（GarageAtmosphere）・
+//   照明と映り込み（GarageLighting）を置いて保存する。空は夜の空（環境プリセット Garage_Night。無ければ Night から作る）
+// ・ゲーム中には作らない（車庫を開くたびに作ると重いため）。ゲーム中は GarageWeatherFX が拠点の今夜の天気に合わせて
+//   雨・雪を降らせ、地面を濡らし、水たまりと雨音を出し入れする
 // ・作った絵（PNG）・材質・メッシュ・雨音（WAV）・映り込みの画像（EXR）は Assets/DekotoraLegend/Materials/Garage/Decor に保存する
 // ・もう一度実行すると、GarageDecor と Decor フォルダを消して作り直す（ここに手で加えた変更は消える）
 // ・置いた物は静的（まとめて描く・映り込みに写る）にする。映り込みはエディターで写して画像にする（トラックは入らない）
@@ -16,6 +18,8 @@ using UnityEngine.SceneManagement;
 public static class GarageDecorBuilder
 {
     const string RootName = "GarageDecor";
+    const string PresetFolder = "Assets/DekotoraLegend/Data/Resources/Environments";
+    const string NightPresetId = "Garage_Night";
     const string Folder = "Assets/DekotoraLegend/Materials/Garage/Decor";
     static readonly string[] TexProps = { "_BaseMap", "_MainTex", "_BumpMap", "_EmissionMap", "_DetailAlbedoMap" };
 
@@ -53,9 +57,15 @@ public static class GarageDecorBuilder
         SceneManager.MoveGameObjectToScene(rootGo, scene);
         Transform root = rootGo.transform;
         GarageInterior.Build(root);
+        Renderer[] wet;
+        Light moon;
+        GarageExterior.Build(root, out wet, out moon);
         GarageProps.Build(root);
         GarageAtmosphere.Build(root, rain);
+        GarageWeatherFX fx = root.GetComponentInChildren<GarageWeatherFX>(true);
+        if (fx != null) fx.wet = wet;
         ReflectionProbe probe = GarageLighting.Build(root);
+        UseNightSky(scene, moon);
 
         EditorUtility.DisplayProgressBar("車庫の作り込み", "絵・材質を保存しています…", 0.4f);
         SaveAssets(root, Folder);
@@ -64,6 +74,47 @@ public static class GarageDecorBuilder
 
         EditorUtility.DisplayProgressBar("車庫の作り込み", "映り込みを写しています…", 0.8f);
         BakeProbe(probe, Folder + "/GarageReflection.exr");
+    }
+
+    // ---------------------------------------------------------------------
+    /// <summary>
+    /// 外が見えるので、空は夜の空にする：環境プリセット Garage_Night（無ければ Night を写して、車庫の中が暗くなりすぎない
+    /// 程度に明るさを足して作る。あれば手で直した値を残す）をシーンの環境にかけ、月明かりのライトをつなぐ。
+    /// </summary>
+    static void UseNightSky(Scene scene, Light moon)
+    {
+        string path = PresetFolder + "/" + NightPresetId + ".asset";
+        EnvironmentPreset preset = AssetDatabase.LoadAssetAtPath<EnvironmentPreset>(path);
+        if (preset == null)
+        {
+            EnvironmentPreset night = AssetDatabase.LoadAssetAtPath<EnvironmentPreset>(PresetFolder + "/" + EnvironmentCatalog.Night + ".asset");
+            if (night == null)
+            {
+                Debug.LogWarning("[GarageDecorBuilder] 環境プリセット Night がありません。「データツール → 標準アセット → 環境プリセット」で作ってから、もう一度置いてください。");
+                return;
+            }
+            preset = Object.Instantiate(night);
+            preset.displayName = "車庫（夜・外が見える）";
+            preset.ambientSky = new Color(0.075f, 0.08f, 0.105f);
+            preset.ambientEquator = new Color(0.06f, 0.065f, 0.085f);
+            preset.ambientGround = new Color(0.04f, 0.04f, 0.045f);
+            preset.fogStart = 30f;
+            preset.fogEnd = 420f;
+            AssetDatabase.CreateAsset(preset, path);
+            AssetDatabase.SaveAssets();
+            EnvironmentCatalog.Reload();
+        }
+        GameObject envGo = UiFactory.FindRoot(scene, "Environment");
+        SceneEnvironment env = envGo != null ? envGo.GetComponent<SceneEnvironment>() : null;
+        if (env == null)
+        {
+            Debug.LogWarning("[GarageDecorBuilder] シーンに Environment がありません。「シーンツール → 車庫 → UI を作る」のあとで、もう一度置いてください。");
+            return;
+        }
+        env.source = SceneEnvironment.Source.Fixed;
+        env.preset = preset;
+        env.sun = moon;
+        EditorUtility.SetDirty(env);
     }
 
     // ---------------------------------------------------------------------

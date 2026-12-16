@@ -6,15 +6,15 @@ namespace DekotoraLegend
     /// 車庫の空気感（エディターのメニューで車庫のシーンに置く：GarageDecorBuilder。ゲーム中には作らない）。
     ///   ・照明の下の光の筋（ほこりに光が当たって見える柱。シェーダー Dekotora/LightShaft）
     ///   ・照明の中をゆっくり漂うほこり（パーティクル）
-    ///   ・今夜の天気：雨・雨上がりなら、手前のシャッターの前に水たまり（照明と映り込みが映る）。雨なら屋根を打つこもった雨音
-    ///     水たまりと雨音はシーンに置いておき、ゲーム中は GarageWeatherFX が出す・鳴らすだけ
-    /// 奥の壁がかすむ霧は環境プリセット Indoor_Garage（fog）で入れる。照明器具の位置は GarageLighting と同じ。
+    ///   ・今夜の天気：雨・雨上がりなら、前庭に水たまり（外灯と街灯が映る）。雨なら雨音
+    ///     水たまりと雨音はシーンに置いておき、ゲーム中は GarageWeatherFX が出す・鳴らす（外に降る雨・雪もそちらで作る）
+    /// 照明器具の位置は GarageLighting と同じ。
     /// </summary>
     public static class GarageAtmosphere
     {
-        static readonly float[] FixtureX = { -13.5f, -4.5f, 4.5f, 13.5f };
-        static readonly float[] FixtureZ = { -16f, -8f, 0f, 8f, 16f };
-        const float FixtureY = 10.5f;
+        static readonly float[] FixtureX = GarageLighting.FixtureX;
+        static readonly float[] FixtureZ = GarageLighting.FixtureZ;
+        const float FixtureY = GarageLighting.FixtureY - 0.1f;
         static readonly Color Air = new Color(1f, 0.96f, 0.9f);
 
         public static void Build(Transform parent, AudioClip rainClip)
@@ -27,7 +27,7 @@ namespace DekotoraLegend
             Dust(root);
             GarageWeatherFX fx = root.gameObject.AddComponent<GarageWeatherFX>();
             fx.puddles = Puddles(root);
-            fx.rain = RainOnRoof(root, rainClip);
+            fx.rain = RainSound(root, rainClip);
         }
 
         // ---------------------------------------------------------------------
@@ -37,8 +37,8 @@ namespace DekotoraLegend
             Shader sh = Shader.Find("Dekotora/LightShaft");
             if (sh == null) return;
             const int seg = 20;
-            const float h = 9.6f;                              // 床の少し上まで
-            Vector2 top = new Vector2(0.25f, 1.6f), bot = new Vector2(2.6f, 4.2f);   // 半径（x・z）
+            const float h = FixtureY - 0.2f;                   // 床の少し上まで
+            Vector2 top = new Vector2(0.22f, 1.5f), bot = new Vector2(1.3f, 2.3f);   // 半径（x・z）
             int n = FixtureX.Length * FixtureZ.Length;
             Vector3[] v = new Vector3[n * (seg + 1) * 2];
             Vector3[] nm = new Vector3[v.Length];
@@ -97,7 +97,7 @@ namespace DekotoraLegend
             if (sh == null) return;
             GameObject go = new GameObject("GarageDust");
             go.transform.SetParent(root, false);
-            go.transform.localPosition = new Vector3(0f, 5f, 0f);
+            go.transform.localPosition = new Vector3(0f, 2.5f, -0.4f);
             ParticleSystem ps = go.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
@@ -109,16 +109,16 @@ namespace DekotoraLegend
             main.startSpeed = 0f;
             main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.035f);
             main.startColor = new Color(Air.r, Air.g, Air.b, 0.5f);
-            main.maxParticles = 600;
+            main.maxParticles = 120;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.useUnscaledTime = true;
 
             var em = ps.emission;
-            em.rateOverTime = 45f;
+            em.rateOverTime = 9f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(34f, 9f, 38f);
+            shape.scale = new Vector3(6.4f, 4.4f, 12.6f);
 
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
@@ -153,7 +153,7 @@ namespace DekotoraLegend
             main.playOnAwake = true;
         }
 
-        /// <summary>手前のシャッターの前の水たまり（雨の中を入ってきたトラックが落とした水）。照明と映り込みが映る。</summary>
+        /// <summary>前庭の水たまりと、口の内側にトラックが落とした水。外灯と街灯が映る。</summary>
         static GameObject Puddles(Transform parent)
         {
             Transform root = new GameObject("GarageWet").transform;
@@ -164,11 +164,13 @@ namespace DekotoraLegend
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
             Vector4[] spots =
             {
-                new Vector4(-6.5f, 18.6f, 6.5f, 4.5f),    // x, z, 幅, 奥行き
-                new Vector4(6.8f, 18.2f, 7f, 5f),
-                new Vector4(1.2f, 12.5f, 4.5f, 6f),
-                new Vector4(-1.6f, 8.8f, 2.6f, 3.2f),
-                new Vector4(-14.5f, 19.4f, 3.5f, 2.5f),
+                new Vector4(-1.8f, 8.0f, 3.2f, 2.2f),    // x, z, 幅, 奥行き
+                new Vector4(2.2f, 10.3f, 4.2f, 2.6f),
+                new Vector4(-0.4f, 13.4f, 5.5f, 3.2f),
+                new Vector4(-4.6f, 11.6f, 2.6f, 1.8f),
+                new Vector4(5.8f, 8.8f, 2.6f, 1.6f),
+                new Vector4(8.5f, 16.5f, 6f, 3.5f),
+                new Vector4(0.6f, 5.6f, 1.8f, 1.1f),
             };
             for (int i = 0; i < spots.Length; i++)
             {
@@ -203,8 +205,8 @@ namespace DekotoraLegend
             return t;
         }
 
-        /// <summary>屋根を打つ雨の音（こもった音で小さく）。</summary>
-        static AudioSource RainOnRoof(Transform root, AudioClip clip)
+        /// <summary>雨の音（シャッターが開いているので、外の雨がそのまま聞こえる。少しだけこもらせる）。</summary>
+        static AudioSource RainSound(Transform root, AudioClip clip)
         {
             GameObject go = new GameObject("GarageRain");
             go.transform.SetParent(root, false);
@@ -213,9 +215,9 @@ namespace DekotoraLegend
             src.loop = true;
             src.playOnAwake = false;            // 雨の夜だけ GarageWeatherFX が鳴らす
             src.spatialBlend = 0f;
-            src.volume = 0.16f;
+            src.volume = 0.28f;
             AudioLowPassFilter lp = go.AddComponent<AudioLowPassFilter>();
-            lp.cutoffFrequency = 1400f;
+            lp.cutoffFrequency = 4200f;
             return src;
         }
     }

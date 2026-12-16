@@ -3,13 +3,13 @@
 namespace DekotoraLegend
 {
     /// <summary>
-    /// 車庫の小物（エディターのメニューで車庫のシーンに置く：GarageDecorBuilder。ゲーム中には作らない）。トラックの置き場所（x ±3m・z ±8m）とカメラの通り道はあける。
-    ///   左の壁（いつもの視点で見える側）：作業台と有孔ボード（工具）、赤い工具ワゴン、デコトラの替えのパーツの棚（マーカーランプ・メッキ）、
-    ///     タイヤの山、コンプレッサーとホースリール、緑十字の安全旗
-    ///   奥の壁：パレットと段ボール、ドラム缶、コーン　　右の壁：自動販売機（明かり）、ベンチ、ロッカー
+    /// 車庫の小物（エディターのメニューで車庫のシーンに置く：GarageDecorBuilder。ゲーム中には作らない）。
+    /// 一台分の車庫（GarageInterior：内側 幅 7.2m・奥行き 13.2m）なので、トラック（原点・幅 2.5m・長さ 10m・前が +Z）のまわりの壁ぎわに置く。
+    ///   左の壁（-X）：作業台と有孔ボード（工具）、赤い工具ワゴン、コンプレッサーとホースリール
+    ///   右の壁（+X）：デコトラの替えのパーツの棚（マーカーランプ・メッキ）、ロッカー、ガレージジャッキ
+    ///   奥の壁：タイヤの山、オイルの缶
+    ///   外：口の右わきに自動販売機 2 台（明かり）、左の外壁にベンチ、パレットと段ボール・ドラム缶、前庭のコーン
     /// 作業台は +X の壁に、棚は -Z の壁に、自動販売機・ベンチ・ロッカーは -X の壁に置く形で作り、At で向きを変えて置く。
-    ///   床：ガレージジャッキ、オイルの缶
-    /// 位置は GarageInterior の部屋（幅 40m・奥行き 44m）に合わせてある。トラックは原点で +Z（カメラ側）を向く。
     /// </summary>
     public static class GarageProps
     {
@@ -22,33 +22,36 @@ namespace DekotoraLegend
             root.SetParent(parent, false);
             root.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
 
-            // 左の壁（-X）：いつもの視点でトラックの右奥に見える側。作業の場所をこちらに集める
-            Workbench(At(root, new Vector3(-19.6f, 0f, -4f), 180f), Vector3.zero);
-            ToolCart(root, new Vector3(-17.4f, 0f, -0.9f), 20f);
-            PartsShelf(At(root, new Vector3(-19.3f, 0f, -12f), 90f), Vector3.zero);
-            TireStack(root, new Vector3(-18.6f, 0f, -19.8f), 5);
-            TireStack(root, new Vector3(-17.3f, 0f, -18.7f), 3);
-            LeaningTire(root, new Vector3(-19.2f, 0f, -17.3f));
-            Compressor(At(root, new Vector3(-18.6f, 0f, 4.5f), 180f), Vector3.zero);
-            HoseReel(At(root, new Vector3(-19.55f, 2.2f, 10.5f), 180f), Vector3.zero);
-            SafetyFlag(root, new Vector3(-19.66f, 6.2f, -12f));
+            const float wl = -GarageInterior.HalfW + 0.16f, wr = GarageInterior.HalfW - 0.16f;   // 腰壁の面
+            const float bz = GarageInterior.BackZ + 0.16f, fz = GarageInterior.FrontZ;
+            const float ox = GarageInterior.HalfW + GarageInterior.Wall;                         // 外壁の面
 
-            // 奥の壁（-Z）
-            PalletStack(root, new Vector3(-3.5f, 0f, -20.4f), 3, 1);
-            PalletStack(root, new Vector3(-0.8f, 0f, -20.4f), 2, 2);
-            Drums(root, new Vector3(3.2f, 0f, -20.6f));
-            Cone(root, new Vector3(6.2f, 0f, -17.8f));
-            Cone(root, new Vector3(7.4f, 0f, -18.1f));
-            Cone(root, new Vector3(11.8f, 0f, -17.9f));
+            // 左の壁（-X）：作業の場所
+            Workbench(At(root, new Vector3(wl, 0f, -2.6f), 180f), Vector3.zero);
+            ToolCart(root, new Vector3(-2.55f, 0f, 0.5f), 20f);
+            Compressor(At(root, new Vector3(wl + 0.4f, 0f, 2.7f), 180f), Vector3.zero);
+            HoseReel(At(root, new Vector3(wl + 0.05f, 2.2f, 4.4f), 180f), Vector3.zero);
 
-            // 右の壁（+X）：休む場所
-            VendingMachine(At(root, new Vector3(19.1f, 0f, 5.5f), 180f), Vector3.zero);
-            VendingMachine(At(root, new Vector3(19.1f, 0f, 6.75f), 180f), Vector3.zero);
-            Bench(At(root, new Vector3(18.9f, 0f, 2.2f), 180f), Vector3.zero);
-            Lockers(At(root, new Vector3(19.3f, 0f, -6f), 180f), Vector3.zero);
+            // 右の壁（+X）
+            PartsShelf(At(root, new Vector3(wr - 0.32f, 0f, -3.6f), -90f), Vector3.zero);
+            Lockers(At(root, new Vector3(wr - 0.27f, 0f, 1.9f), 180f), Vector3.zero);
+            Jack(root, new Vector3(2.45f, 0f, 4.3f), 70f);
 
-            Jack(root, new Vector3(4.2f, 0f, 3.5f), 70f);
-            OilCans(root, new Vector3(-4.6f, 0f, -7.5f));
+            // 奥の壁
+            TireStack(root, new Vector3(-2.75f, 0f, bz + 0.6f), 4);
+            TireStack(root, new Vector3(-1.6f, 0f, bz + 0.62f), 2);
+            OilCans(root, new Vector3(2.2f, 0f, bz + 0.25f));
+
+            // 外：口の右わきの自動販売機、左の外壁のベンチ、資材、前庭のコーン
+            VendingMachine(At(root, new Vector3(ox + 0.85f, 0f, fz + 0.42f), -90f), Vector3.zero);
+            VendingMachine(At(root, new Vector3(ox + 2.05f, 0f, fz + 0.42f), -90f), Vector3.zero);
+            Bench(At(root, new Vector3(-ox - 0.25f, 0f, 2.6f), 180f), Vector3.zero);
+            PalletStack(root, new Vector3(-ox - 2.2f, 0f, -1.5f), 3, 1);
+            PalletStack(root, new Vector3(-ox - 2.3f, 0f, -3.0f), 2, 2);
+            Drums(root, new Vector3(-ox - 1.6f, 0f, -5.6f));
+            Cone(root, new Vector3(4.3f, 0f, fz + 3.6f));
+            Cone(root, new Vector3(4.9f, 0f, fz + 5.2f));
+            Cone(root, new Vector3(-4.6f, 0f, fz + 4.4f));
         }
 
         /// <summary>小物を置く台（位置と向き）。中の小物はこの中の座標で作る。</summary>
