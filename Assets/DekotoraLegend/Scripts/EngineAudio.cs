@@ -3,8 +3,9 @@ using UnityEngine;
 namespace DekotoraLegend
 {
     /// <summary>
-    /// エンジン音（プログラムで作った仮の音）と BGM。
-    /// BGM は Resources/DekotoraBGM（mp3 / wav）があれば流す。M キーで切り替え。
+    /// エンジン音（プログラムで作った仮の音）と BGM（カーステレオのカセット）。
+    /// カセットは Resources/DekotoraBGM と Resources/Cassette の中の曲（mp3 / wav、名前順）。
+    /// M キーで次のカセット → 最後の次は止める → また最初から。曲名は NowPlaying で知らせる。
     /// </summary>
     public class EngineAudio : MonoBehaviour
     {
@@ -12,6 +13,11 @@ namespace DekotoraLegend
 
         AudioSource engine;
         AudioSource bgm;
+        readonly System.Collections.Generic.List<AudioClip> tapes = new System.Collections.Generic.List<AudioClip>();
+        int tape;                       // 今のカセット（-1 で停止中）
+
+        /// <summary>カセットを替えたとき（曲名。止めたときは空）。</summary>
+        public static System.Action<string> NowPlaying;
 
         public bool HasBgm { get { return bgm != null && bgm.clip != null; } }
 
@@ -25,15 +31,43 @@ namespace DekotoraLegend
             engine.Play();
 
             AudioClip song = Resources.Load<AudioClip>("DekotoraBGM");
-            if (song != null)
+            if (song != null) tapes.Add(song);
+            AudioClip[] more = Resources.LoadAll<AudioClip>("Cassette");
+            System.Array.Sort(more, (a, b) => string.CompareOrdinal(a.name, b.name));
+            tapes.AddRange(more);
+            if (tapes.Count > 0)
             {
                 bgm = gameObject.AddComponent<AudioSource>();
-                bgm.clip = song;
+                bgm.clip = tapes[0];
                 bgm.loop = true;
                 bgm.volume = 0.45f;
                 bgm.spatialBlend = 0f;
                 bgm.Play();
+                tape = 0;
             }
+        }
+
+        void NextTape()
+        {
+            tape++;
+            if (tape >= tapes.Count) tape = -1;
+            if (tape < 0)
+            {
+                bgm.Stop();
+                if (NowPlaying != null) NowPlaying("");
+                return;
+            }
+            bgm.clip = tapes[tape];
+            bgm.Play();
+            if (NowPlaying != null) NowPlaying(TapeName(tapes[tape]));
+        }
+
+        static string TapeName(AudioClip c)
+        {
+            if (c.name == "DekotoraBGM") return "デコトラ・レジェンド テーマ";
+            string n = c.name;
+            int u = n.IndexOf('_');
+            return u >= 0 && u < 4 ? n.Substring(u + 1) : n;   // 「01_夜街道ブルース」→「夜街道ブルース」
         }
 
         static AudioClip MakeEngineClip()
@@ -60,10 +94,7 @@ namespace DekotoraLegend
 
         void Update()
         {
-            if (GameInput.MusicPressed && bgm != null)
-            {
-                if (bgm.isPlaying) bgm.Pause(); else bgm.UnPause();
-            }
+            if (GameInput.MusicPressed && bgm != null) NextTape();
 
             if (truck == null || engine == null) return;
             bool driving = truck.ControlEnabled || truck.ReplayDriven;

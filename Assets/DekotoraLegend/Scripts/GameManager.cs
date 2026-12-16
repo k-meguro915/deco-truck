@@ -43,6 +43,8 @@ namespace DekotoraLegend
         float garageApplyAt = -1f;
         GUIStyle sOption, sField;
         TruckSignals signals;
+        LaneEtiquette manners;
+        RunDigest digest;               // 走行ダイジェストとショーケース          // 合図と車間で一般車が譲る・割り込み・サンキューハザード・分岐の先読み
         bool rivalAnnounced;
         SideMirrors mirrors;
         bool mirrorsOn = true;
@@ -122,7 +124,7 @@ namespace DekotoraLegend
             UpdateAutoRest();
             ServiceZone z = ServiceZone.Current;
             serviceText = null;
-            if (z == null) { serviceFuelBought = 0f; serviceYen = 0; return; }
+            if (z == null) { serviceFuelBought = 0f; serviceYen = 0; if (truck.SpeedKmh > 20f) talkedZone = null; return; }
             bool stopped = truck.SpeedKmh < 2f;
             if (z.kind == ServiceZone.Kind.Fuel)
             {
@@ -140,6 +142,14 @@ namespace DekotoraLegend
             else
             {
                 if (!stopped) { serviceText = "<color=#ffe08a>" + z.label + "：停まると休憩（疲れがとれる）</color>"; return; }
+                // 停まったら、顔なじみと少し話す（派手な車には写真好きも寄ってくる：評判 +1）
+                if (talkedZone != z && radio != null)
+                {
+                    talkedZone = z;
+                    bool fan;
+                    RoadsideTalk.PaTalk((who, line) => radio.Say(who, line), state.Looks, out fan);
+                    if (fan) { state.fame += 1; ShowToast("PAで愛車を撮ってもらった（評判 +1）"); }
+                }
                 state.fatigue = Mathf.Max(0f, state.fatigue - 7f * Time.deltaTime);
                 serviceText = state.fatigue > 0.5f
                     ? "<color=#ffe08a>休憩中… 疲労 " + state.fatigue.ToString("F0") + "%</color>"
@@ -147,6 +157,7 @@ namespace DekotoraLegend
             }
         }
         int pickFrom = -1, pickTo = -1;
+        ServiceZone talkedZone;         // 顔なじみと話した PA（同じ所で何度も話さない）
         Vector2 pickScroll;
         Texture2D frameTex;
 
@@ -223,6 +234,20 @@ namespace DekotoraLegend
             rainFx = RainFX.Attach(gameObject, truck, cam.cam);
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(PartCatalog.Get(look.PartIn(PartCategory.Horn)) as HornPart);
+            manners = truck.gameObject.AddComponent<LaneEtiquette>();
+            manners.truck = truck;
+            manners.signals = signals;
+            manners.Course = () => course;
+            manners.NaviIndex = () => navi != null ? navi.CurrentIndex : 0;
+            manners.Running = () => phase == Phase.Driving && !photo.Active;
+            manners.Toast = ShowToast;
+            digest = gameObject.AddComponent<RunDigest>();
+            digest.truck = truck;
+            digest.chase = cam;
+            digest.Traffic = () => course.traffic;
+            digest.Rival = () => rival != null ? rival.gameObject : null;
+            truck.Incident += digest.OnIncident;
+            manners.Moment = digest.Mark;
             navi = NaviMap.Create(transform, course, truck.transform);
             ShowNaviInCab();
             if (course.rivalRoute != null)
@@ -235,6 +260,7 @@ namespace DekotoraLegend
             NightVisuals.Setup(cam.cam, truck.transform, transform, CourseBuilder.RoadMaterials);
 
             audioCtl = gameObject.AddComponent<EngineAudio>();
+            EngineAudio.NowPlaying = n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
             audioCtl.truck = truck;
 
             state = new PlayerState();
@@ -371,6 +397,8 @@ namespace DekotoraLegend
             truck.AutoStopAxis = course.routeStopAxis;
 
             elapsed = 0f;
+            if (manners != null) manners.ResetRun();
+            if (digest != null) digest.BeginRun();
             remainingTimer = 0f;
             remainingDistance = course.Remaining(course.startPosition);
             stuckTimer = 0f;
@@ -491,6 +519,7 @@ namespace DekotoraLegend
         void FinishJob(bool delivered, string failReason)
         {
             if (signals != null) signals.ResetAll();
+            if (digest != null) digest.EndRun();
             if (navi != null) navi.Active = false;
             float cargo = truck.CargoIntegrity;
             int popularity = state.AreaPopularity(job.areaId);
@@ -502,6 +531,9 @@ namespace DekotoraLegend
                 float late = elapsed - TimeLimit;
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
+                // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
+                float fresh = RoadsideTalk.IsFresh(job) ? RoadsideTalk.Freshness(elapsed, TimeLimit) : -1f;
+                if (fresh >= 0f) basePay = Mathf.RoundToInt(basePay * Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f));
                 int cargoLoss = Mathf.RoundToInt((100f - cargo) / 100f * job.penalty);
                 bool showcase = late <= 0f && cargo >= 80f;
                 int popBonus = showcase ? Mathf.RoundToInt(job.reward * popularity / 200f) : 0;
@@ -527,6 +559,8 @@ namespace DekotoraLegend
                 int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
                 if (rivalLost) fameDelta += 5;
                 if (rivalPenalty > 0) trustDelta -= 2;
+                // 運転マナー（割り込み・分岐直前の車線変更で信頼が下がり、サンキューハザードで評判が上がる）
+                if (manners != null) { trustDelta += manners.TrustDelta; fameDelta += manners.FameDelta; }
 
                 state.money += income;
                 trustDelta = state.AddTrust(job.areaId, trustDelta);   // 下限 0 で止まった分は数えない
@@ -537,7 +571,9 @@ namespace DekotoraLegend
                 resultTitle = (late <= 0f) ? "納品完了" : "納品完了（遅延）";
                 resultLines.Add("所要時間　" + FormatTime(elapsed) + " ／ 納期 " + FormatTime(TimeLimit)
                     + (late > 0f ? "　<color=#ff6655>" + late.ToString("F0") + "秒遅れ</color>" : "　<color=#66ff99>間に合った</color>"));
-                resultLines.Add("荷物の状態　" + cargo.ToString("F0") + "%");
+                resultLines.Add("荷物の状態　" + cargo.ToString("F0") + "%" + (fresh >= 0f ? "　／　鮮度　" + fresh.ToString("F0") + "%" : ""));
+                string meet = RoadsideTalk.Encounter(DestName(job) + DestPlace(job), job.cargoName, late <= 0f, cargo);
+                if (meet.Length > 0) resultLines.Add("<color=#ffe08a>" + meet + "</color>");
                 resultLines.Add("");
                 resultLines.Add("報酬　+" + Yen(basePay) + (timeFactor < 1f ? "（遅延で減額）" : ""));
                 if (popBonus > 0) resultLines.Add("看板車両ボーナス（人気 " + popularity + "）　+" + Yen(popBonus));
@@ -557,6 +593,7 @@ namespace DekotoraLegend
                 if (tollPaid > 0) resultLines.Add("<color=#ff6655>高速料金（ETC・出口で精算済み）　-" + Yen(tollPaid) + "</color>");
                 int net = income - tollPaid;
                 resultLines.Add("<b>収益　" + (net >= 0 ? "+" : "-") + Yen(Mathf.Abs(net)) + "</b>");
+                if (manners != null && manners.Summary().Length > 0) resultLines.Add(manners.Summary());
                 resultLines.Add("");
                 resultLines.Add("信頼　" + Signed(trustDelta) + "　／　評判（人気に加算）　" + Signed(fameDelta));
             }
@@ -742,6 +779,7 @@ namespace DekotoraLegend
             if (now == 1)
             {
                 ShowToast("「" + RivalTruck.RivalName + "」を抜いた！ このまま逃げ切れ！");
+                if (digest != null) digest.Mark("追い抜き", "銀河丸を追い抜き");
                 if (Time.time - lastTauntAt > 8f) { radio.Say(RivalTruck.RivalName, Pick(RivalPassedLines)); lastTauntAt = Time.time; }
             }
             else
@@ -844,7 +882,14 @@ namespace DekotoraLegend
         }
 
         /// <summary>選んだ区間の長距離便を作る（中身は JobGenerator）。</summary>
-        JobDef MakeHighwayJob(HighwayRoute r, int from, int to) { return JobGenerator.Highway(r, HighwayResource, from, to); }
+        JobDef MakeHighwayJob(HighwayRoute r, int from, int to)
+        {
+            JobDef j = JobGenerator.Highway(r, HighwayResource, from, to);
+            // 難所 JCT と、またぐ車線の数で難度★を決め、難しいほど報酬を上げる（1 段で +8%）
+            JctDifficulty.Result d = JctDifficulty.Evaluate(r, from, to);
+            if (j != null && d.stars > 1) j.reward = Mathf.RoundToInt(j.reward * (1f + 0.08f * (d.stars - 1)) / 100f) * 100;
+            return j;
+        }
 
         void EnterHighway(JobDef j)
         {
@@ -964,7 +1009,8 @@ namespace DekotoraLegend
             {
                 JobDef preview = Weathered(MakeHighwayJob(r, pickFrom, pickTo));
                 GUILayout.Label(a.Label + " → " + b.Label + "　<color=#9fd8ff>実際の距離 約" + preview.realKm.ToString("F0") + "km</color>　"
-                    + "納期 " + FormatTime(preview.timeLimitSec) + "　報酬 <color=#ffd24a>" + Yen(preview.reward) + "</color>　荷物：" + preview.cargoName, sLabel);
+                    + "納期 " + FormatTime(preview.timeLimitSec) + "　報酬 <color=#ffd24a>" + Yen(preview.reward) + "</color>　荷物：" + preview.cargoName
+                    + "\n" + JctDifficulty.Describe(JctDifficulty.Evaluate(r, pickFrom, pickTo)), sLabel);
             }
             else GUILayout.Label("<color=#ff8866>" + why + "</color>", sLabel);
             GUI.enabled = ok;
@@ -1749,7 +1795,7 @@ namespace DekotoraLegend
             if (state.fuel < 8f) GUILayout.Label("<color=#ff6655>燃料が少ない（" + state.fuel.ToString("F1") + "L）。ガス欠になると配送失敗。</color>", sLabel);
 
             GUILayout.FlexibleSpace();
-            GUILayout.Label("操作：W/S または ↑/↓ = アクセル・ブレーキ（停止中のSで後退）　A/D または ←/→ = ハンドル\nSpace = サイドブレーキ　C = 視点切替　V = サイドミラー　M = BGM　Backspace = 配送を断念", sSmall);
+            GUILayout.Label("操作：W/S または ↑/↓ = アクセル・ブレーキ（停止中のSで後退）　A/D または ←/→ = ハンドル\nSpace = サイドブレーキ　C = 視点切替　V = サイドミラー　M = カセット（曲を替える）　Backspace = 配送を断念", sSmall);
             if (Btn("出発する", sButton, GUILayout.Height(64f))) StartDriving();
             if (Btn("戻る", sButton, GUILayout.Height(48f))) phase = Phase.VehiclePrep;
             EndPanel();
@@ -1787,6 +1833,11 @@ namespace DekotoraLegend
             GUILayout.Label(Gauge("燃料", state.fuel, state.fuel < 3f, "L"), sHud);
             GUILayout.Label(Gauge("車両損傷", state.damage, state.damage >= 60f, "%"), sHud);
             GUILayout.Label(Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"), sHud);
+            if (RoadsideTalk.IsFresh(job))
+            {
+                float fr = RoadsideTalk.Freshness(elapsed, TimeLimit);
+                GUILayout.Label(Gauge("鮮度", fr, fr < 70f, "%"), sHud);
+            }
             GUILayout.Label(Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"), sHud);
             if (rival != null) GUILayout.Label(RivalLine(), sHud);
             GUILayout.EndArea();
@@ -1824,12 +1875,12 @@ namespace DekotoraLegend
             string help;
             if (GameInput.PadConnected)
             {
-                help = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：BGM　＋：撮影モード　−：自動運転（テスト用）";
+                help = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
                 if (cabin) help += "\n右スティック：見回す";
             }
             else
             {
-                help = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：BGM　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念";
+                help = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念";
                 if (cabin) help += "\nマウス：見回す　Q/E：左右を見る　ホイール：ズーム";
             }
             // 運転席の視点では、前が見えるよう操作説明は切り替えてから数秒だけ出す
@@ -1987,6 +2038,7 @@ namespace DekotoraLegend
         // ---- ⑥ 納品・評価 ----
         void DrawResult(float w, float h)
         {
+            if (digest != null && digest.Busy) return;   // ダイジェスト・ショーケースの間は RunDigest が表示する
             BeginPanel(new Rect(w * 0.5f - 520f, 140f, 1040f, h - 240f));
             GUILayout.Label(resultTitle + "：" + job.name, sTitle);
             GUILayout.Space(10f);
@@ -1996,6 +2048,13 @@ namespace DekotoraLegend
                 else GUILayout.Label(resultLines[i], sLabel);
             }
             GUILayout.FlexibleSpace();
+            if (digest != null)
+            {
+                GUILayout.BeginHorizontal();
+                if (digest.CanPlay && Btn("走行ダイジェストを見る", sButton, GUILayout.Height(56f))) digest.Play();
+                if (Btn("ショーケース（愛車を見せる）", sButton, GUILayout.Height(56f))) digest.Showcase();
+                GUILayout.EndHorizontal();
+            }
             if (Btn("次の案件へ", sButton, GUILayout.Height(64f)))
             {
                 strapped = false;
