@@ -18,7 +18,7 @@ namespace DekotoraLegend
         public int neon = 0;
         public int lightPattern = 0;   // 電飾の点灯パターン（DecoLightShow.PatternNames）
         // ---- 荷台の絵と行灯 ----
-        public int mural = 0;
+        public int mural = 6;          // 大波（浮世絵）：企画資料の赤×メッキ×白い大波の車
         public int muralTextColor = 0;
         public int andonStyle = 0;
         public string andonText = "夜街道";
@@ -191,7 +191,7 @@ namespace DekotoraLegend
         };
 
         // ---- 荷台の絵と行灯 ----
-        public static readonly string[] MuralNames = { "旭日と波", "銀河と月", "富士と桜", "炎", "鯉と波", "雷雲と稲妻" };
+        public static readonly string[] MuralNames = { "旭日と波", "銀河と月", "富士と桜", "炎", "鯉と波", "雷雲と稲妻", "大波（浮世絵）" };
         public static readonly string[] TextColorNames = { "金", "白", "赤", "銀", "黒" };
         public static readonly Color[] TextColors =
         {

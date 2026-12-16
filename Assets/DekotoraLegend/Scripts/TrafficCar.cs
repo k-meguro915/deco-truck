@@ -18,6 +18,11 @@ namespace DekotoraLegend
         public static System.Func<Vector3, float> SpeedCap;
         /// <summary>道筋の始まりから走った距離。</summary>
         public float Traveled { get { return traveled; } }
+        /// <summary>いまの速さ（m/s）。</summary>
+        public float Speed { get { return speed; } }
+        /// <summary>譲る（LaneEtiquette）：この時刻まで、速さを yieldSpeed 以下に落として車間を空ける。</summary>
+        [System.NonSerialized] public float yieldUntil = -1f;
+        [System.NonSerialized] public float yieldSpeed;
 
         Rigidbody body;
         int nextIndex = 1;
@@ -279,6 +284,7 @@ namespace DekotoraLegend
                 }
             }
             if (SpeedCap != null) target = Mathf.Min(target, SpeedCap(body.position));
+            if (Time.time < yieldUntil) target = Mathf.Min(target, yieldSpeed);
             float rate = target < speed ? 9f : 3f;
             bool nowBraking = target < speed - 0.5f || (speed < 0.5f && target < 1f);
             speed = Mathf.MoveTowards(speed, target, rate * Time.fixedDeltaTime);
