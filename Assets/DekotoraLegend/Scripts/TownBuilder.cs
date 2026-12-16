@@ -484,6 +484,13 @@ namespace DekotoraLegend
                     float sx = alongZ ? depth : frontage, sz = alongZ ? frontage : depth;
                     Rect foot = new Rect(basePos.x - sx * 0.5f, basePos.z - sz * 0.5f, sx, sz);
                     bool skip = NearJunction(front, js, frontage * 0.5f + 3f);
+                    // 高速の高架・出口ランプにかかる所には建てない（建物が高架を突き抜けないように）
+                    if (!skip && CourseBuilder.HitsHighway(basePos, yaw, depth, frontage))
+                    {
+                        skip = true;
+                        CourseBuilder.SkippedBuildings++;
+                        Debug.Log("[TownBuilder] 高速にかかるので建物を置かなかった：" + basePos.ToString("F0"));
+                    }
                     foreach (Rect u in used)
                         if (!skip && u.Overlaps(foot)) skip = true;
                     if (!skip)

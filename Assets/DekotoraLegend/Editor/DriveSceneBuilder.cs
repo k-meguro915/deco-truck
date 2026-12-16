@@ -78,6 +78,7 @@ public static class DriveSceneBuilder
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
             added |= EnsureDigestButtons(canvasGo, controller);
+            added |= EnsureCabinHud(canvasGo, controller);
             if (added) changed = true;
             else Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
             Selection.activeGameObject = canvasGo;
@@ -87,6 +88,7 @@ public static class DriveSceneBuilder
             BuildCanvas(scene, controller);
             EnsureReplay(UiFactory.FindRoot(scene, CanvasName), controller);
             EnsureDigestButtons(UiFactory.FindRoot(scene, CanvasName), controller);
+            EnsureCabinHud(UiFactory.FindRoot(scene, CanvasName), controller);
             changed = true;
         }
 
@@ -813,6 +815,67 @@ public static class DriveSceneBuilder
     /// 結果の画面の「走行ダイジェスト」「ショーケース」ボタン（DriveScene.Extras）が無ければ、
     /// 「リプレイを見る」の上に横並びで作る。作ったら true。
     /// </summary>
+    // =====================================================================
+    // 運転席の視点の帯（速度・配送先までの距離・納期までの残り）
+    // =====================================================================
+
+    /// <summary>運転席の視点の帯が無ければ、HUD の下の真ん中に足す。足したら true。</summary>
+    static bool EnsureCabinHud(GameObject canvasGo, DriveScene controller)
+    {
+        if (canvasGo == null) return false;
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("cabinHud");
+        if (refProp == null || refProp.objectReferenceValue != null) return false;
+        Transform hud = canvasGo.transform.Find("HUD");
+        if (hud == null)
+        {
+            Debug.LogWarning("[DriveSceneBuilder] " + CanvasName + " に HUD が無いので、運転席の視点の帯を足せませんでした。");
+            return false;
+        }
+        Transform old = hud.Find("CabinHud");
+        if (old != null) Object.DestroyImmediate(old.gameObject);   // 参照の切れた作りかけ
+        UiFactory.SetRef(so, "cabinHud", BuildCabinHud(hud));
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[DriveSceneBuilder] 運転席の視点の帯（速度・配送先までの距離・納期までの残り）を足しました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 画面の下の真ん中の帯（運転席の視点のときだけ出す）。左から「62 km/h」「配送先 1.2km」「納期まで 3:10」。
+    /// 前が見えるよう、低く・半透明にする。
+    /// </summary>
+    static CabinHud BuildCabinHud(Transform hud)
+    {
+        RectTransform root = UiFactory.Child("CabinHud", hud);
+        UiFactory.Anchor(root, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(560f, 60f));
+        UiFactory.Fill(root, new Color(0.02f, 0.04f, 0.08f, 0.6f), true);
+        CabinHud ch = root.gameObject.AddComponent<CabinHud>();
+
+        Text speed = UiFactory.Label("SpeedText", root, "<size=40><b>0</b></size> km/h", 18, FontStyle.Normal, new Color(0.95f, 0.97f, 1f), TextAnchor.MiddleLeft);
+        speed.supportRichText = true;
+        UiFactory.AnchorOffsets(speed.rectTransform, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(22f, 0f), new Vector2(182f, 0f));
+
+        RectTransform bar = UiFactory.Child("Arrival", root);
+        UiFactory.AnchorOffsets(bar, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(176f, 0f), new Vector2(0f, 0f));
+        NaviArrivalBar nb = bar.gameObject.AddComponent<NaviArrivalBar>();
+        BarText(bar, "DistanceLabel", "配送先", 4f, 60f, 16, nb.labelColor, false);
+        Text dist = BarText(bar, "DistanceText", "0.0km", 62f, 104f, 26, nb.valueColor, true);
+        Text timeLabel = BarText(bar, "TimeLabel", "納期まで", 172f, 78f, 16, nb.labelColor, false);
+        Text time = BarText(bar, "TimeText", "0:00", 250f, 96f, 26, nb.valueColor, true);
+        SerializedObject bso = new SerializedObject(nb);
+        UiFactory.SetRef(bso, "distanceText", dist);
+        UiFactory.SetRef(bso, "timeLabel", timeLabel);
+        UiFactory.SetRef(bso, "timeText", time);
+        bso.ApplyModifiedPropertiesWithoutUndo();
+
+        SerializedObject so = new SerializedObject(ch);
+        UiFactory.SetRef(so, "speedText", speed);
+        UiFactory.SetRef(so, "arrival", nb);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        root.gameObject.SetActive(false);   // 運転席の視点のときだけ DriveScene が出す
+        return ch;
+    }
+
     static bool EnsureDigestButtons(GameObject canvasGo, DriveScene controller)
     {
         if (canvasGo == null) return false;

@@ -153,6 +153,49 @@ namespace DekotoraLegend
                 if (!(n.StartsWith("Visor") || n.StartsWith("Horn") || n.StartsWith("RoofVisor"))) continue;
                 r.shadowCastingMode = hide ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly : UnityEngine.Rendering.ShadowCastingMode.On;
             }
+            UpdateCabGlass(hide);
+        }
+
+        // ---- 運転席の視点では、キャブのガラス（フロントガラスなど）を描かない ----
+        // 透明なガラスでも、街の明かり・ネオン・対向車のライトの映り込みと照り返しは残るので、夜は前が見えにくくなる。
+        // 外から見る視点に戻すと、元のガラス（映り込みのある艶）に戻す。雨の日のガラスの雨粒とワイパーは別の板なので残る。
+        static Material noGlass;
+        readonly Dictionary<long, Material> glassOrig = new Dictionary<long, Material>();
+
+        static Material NoGlass()
+        {
+            if (noGlass != null) return noGlass;
+            noGlass = Prim.MatGlass(new Color(0f, 0f, 0f, 0f), 0f);
+            noGlass.name = "CabGlassHidden";
+            foreach (string pass in new[] { "UniversalForward", "UniversalForwardOnly", "UniversalGBuffer", "DepthNormals", "DepthOnly", "ShadowCaster" })
+                noGlass.SetShaderPassEnabled(pass, false);
+            return noGlass;
+        }
+
+        void UpdateCabGlass(bool cabin)
+        {
+            TruckController tc = target != null ? target.GetComponent<TruckController>() : null;
+            if (tc == null) return;
+            foreach (TruckController.MatSlot sl in tc.Slots)
+            {
+                if (sl.renderer == null || sl.name == null || !sl.name.StartsWith("DT_GlassCab")) continue;
+                Material[] mats = sl.renderer.sharedMaterials;
+                if (sl.index < 0 || sl.index >= mats.Length) continue;
+                long key = ((long)sl.renderer.GetInstanceID() << 8) + sl.index;
+                if (cabin)
+                {
+                    if (mats[sl.index] == NoGlass()) continue;
+                    glassOrig[key] = mats[sl.index];
+                    mats[sl.index] = NoGlass();
+                }
+                else
+                {
+                    Material orig;
+                    if (mats[sl.index] != NoGlass() || !glassOrig.TryGetValue(key, out orig)) continue;
+                    mats[sl.index] = orig;
+                }
+                sl.renderer.sharedMaterials = mats;
+            }
         }
 
         // ---- 運転席視点では、フロントガラスより前で目の高さより上にある形（行灯・バイザー・電飾など）を消す ----

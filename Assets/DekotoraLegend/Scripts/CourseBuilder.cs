@@ -236,13 +236,17 @@ namespace DekotoraLegend
             // 入口：車庫前の道 → ランプ → 加速車線
             // =================================================================
             float eLen = E.Length;
-            MeshGen.Strip("Entry", root, E, 0f, eLen, -RampHalf, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
             float eRampUp = E.SAtZ(150f);
-            MeshGen.Extrude("EntryDeck", root, E, eRampUp, eLen, 0f, 0f, MeshGen.DeckProfile(-3.7f, 3.4f, 1.1f), deck, false, false, -0.02f, 6f);
+            float eTaper = E.SAtZ(MergeTaperZ);
+            // 路面と桁は、加速車線の終わり（左の壁が本線側へ寄る所）で壁に合わせて細くする。
+            // 細くしないと、壁の外に路面と桁がはみ出し、本線の横に要らない地面があるように見える
+            MeshGen.Strip("Entry", root, E, 0f, eTaper, -RampHalf, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
+            MeshGen.Strip("Entry", root, E, eTaper, eLen, -RampHalf, RampHalf, TaperEdge, RampHalf, 0.0f, 20f, rampRoad, true);
+            MeshGen.Extrude("EntryDeck", root, E, eRampUp, eTaper, 0f, 0f, MeshGen.DeckProfile(-3.7f, 3.4f, 1.1f), deck, false, false, -0.02f, 6f);
+            TaperDeck(root, E, eTaper, eLen, -3.7f, TaperEdge - 0.45f, deck);
             // 右の壁は本線に並ぶところまで
             MeshGen.Extrude("EntryWallR", root, E, 0f, E.SAtZ(318f), RampWall, RampWall, barrier, concrete, true, true);
             // 左の壁は加速車線の終わりで本線側へ寄せて閉じる
-            float eTaper = E.SAtZ(MergeTaperZ);
             MeshGen.Extrude("EntryWallL", root, E, 0f, eTaper, -RampWall, -RampWall, barrier, concrete, true, true);
             MeshGen.Extrude("EntryWallL", root, E, eTaper, eLen, -RampWall, 2.95f, barrier, concrete, true, true);
             EndCap(root, E, 1f, -RampHalf, RampHalf, concrete);
@@ -273,10 +277,13 @@ namespace DekotoraLegend
             float xOpen = X.SAtZ(ExitOpenZ);
             float xEnd = X.SAtZ(TownBuilder.StartZ);
             float xFoot = X.SAtZ(RampFootZ);
-            MeshGen.Strip("Exit", root, X, xOpen, xEnd, -RampHalf, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
             float xFlat = X.SAtZ(2440f);
-            MeshGen.Extrude("ExitDeck", root, X, xOpen, xFlat, 0f, 0f, MeshGen.DeckProfile(-3.7f, 3.4f, 1.1f), deck, false, false, -0.02f, 6f);
             float xTaperEnd = X.SAtZ(ExitTaperEndZ);
+            // 減速車線の始まりは、左の壁（本線の端から斜めに開く）に合わせて路面と桁を細くする（入口と同じ理由）
+            MeshGen.Strip("Exit", root, X, xOpen, xTaperEnd, TaperEdge, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
+            MeshGen.Strip("Exit", root, X, xTaperEnd, xEnd, -RampHalf, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
+            TaperDeck(root, X, xOpen, xTaperEnd, TaperEdge - 0.45f, -3.7f, deck);
+            MeshGen.Extrude("ExitDeck", root, X, xTaperEnd, xFlat, 0f, 0f, MeshGen.DeckProfile(-3.7f, 3.4f, 1.1f), deck, false, false, -0.02f, 6f);
             MeshGen.Extrude("ExitWallL", root, X, xOpen, xTaperEnd, 2.95f, -RampWall, barrier, concrete, true, true);
             MeshGen.Extrude("ExitWallL", root, X, xTaperEnd, xFoot, -RampWall, -RampWall, barrier, concrete, true, true);
             MeshGen.Extrude("ExitWallR", root, X, X.SAtZ(ExitGoreZ), xFoot, RampWall, RampWall, barrier, concrete, true, true);
@@ -461,6 +468,50 @@ namespace DekotoraLegend
             bt.Log(root);
             return info;
         }
+
+        /// <summary>加速車線の終わり・減速車線の始まりで、左の壁が寄る横位置（壁の中心 2.95 の少し内側）。</summary>
+        const float TaperEdge = 2.65f;
+
+        /// <summary>左の端が leftStart → leftEnd と変わる桁（右の端は 3.4 のまま）。短く刻んで、少しずつ幅の違う断面を並べる。</summary>
+        static void TaperDeck(Transform root, RoadPath path, float s0, float s1, float leftStart, float leftEnd, Material mat)
+        {
+            const int pieces = 8;
+            for (int i = 0; i < pieces; i++)
+            {
+                float a = Mathf.Lerp(s0, s1, (float)i / pieces), b = Mathf.Lerp(s0, s1, (float)(i + 1) / pieces);
+                float l = Mathf.Min(Mathf.Lerp(leftStart, leftEnd, (i + 0.5f) / pieces), 3.4f - 0.6f);
+                // 幅が狭い所は、面取りのない四角い断面にする（面取りの分より狭いと断面が裏返る）
+                Vector2[] profile = 3.4f - l >= 2.6f ? MeshGen.DeckProfile(l, 3.4f, 1.1f)
+                    : new[] { new Vector2(3.4f, 0f), new Vector2(3.4f, -0.66f), new Vector2(l, -0.66f), new Vector2(l, 0f) };
+                MeshGen.Extrude("RampDeckTaper", root, path, a, b, 0f, 0f, profile, mat, false, false, -0.02f, 3f);
+            }
+        }
+
+        /// <summary>
+        /// 建物の敷地（中心 center・向き yaw・横幅 w・奥行き d）が、高速の本線（対向車線を含む）・入口・出口の道路にかかるか。
+        /// 壁・標識・建物の看板のはみ出しの分、margin だけ広めに調べる。出口は地面に降りきる所まで（その先は下道）。
+        /// </summary>
+        internal static bool HitsHighway(Vector3 center, float yaw, float w, float d, float margin = 2.5f)
+        {
+            if (mainPath == null) return false;
+            Quaternion q = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 ax = q * Vector3.right, az = q * Vector3.forward;
+            float hw = w * 0.5f + margin, hd = d * 0.5f + margin;
+            int nx = Mathf.Max(2, Mathf.CeilToInt(hw * 2f / 3f)), nz = Mathf.Max(2, Mathf.CeilToInt(hd * 2f / 3f));
+            float exitS0 = exitPath.SAtZ(ExitOpenZ), exitS1 = exitPath.SAtZ(TownBuilder.StartZ);
+            for (int i = 0; i <= nx; i++)
+                for (int j = 0; j <= nz; j++)
+                {
+                    Vector3 p = center + ax * Mathf.Lerp(-hw, hw, (float)i / nx) + az * Mathf.Lerp(-hd, hd, (float)j / nz);
+                    if (mainPath.Covers(p, -7.7f, OppOuter + 0.6f)) return true;
+                    if (entryPath.Covers(p, -RampWall - 0.3f, RampWall + 0.3f)) return true;
+                    if (exitPath.Covers(p, -RampWall - 0.3f, RampWall + 0.3f, exitS0, exitS1)) return true;
+                }
+            return false;
+        }
+
+        /// <summary>道路にかかって建てなかった建物の数（確かめ用にログへ出す）。</summary>
+        internal static int SkippedBuildings;
 
         static Vector3[] Line(RoadPath path, float s0, float s1, float lateral)
         {
@@ -737,7 +788,15 @@ namespace DekotoraLegend
             // 漁港（高架の東、I1 の先）には建てない。乱数の並びは変えないよう、決めてから捨てる
             if (where.x > 186f && where.z > 2525f && where.z < 2735f) return;
             Vector3 basePos = new Vector3(where.x, -0.4f, where.z);
-            BuildingGen.Build(city, basePos, yaw + (float)(rng.NextDouble() - 0.5) * 8f, w, d, hgt, roadSide, row == 0, rng, pal);
+            float by = yaw + (float)(rng.NextDouble() - 0.5) * 8f;
+            // 高速（本線・入口・出口）にかかる所には建てない（高架を建物が突き抜けないように）
+            if (HitsHighway(basePos, by, w, d))
+            {
+                SkippedBuildings++;
+                Debug.Log("[CourseBuilder] 高速にかかるので建物を置かなかった：" + basePos.ToString("F0"));
+                return;
+            }
+            BuildingGen.Build(city, basePos, by, w, d, hgt, roadSide, row == 0, rng, pal);
         }
 
         /// <summary>工事区間の手前で右車線へ寄り、過ぎたら元の車線へ戻る横位置。</summary>

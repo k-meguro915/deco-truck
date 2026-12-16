@@ -5,7 +5,10 @@ namespace DekotoraLegend
     /// <summary>
     /// エンジン音（プログラムで作った仮の音）と BGM（カーステレオのカセット）。
     /// カセットは Resources/DekotoraBGM と Resources/Cassette の中の曲（mp3 / wav、名前順）。
-    /// M キーで次のカセット → 最後の次は止める → また最初から。曲名は NowPlaying で知らせる。
+    /// M キー（パッドは十字キー右）で「ランダム → 1曲目 → 2曲目 → … → 止める → ランダム」と切り替える。
+    ///   ・ランダム：曲が終わるたびに、別の曲をランダムに流す
+    ///   ・曲を選んだとき：その曲をくり返す
+    /// 選んだものは PlayerPrefs に覚えておき、次の走行でも同じにする。曲名は NowPlaying で知らせる。
     /// </summary>
     public class EngineAudio : MonoBehaviour
     {
@@ -14,7 +17,12 @@ namespace DekotoraLegend
         AudioSource engine;
         AudioSource bgm;
         readonly System.Collections.Generic.List<AudioClip> tapes = new System.Collections.Generic.List<AudioClip>();
-        int tape;                       // 今のカセット（-1 で停止中）
+
+        const int Shuffle = -1;         // ランダム
+        int mode = Shuffle;             // -1：ランダム、0〜：その曲をくり返す、tapes.Count：止める
+        int lastTape = -1;              // ランダムで最後に流した曲（続けて同じ曲にしない）
+        bool waitingNext;               // ランダムで、今の曲が終わるのを待っている
+        const string PrefKey = "DekotoraLegend.Cassette";
 
         /// <summary>カセットを替えたとき（曲名。止めたときは空）。</summary>
         public static System.Action<string> NowPlaying;
@@ -35,31 +43,68 @@ namespace DekotoraLegend
             AudioClip[] more = Resources.LoadAll<AudioClip>("Cassette");
             System.Array.Sort(more, (a, b) => string.CompareOrdinal(a.name, b.name));
             tapes.AddRange(more);
-            if (tapes.Count > 0)
-            {
-                bgm = gameObject.AddComponent<AudioSource>();
-                bgm.clip = tapes[0];
-                bgm.loop = true;
-                bgm.volume = 0.45f;
-                bgm.spatialBlend = 0f;
-                bgm.Play();
-                tape = 0;
-            }
+            if (tapes.Count == 0) return;
+
+            bgm = gameObject.AddComponent<AudioSource>();
+            bgm.volume = 0.45f;
+            bgm.spatialBlend = 0f;
+            mode = LoadMode();
+            ApplyMode();
+        }
+
+        /// <summary>覚えておいた選び方（曲は名前で覚えるので、曲を足しても入れ替えても大丈夫）。</summary>
+        int LoadMode()
+        {
+            string saved = PlayerPrefs.GetString(PrefKey, "random");
+            if (saved == "off") return tapes.Count;
+            for (int i = 0; i < tapes.Count; i++) if (tapes[i].name == saved) return i;
+            return Shuffle;
+        }
+
+        void SaveMode()
+        {
+            PlayerPrefs.SetString(PrefKey, mode == Shuffle ? "random" : mode >= tapes.Count ? "off" : tapes[mode].name);
+            PlayerPrefs.Save();
         }
 
         void NextTape()
         {
-            tape++;
-            if (tape >= tapes.Count) tape = -1;
-            if (tape < 0)
+            mode++;
+            if (mode > tapes.Count) mode = Shuffle;   // 止める → ランダムへ戻る
+            SaveMode();
+            ApplyMode();
+        }
+
+        void ApplyMode()
+        {
+            waitingNext = false;
+            if (mode >= tapes.Count)
             {
                 bgm.Stop();
                 if (NowPlaying != null) NowPlaying("");
                 return;
             }
-            bgm.clip = tapes[tape];
+            if (mode == Shuffle) { PlayRandom(); return; }
+            bgm.clip = tapes[mode];
+            bgm.loop = true;
             bgm.Play();
-            if (NowPlaying != null) NowPlaying(TapeName(tapes[tape]));
+            if (NowPlaying != null) NowPlaying(TapeName(tapes[mode]) + "（くり返し）");
+        }
+
+        void PlayRandom()
+        {
+            int pick = 0;
+            if (tapes.Count > 1)
+            {
+                pick = Random.Range(0, tapes.Count - 1);
+                if (pick >= lastTape && lastTape >= 0) pick++;   // 直前の曲は飛ばす
+            }
+            lastTape = pick;
+            bgm.clip = tapes[pick];
+            bgm.loop = false;
+            bgm.Play();
+            waitingNext = true;
+            if (NowPlaying != null) NowPlaying("ランダム ─ " + TapeName(tapes[pick]));
         }
 
         static string TapeName(AudioClip c)
@@ -95,6 +140,8 @@ namespace DekotoraLegend
         void Update()
         {
             if (GameInput.MusicPressed && bgm != null) NextTape();
+            // ランダムのとき、曲が最後まで流れたら次の曲へ（一時停止中は位置が 0 に戻らないので進まない）
+            if (waitingNext && bgm != null && !bgm.isPlaying && bgm.timeSamples == 0) PlayRandom();
 
             if (truck == null || engine == null) return;
             bool driving = truck.ControlEnabled || truck.ReplayDriven;

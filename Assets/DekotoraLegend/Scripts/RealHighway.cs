@@ -725,19 +725,28 @@ namespace DekotoraLegend
 
             Vector2[] barrier = MeshGen.BarrierProfile();
 
-            // 分かれ目（ゼブラゾーン）：本線とランプの間も走れる面にしておく（はみ出しても落ちないように）
+            // 分かれ目（ゼブラゾーン）：本線とランプの間も走れる面にしておく（はみ出しても落ちないように）。
+            // ランプと本線のすき間が狭くなった所（GoreGap 以下）からだけ敷き、そこまではランプの本線側の壁を延ばす。
+            // （前は合流の 170m 手前から敷いていて、壁の外に広い板が浮き、高速の横に要らない地面があるように見えた）
+            const float GoreGap = 7f;
+            Func<float, float> gapIn = s => sideA < 0 ? leftBase(s) - (eLat(s) + AuxHalf) : (eLat(s) - AuxHalf) - rightBase(s);
+            Func<float, float> gapOut = s => sideB < 0 ? leftBase(s) - (xLat(s) + AuxHalf) : (xLat(s) - AuxHalf) - rightBase(s);
+            float goreA = sA - 125f;    // 入口：ゼブラの始まり（＝ランプの本線側の壁の終わり）
+            for (float s = Mathf.Max(0f, sA - 125f); s < sA; s += 1f) { goreA = s; if (gapIn(s) < GoreGap) break; }
+            float goreB = sB + 125f;    // 出口：ゼブラの終わり（＝ランプの本線側の壁の始まり）
+            for (float s = Mathf.Min(M.Length, sB + 125f); s > sB; s -= 1f) { goreB = s; if (gapOut(s) < GoreGap) break; }
             {
                 Transform t = new GameObject("Gore").transform;
                 t.SetParent(root, false);
                 Material gore = Prim.Mat(new Color(0.11f, 0.11f, 0.12f), 0f, 0f, 0.3f);
                 if (sideA < 0)
-                    StripF("GoreIn", t, M, Mathf.Max(0f, sA - 170f), sA, s => eLat(s) + AuxHalf - 0.2f, s => leftBase(s) + 0.05f, s => -0.03f, 20f, gore, true);
+                    StripF("GoreIn", t, M, Mathf.Max(0f, goreA), sA, s => eLat(s) + AuxHalf - 0.2f, s => leftBase(s) + 0.05f, s => -0.03f, 20f, gore, true);
                 else
-                    StripF("GoreIn", t, M, Mathf.Max(0f, sA - 170f), sA, s => rightBase(s) - 0.05f, s => eLat(s) - AuxHalf + 0.2f, s => -0.03f, 20f, gore, true);
+                    StripF("GoreIn", t, M, Mathf.Max(0f, goreA), sA, s => rightBase(s) - 0.05f, s => eLat(s) - AuxHalf + 0.2f, s => -0.03f, 20f, gore, true);
                 if (sideB < 0)
-                    StripF("GoreOut", t, M, sB, Mathf.Min(M.Length, sB + 170f), s => xLat(s) + AuxHalf - 0.2f, s => leftBase(s) + 0.05f, s => -0.03f, 20f, gore, true);
+                    StripF("GoreOut", t, M, sB, Mathf.Min(M.Length, goreB), s => xLat(s) + AuxHalf - 0.2f, s => leftBase(s) + 0.05f, s => -0.03f, 20f, gore, true);
                 else
-                    StripF("GoreOut", t, M, sB, Mathf.Min(M.Length, sB + 170f), s => rightBase(s) - 0.05f, s => xLat(s) - AuxHalf + 0.2f, s => -0.03f, 20f, gore, true);
+                    StripF("GoreOut", t, M, sB, Mathf.Min(M.Length, goreB), s => rightBase(s) - 0.05f, s => xLat(s) - AuxHalf + 0.2f, s => -0.03f, 20f, gore, true);
             }
 
             // SA・PA
@@ -762,7 +771,7 @@ namespace DekotoraLegend
                 ExtrudeF("EntryDeck", t, E, eFoot, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
                 // 外側の壁は最後まで、本線側の壁は分かれ目まで（一般道の区間には壁を作らない）
                 ExtrudeF("EntryWallOut", t, E, eFoot, E.Length, es => sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
-                float eGore = Mathf.Max(eFoot + 1f, (sA - 125f - eS0) * E.Length / Mathf.Max(1f, sA - eS0));
+                float eGore = Mathf.Max(eFoot + 1f, (goreA - eS0) * E.Length / Mathf.Max(1f, sA - eS0));
                 ExtrudeF("EntryWallIn", t, E, eFoot, eGore, es => -sideA * (eHalf(es) + 0.3f), barrier, concrete, true, true);
                 if (ePre <= 1f) EndCap(t, E, 1f, -3.2f, 3.2f, concrete);
                 // 料金所はランプの上がり口。スタートはその少し手前
@@ -778,7 +787,7 @@ namespace DekotoraLegend
                 StripF("Exit", t, X, 0f, X.Length, xs => -xHalf(xs), xs => xHalf(xs), xs => 0f, 20f, rampRoad, true);
                 ExtrudeF("ExitDeck", t, X, 0f, xFoot, xs => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
                 ExtrudeF("ExitWallOut", t, X, 0f, xFoot - 30f, xs => sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
-                float xGore = 125f * X.Length / (xEnd - sB);
+                float xGore = (goreB - sB) * X.Length / (xEnd - sB);
                 ExtrudeF("ExitWallIn", t, X, xGore, xFoot - 30f, xs => -sideB * (xHalf(xs) + 0.3f), barrier, concrete, true, true);
                 // 下りきった所に料金所。その先は一般道（はみ出しても落ちないよう、道の幅で走れる面を敷く）
                 {
@@ -4603,19 +4612,34 @@ namespace DekotoraLegend
         /// <summary>建物の位置を走る道に対して測り、道路・ランプにかからないか調べる（LOD2 用）。</summary>
         const float NearStep = 2f;
         static Vector2[] nearPts;
-        /// <summary>s0 の前後 40m で、点 c にいちばん近い道の位置（先に計算した点の列から探す）。</summary>
+        /// <summary>
+        /// 点 c にいちばん近い道の位置（先に計算した点の列から探す）。まず s0 の前後 40m を探し、
+        /// いちばん近いのが探した範囲の端なら、本当はもっと先（手前）が近いので、前後 1500m に広げて探し直す。
+        /// （データの位置の見当と縮めた道がずれている所で、範囲の端を「いちばん近い」としてしまうと、
+        ///   道の上の建物を道から離れていると見なして置いてしまい、家が高速の路面を突き抜けていた）
+        /// </summary>
         static float NearestS(float s0, Vector3 c, float L)
         {
+            bool edge;
+            float s = NearestIn(s0, c, L, 40f, out edge);
+            if (edge) s = NearestIn(s0, c, L, 1500f, out edge);
+            return s;
+        }
+
+        static float NearestIn(float s0, Vector3 c, float L, float win, out bool edge)
+        {
             int n = nearPts.Length;
-            int i0 = Mathf.Clamp(Mathf.FloorToInt((s0 - 40f) / NearStep), 0, n - 1);
-            int i1 = Mathf.Clamp(Mathf.CeilToInt((s0 + 40f) / NearStep), 0, n - 1);
+            int i0 = Mathf.Clamp(Mathf.FloorToInt((s0 - win) / NearStep), 0, n - 1);
+            int i1 = Mathf.Clamp(Mathf.CeilToInt((s0 + win) / NearStep), 0, n - 1);
             float best = float.MaxValue, s = Mathf.Clamp(s0, 0f, L);
+            int bi = i0;
             for (int i = i0; i <= i1; i++)
             {
                 float dx = nearPts[i].x - c.x, dz = nearPts[i].y - c.z;
                 float d = dx * dx + dz * dz;
-                if (d < best) { best = d; s = Mathf.Min(i * NearStep, L); }
+                if (d < best) { best = d; s = Mathf.Min(i * NearStep, L); bi = i; }
             }
+            edge = (bi == i0 && i0 > 0) || (bi == i1 && i1 < n - 1);
             return s;
         }
 
@@ -4897,6 +4921,32 @@ namespace DekotoraLegend
                 }
                 return n;
             };
+            // 格子（道に沿った距離 s と横 lat）は道に沿って曲がるので、カーブの内側の遠いマスは、
+            // 道の別の場所（もっと先や手前）の上に重なることがある。実際の位置からいちばん近い道の位置を
+            // 探し直して、そこで道路にかからないかも調べる（かかると、家が高速の路面を突き抜けて見える）
+            int nNear = nearPts.Length;
+            Func<float, float, bool> onRoadElsewhere = (s, lat) =>
+            {
+                Vector3 p = M.Point(s, lat);
+                float win = Mathf.Abs(lat) + 80f;
+                int i0 = Mathf.Clamp(Mathf.FloorToInt((s - win) / NearStep), 0, nNear - 1);
+                int i1 = Mathf.Clamp(Mathf.CeilToInt((s + win) / NearStep), 0, nNear - 1);
+                float best = float.MaxValue, s2 = s;
+                for (int k = i0; k <= i1; k++)
+                {
+                    float dx = nearPts[k].x - p.x, dz = nearPts[k].y - p.z;
+                    float d = dx * dx + dz * dz;
+                    if (d < best) { best = d; s2 = Mathf.Min(k * NearStep, L); }
+                }
+                if (Mathf.Abs(s2 - s) < 8f) return false;   // 格子のとおりの所がいちばん近い
+                Vector3 pos, tan, rgt;
+                M.Sample(s2, out pos, out tan, out rgt);
+                rgt.y = 0f; rgt.Normalize();
+                float lat2 = Vector3.Dot(new Vector3(p.x - pos.x, 0f, p.z - pos.z), rgt);
+                return blocked(s2, lat2, 2.5f);
+            };
+            int wrapped = 0;
+
             System.Random rng = new System.Random(20261207);
             int made = 0;
             for (int i = 0; i < ns; i++)
@@ -4943,6 +4993,18 @@ namespace DekotoraLegend
                         if (!fit) { if (w > 3) w--; else if (dep > 3) dep--; else break; }
                     }
                     if (!fit) continue;
+                    {
+                        float fs = sMin + (i + w * 0.5f) * C, fl = -LatMax + (j + dep * 0.5f) * C;
+                        float hs = w * C * 0.5f + 1f, hl = dep * C * 0.5f + 1f;
+                        if (onRoadElsewhere(fs, fl) || onRoadElsewhere(fs - hs, fl - hl) || onRoadElsewhere(fs + hs, fl - hl)
+                            || onRoadElsewhere(fs - hs, fl + hl) || onRoadElsewhere(fs + hs, fl + hl))
+                        {
+                            for (int a = i; a < i + w; a++)
+                                for (int b = j; b < j + dep; b++) occ[a * nl + b] = 2;
+                            wrapped++;
+                            continue;
+                        }
+                    }
                     // 埋めた所と、その周りの細い路地（1 マス = 3m）
                     for (int a = i - 1; a <= i + w; a++)
                         for (int b = j - 1; b <= j + dep; b++)
@@ -4957,6 +5019,7 @@ namespace DekotoraLegend
                 }
             }
             fills.Sort((p, q) => p.s.CompareTo(q.s));
+            if (wrapped > 0) Debug.Log("[PLATEAU] カーブの内側で道路の上に重なるので、すき間の建物を " + wrapped + " 棟置かなかった");
 
             // ---- 電柱の列：建物に沿った路地を、前後方向・左右方向に探して 30m おきに立てる ----
             bool[] usedS = new bool[ns * nl], usedL = new bool[ns * nl];

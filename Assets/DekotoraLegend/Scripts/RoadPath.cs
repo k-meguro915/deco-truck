@@ -122,5 +122,41 @@ namespace DekotoraLegend
             }
             return result;
         }
+
+        /// <summary>
+        /// 地点 p（高さは見ない）が、この道の横 lmin〜lmax（右がプラス）・距離 s0〜s1 の帯の上にあるか。
+        /// 建物が道路にかからないかを調べるのに使う。近い点はまず10点おきに探してから細かく探す。
+        /// </summary>
+        public bool Covers(Vector3 p, float lmin, float lmax, float s0 = 0f, float s1 = float.MaxValue)
+        {
+            int n = points.Count;
+            if (n < 2) return false;
+            int best = 0;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < n; i += 10)
+            {
+                float dx = points[i].x - p.x, dz = points[i].z - p.z;
+                float d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            int lo = Mathf.Max(0, best - 12), hi = Mathf.Min(n - 1, best + 12);
+            for (int i = lo; i <= hi; i++)
+            {
+                float dx = points[i].x - p.x, dz = points[i].z - p.z;
+                float d = dx * dx + dz * dz;
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            if (dist[best] < s0 - 2f || dist[best] > s1 + 2f) return false;
+            Vector3 t = tangents[best];
+            t.y = 0f;
+            if (t.sqrMagnitude < 1e-6f) return false;
+            t.Normalize();
+            Vector3 local = p - points[best];
+            local.y = 0f;
+            float along = Vector3.Dot(local, t);
+            if ((best == 0 && along < -2f) || (best == n - 1 && along > 2f)) return false;   // 道の端より先
+            float lateral = Vector3.Dot(local, new Vector3(t.z, 0f, -t.x));
+            return lateral >= lmin && lateral <= lmax;
+        }
     }
 }

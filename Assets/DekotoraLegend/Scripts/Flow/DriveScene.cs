@@ -54,6 +54,8 @@ namespace DekotoraLegend
         [SerializeField] UnityEngine.UI.RawImage naviMap;
         [Tooltip("地図の下の到着情報の帯（配送先までの距離・納期までの残り）")]
         [SerializeField] NaviArrivalBar naviArrival;
+        [Tooltip("運転席の視点のときだけ出す、速度・距離・納期の帯")]
+        [SerializeField] CabinHud cabinHud;
         [SerializeField] GameObject cuePanel;
         [SerializeField] Text cueArrowText;
         [SerializeField] Text cueText;
@@ -674,6 +676,13 @@ namespace DekotoraLegend
             // ナビ（右上の地図は追従視点のときだけ。運転席視点では車内のナビ画面を見る）
             SetActive(naviFrame, driving && !cabin);
             if (naviArrival != null && driving && !cabin) naviArrival.Show(remainingDistance, remain);
+            // 運転席の視点：ナビと計器を隠すので、速度・距離・納期だけを下の真ん中に出す
+            if (cabinHud != null)
+            {
+                bool showCab = driving && cabin;
+                SetActive(cabinHud.gameObject, showCab);
+                if (showCab) cabinHud.Show(truck.SpeedKmh, remainingDistance, remain);
+            }
             UpdateCue(driving);
 
             // 操作説明：運転席の視点では、前が見えるよう切り替えてから数秒だけ出す
