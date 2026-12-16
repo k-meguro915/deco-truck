@@ -42,7 +42,11 @@ public static class GarageDecorBuilder
         }
     }
 
-    static void Build(Scene scene)
+    /// <summary>作り込み（GarageDecor）がもう置いてあるか。</summary>
+    public static bool Has(Scene scene) { return UiFactory.FindRoot(scene, RootName) != null; }
+
+    /// <summary>作り込みを置き直す（前のものは消す）。保存は呼ぶ側で。</summary>
+    public static void Build(Scene scene)
     {
         // 前に置いたものと、作ったアセットを消す
         GameObject old = UiFactory.FindRoot(scene, RootName);

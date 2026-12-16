@@ -96,6 +96,15 @@ namespace DekotoraLegend
             return a != null && b != null ? a + " → " + b : null;
         }
 
+        /// <summary>長距離便の高速料金（大型車・ETC。円）。長距離便でないか、区間が読めなければ 0。</summary>
+        public static int Toll(JobDef j)
+        {
+            if (j == null || !j.highway) return 0;
+            HighwayRoute r = HighwayRoute.Load(j.highwayRoute);
+            if (Problem(r, j.fromJoint, j.toJoint) != null) return 0;
+            return RealHighwayBuilder.TollYen(r, j.fromJoint, j.toJoint);
+        }
+
         /// <summary>
         /// 依頼に長距離便の中身（路線・IC の番号・届け先の表示・距離）を入れる。走れない区間なら false（依頼はそのまま）。
         /// </summary>

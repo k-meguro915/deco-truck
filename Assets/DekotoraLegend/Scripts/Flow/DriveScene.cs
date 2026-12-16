@@ -365,6 +365,7 @@ namespace DekotoraLegend
             AudioListener.pause = false;
             TruckController.FuelScale = 1f;   // 高速の燃費の倍率を残さない
             TrafficSignal.ClockOverride = float.NaN;   // リプレイの途中で抜けても、信号の時計を戻す
+            if (TollBar.Passed == (System.Action<bool>)OnTollPassed) TollBar.Passed = null;
         }
 
         void Finish(bool delivered, string failReason)
@@ -372,9 +373,10 @@ namespace DekotoraLegend
             recorder.Stop();
             signals.ResetAll();
             navi.Active = false;
+            if (delivered && hw != null && tollPaid == 0) OnTollPassed(true);   // 高速のまま納品したときも精算する
             result = delivered
-                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity)
-                : JobSettlement.Failed(state, job, failReason);
+                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, tollPaid)
+                : JobSettlement.Failed(state, job, failReason, tollPaid);
             gm.LastResult = result;
             if (recorder.Data != null)
             {

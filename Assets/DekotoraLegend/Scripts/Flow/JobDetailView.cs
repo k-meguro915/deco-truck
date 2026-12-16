@@ -66,7 +66,8 @@ namespace DekotoraLegend
             string route = HighwayJobs.RouteLine(j);     // 長距離便は「東京IC → 名古屋IC」
             if (destText != null) destText.text = (route ?? dest)
                 + (string.IsNullOrEmpty(place) ? "" : (compact ? "　" : "\n") + "<size=19><color=#ccd1e0>" + place + "</color></size>")
-                + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "");
+                + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "")
+                + TollNote(j);
             if (cargoText != null) cargoText.text = j.cargoName;
 
             if (weightText != null) weightText.text = (j.cargoKg / 1000f).ToString("F1") + "t";
@@ -92,6 +93,13 @@ namespace DekotoraLegend
             JobGenerator.Lock l = JobGenerator.LockOf(j, s);
             if (lockedText != null) lockedText.text = locked ? l.detail : "";
             if (lockFill != null) lockFill.anchorMax = new Vector2(l.progress, 1f);
+        }
+
+        /// <summary>長距離便の高速料金の見込み（出口の料金所で所持金から引かれる）。</summary>
+        static string TollNote(JobDef j)
+        {
+            int toll = HighwayJobs.Toll(j);
+            return toll > 0 ? "<size=19><color=#ccd1e0>　高速料金 約" + FlowUI.Yen(toll) + "（ETC）</color></size>" : "";
         }
     }
 }

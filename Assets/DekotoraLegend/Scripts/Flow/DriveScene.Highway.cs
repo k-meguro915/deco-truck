@@ -20,6 +20,7 @@ namespace DekotoraLegend
         RealHighwayBuilder.RestStop autoRest;      // 自動運転で立ち寄っている SA・PA
         bool autoRestDone;
         DestinationData townAfter;                  // IC を降りた後に走る町の届け先（無ければ null）
+        int tollPaid;                               // 出口の料金所で精算した高速料金（円）
 
         /// <summary>町のコースを覚えておく（高速から町へ移るときに戻すため）。</summary>
         void RememberTown()
@@ -45,6 +46,8 @@ namespace DekotoraLegend
             Material[] rm = CourseBuilder.RoadMaterials;
             hw = RealHighwayBuilder.Build(transform, r, job.fromJoint, job.toJoint, rm[0], rm.Length > 1 ? rm[1] : rm[0]);
             hw.streamer.Truck = truck.transform;
+            tollPaid = 0;
+            TollBar.Passed = OnTollPassed;
             autoRest = null;
             course = hw.info;
             if (sceneCamera != null) sceneCamera.farClipPlane = 6000f;
@@ -53,9 +56,28 @@ namespace DekotoraLegend
             townAfter = HighwayJobs.Town(DestinationCatalog.Get(job.destinationId));
         }
 
+        /// <summary>
+        /// 料金所の ETC バーを通ったとき。入口では知らせるだけ、出口で高速料金を所持金から引く（1 便に 1 回）。
+        /// 引いた額は結果の精算に「高速料金」として出る。
+        /// </summary>
+        void OnTollPassed(bool exit)
+        {
+            if (phase != Phase.Driving || hw == null) return;
+            if (!exit)
+            {
+                ShowToast("ETC　ピンポーン　高速に入った（料金は出口の料金所で精算）");
+                return;
+            }
+            if (tollPaid > 0 || hw.tollYen <= 0) return;
+            tollPaid = hw.tollYen;
+            state.money -= tollPaid;
+            ShowToast("ETC　高速料金 " + FlowUI.Yen(tollPaid) + " を精算した");
+        }
+
         /// <summary>IC を降りた先で、高速を片づけて町へ移る。下道の入口に置き直し、町の届け先の道筋で続きを走る。</summary>
         void GoToTown()
         {
+            if (tollPaid == 0) OnTollPassed(true);   // 出口のバーの脇を抜けても、高速を降りたら精算する
             DestinationData town = townAfter;
             townAfter = null;
             if (hw != null && hw.root != null) DropHighway(hw.root);   // 記録中なら、リプレイのために隠して残す

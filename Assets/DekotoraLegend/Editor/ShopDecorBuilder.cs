@@ -36,7 +36,17 @@ public static class ShopDecorBuilder
         }
     }
 
-    static void Build(Scene scene)
+    /// <summary>作り込み（ShopDecor）がもう置いてあるか（ショールームの下も探す）。</summary>
+    public static bool Has(Scene scene)
+    {
+        foreach (GameObject r in scene.GetRootGameObjects())
+            foreach (Transform t in r.GetComponentsInChildren<Transform>(true))
+                if (t.name == RootName) return true;
+        return false;
+    }
+
+    /// <summary>作り込みを置き直す（前のものは消す）。保存は呼ぶ側で。</summary>
+    public static void Build(Scene scene)
     {
         // 前に置いたもの（ショールームの下。前の版ではシーンの直下）を全部消す
         foreach (GameObject r in scene.GetRootGameObjects())

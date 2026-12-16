@@ -36,6 +36,14 @@ public static class NovelScreenBuilder
         Selection.activeObject = Build();
     }
 
+    /// <summary>プレハブが無ければ作る。作ったら true（本番のシーンを作るときの一括用）。</summary>
+    public static bool EnsurePrefab()
+    {
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath) != null) return false;
+        Build();
+        return true;
+    }
+
     static GameObject Build()
     {
         UiFactory.EnsureFolder(Folder);

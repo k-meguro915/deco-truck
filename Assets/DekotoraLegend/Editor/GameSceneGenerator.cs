@@ -1,7 +1,8 @@
 ﻿// 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
 // ・どれかのシーンが無いときは、エディタを開いたときに自動で作る
-// ・「シーンツール → 全体 → 本番のシーンを作る」で、足りないシーンだけ作り直し、Build Settings を並べ直す
-// ・各シーンには、そのシーンを進める部品（TitleScene など）を付けた空のオブジェクトを1つ置くだけ。中身は再生時に組み立てる
+// ・「シーンツール → 全体 → 本番のシーンを作る」で、標準アセット・共通の画面・道路の絵・全シーンの UI と作り込みを、
+//   足りない物だけまとめて作り、Build Settings を並べ直す（あるものは上書きしないので、何度押してもよい）
+// ・各シーンには、そのシーンを進める部品（TitleScene など）と、各シーンのツールと同じ UI・作り込みを置く
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -48,50 +49,147 @@ public static class GameSceneGenerator
 
     static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
 
-    [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10, "足りないシーンだけ作り直し、Build Settings を並べ直す")]
-    public static void Generate()
+    [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10,
+        "標準アセット・共通の画面・道路の絵・5 つのシーン（UI と作り込み）を、足りない物だけまとめて作る。手で直した所は消さない")]
+    public static void GenerateFromMenu() { Generate(true); }
+
+    /// <summary>エディタを開いたときの自動の作成（知らせの画面は出さない）。</summary>
+    public static void Generate() { Generate(false); }
+
+    /// <summary>
+    /// ゲームに要る物を、足りない物だけまとめて作る。何度押しても同じ形になり、あるものは上書きしない。
+    ///   1. 標準アセット：パーツ・環境プリセット・エリア・届け先・依頼・出発ICの解放表・高速の届け先（1 つも無いときだけ）・ノベルの台本（CSV から）
+    ///   2. 共通の画面と素材：ロード画面・ノベル画面のプレハブ、道路の絵（無いものだけ書き出す）
+    ///   3. シーン：無いシーンは作る。あるシーンも開いて、各シーンの「UI を作る」と同じく足りない部品だけ足す。
+    ///      車庫・ショップの作り込み（置き物）は、まだ置いていないときだけ置く（置き直しは各シーンのツールで）
+    ///   4. Build Settings を並べ直し、開いていたシーンに戻す
+    /// </summary>
+    static void Generate(bool interactive)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
         {
             Debug.LogWarning("[GameSceneGenerator] 再生中はシーンを作れません。再生を止めてからもう一度実行してください。");
             return;
         }
-        // 保存していない無題のシーンが開いていると、新しいシーンを横に開けない（Unity の決まり）。
-        // その場合は保存するか聞き、無題のままなら開いているシーンを入れ替えながら作って、あとで元に戻す
-        bool untitled = HasUntitledScene();
-        if (untitled && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
-        untitled = HasUntitledScene();
+        // シーンを順に開き直すので、開いているシーンの変更は先に保存するか聞く（やめたら何もしない）
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         SceneSetup[] setup = EditorSceneManager.GetSceneManagerSetup();
+        List<string> report = new List<string>();
+        try
+        {
+            Progress("標準アセット", 0.02f);
+            MakeData(report);
+            Progress("共通の画面と道路の絵", 0.12f);
+            MakeShared(report);
+            MakeScenes(report);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            RegisterBuildScenes();
+        }
+        finally
+        {
+            EditorUtility.ClearProgressBar();
+            RestoreScenes(setup);
+        }
+        report.Add("Build Settings：" + string.Join(" → ", GameScenes.BuildOrder));
+        string text = string.Join("\n", report);
+        Debug.Log("[GameSceneGenerator] 本番のシーンを作りました。\n" + text);
+        if (interactive) EditorUtility.DisplayDialog("本番のシーンを作る", text, "OK");
+    }
 
+    static void Progress(string what, float t) { EditorUtility.DisplayProgressBar("本番のシーンを作る", what, t); }
+
+    /// <summary>標準アセット（どれも、あるものは上書きしない）。</summary>
+    static void MakeData(List<string> report)
+    {
+        PartAssetGenerator.Generate();
+        EnvironmentAssetGenerator.Generate();
+        JobAssetGenerator.GenerateAreas();
+        JobAssetGenerator.GenerateDestinations();
+        JobAssetGenerator.Generate();
+        HighwayAssetTool.EnsureOriginTable();
+        // 高速の届け先は、1 つも無いときだけ IC から作る（手で消したものを生き返らせない）
+        bool anyHighway = false;
+        foreach (string guid in AssetDatabase.FindAssets("t:" + nameof(DestinationData), new[] { "Assets" }))
+        {
+            DestinationData d = AssetDatabase.LoadAssetAtPath<DestinationData>(AssetDatabase.GUIDToAssetPath(guid));
+            if (d != null && d.IsHighway) { anyHighway = true; break; }
+        }
+        int hw = anyHighway ? 0 : HighwayAssetTool.CreateDestinations(HighwayJobs.DefaultRoute);
+        int novels = Directory.Exists(NovelCsvTool.CsvFolder) ? NovelCsvTool.ImportAll() : 0;
+        report.Add("標準アセット：パーツ・環境プリセット・エリア・届け先・依頼の足りない物を作った"
+            + (hw > 0 ? "（高速の届け先 " + hw + " 個）" : "") + "／ノベルの台本 " + novels + " 本を CSV から読み込んだ");
+    }
+
+    /// <summary>共通の画面のプレハブと、道路の絵。</summary>
+    static void MakeShared(List<string> report)
+    {
+        List<string> made = new List<string>();
+        if (LoadingScreenBuilder.EnsurePrefab()) made.Add("ロード画面");
+        if (NovelScreenBuilder.EnsurePrefab()) made.Add("ノベル画面");
+        RoadTextureBaker.Bake(false);
+        report.Add("共通の画面：" + (made.Count > 0 ? string.Join("・", made) + " を作った" : "そろっている") + "／道路の絵：足りない物を書き出した");
+    }
+
+    /// <summary>5 つのシーンを順に開き、無ければ作り、足りない部品と作り込みを足して保存する。</summary>
+    static void MakeScenes(List<string> report)
+    {
         if (!AssetDatabase.IsValidFolder(Folder))
         {
             Directory.CreateDirectory(Folder);
             AssetDatabase.Refresh();
         }
-
-        int made = 0;
+        int i = 0;
         foreach (KeyValuePair<string, Type> kv in Controllers)
         {
-            string path = PathOf(kv.Key);
-            if (File.Exists(path)) continue;
-            // ふだんは開いているシーンを閉じずに、横に開いた新しいシーンに作って保存し、閉じる
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, untitled ? NewSceneMode.Single : NewSceneMode.Additive);
-            GameObject go = new GameObject(kv.Key);
-            SceneManager.MoveGameObjectToScene(go, scene);
-            go.AddComponent(kv.Value);
-            if (kv.Key == GameScenes.Title) TitleSceneBuilder.Build(scene);   // タイトル画面の UI も置く
-            if (kv.Key == GameScenes.Opening) OpeningSceneBuilder.Build(scene); // カメラと台本も置く
-            if (kv.Key == GameScenes.Garage) GarageSceneBuilder.Build(scene);  // 車庫の建物と画面も置く
-            if (kv.Key == GameScenes.Shop) ShopSceneBuilder.Build(scene);      // ショップの建物と画面も置く
-            if (kv.Key == GameScenes.DriveTown) DriveSceneBuilder.Build(scene); // 走行の画面なども置く
-            EditorSceneManager.SaveScene(scene, path);
-            if (!untitled) EditorSceneManager.CloseScene(scene, true);
-            made++;
+            string name = kv.Key, path = PathOf(name);
+            Progress("シーン：" + name, 0.2f + 0.75f * i++ / Controllers.Count);
+            bool isNew = !File.Exists(path);
+            Scene scene;
+            if (isNew)
+            {
+                scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                GameObject go = new GameObject(name);
+                SceneManager.MoveGameObjectToScene(go, scene);
+                go.AddComponent(kv.Value);
+            }
+            else scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+
+            bool changed = isNew;
+            List<string> parts = new List<string>();
+            if (name == GameScenes.Title) changed |= TitleSceneBuilder.Build(scene);
+            if (name == GameScenes.Opening) { OpeningSceneBuilder.Build(scene); changed = true; }
+            if (name == GameScenes.Garage)
+            {
+                changed |= GarageSceneBuilder.Build(scene);
+                if (!GarageDecorBuilder.Has(scene))
+                {
+                    Progress("シーン：" + name + "（作り込み）", 0.2f + 0.75f * (i - 0.5f) / Controllers.Count);
+                    GarageDecorBuilder.Build(scene);
+                    parts.Add("作り込みを置いた");
+                    changed = true;
+                }
+            }
+            if (name == GameScenes.Shop)
+            {
+                changed |= ShopSceneBuilder.Build(scene);
+                if (!ShopDecorBuilder.Has(scene))
+                {
+                    ShopDecorBuilder.Build(scene);
+                    parts.Add("作り込みを置いた");
+                    changed = true;
+                }
+            }
+            if (name == GameScenes.DriveTown) changed |= DriveSceneBuilder.Build(scene);
+
+            if (changed)
+            {
+                EditorSceneManager.MarkSceneDirty(scene);
+                EditorSceneManager.SaveScene(scene, path);
+            }
+            report.Add("シーン " + name + "：" + (isNew ? "作った" : changed ? "足りない部品を足した" : "そろっている")
+                + (parts.Count > 0 ? "（" + string.Join("・", parts) + "）" : ""));
         }
-        if (untitled && made > 0) RestoreScenes(setup);
-        AssetDatabase.Refresh();
-        RegisterBuildScenes();
-        Debug.Log("[GameSceneGenerator] 本番のシーンを " + made + " 個作り、Build Settings を " + string.Join(" → ", GameScenes.BuildOrder) + " の順に並べました。");
     }
 
     static bool HasUntitledScene()

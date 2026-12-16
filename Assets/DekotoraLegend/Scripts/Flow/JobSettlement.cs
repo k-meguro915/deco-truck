@@ -6,6 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 1件の配送の精算（報酬・違約金・信頼・評判）。Apply でプレイヤーの状態に反映し、結果の文を Lines に入れる。
     /// 計算は SampleScene の GameManager.FinishJob と同じ決まり（ライバルと追加便の分はまだ無い）。
+    /// 高速料金（toll）は出口の料金所で所持金から引き済みなので、ここでは引かずに行と収益にだけ入れる。
     /// </summary>
     public class JobSettlement
     {
@@ -18,7 +19,7 @@ namespace DekotoraLegend
         /// <summary>この結果のノベル（配送のあと）を車庫で流し終えたか。</summary>
         public bool storyPlayed;
 
-        public static JobSettlement Delivered(PlayerState state, JobDef job, float elapsed, float timeLimit, float cargo)
+        public static JobSettlement Delivered(PlayerState state, JobDef job, float elapsed, float timeLimit, float cargo, int toll = 0)
         {
             JobSettlement r = new JobSettlement { delivered = true, destinationId = job.destinationId };
             int popularity = state.AreaPopularity(job.areaId);   // 看板車両ボーナスは、そのエリアでの人気
@@ -39,6 +40,7 @@ namespace DekotoraLegend
             int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
 
             state.money += r.income;
+            r.income -= toll;
             // 信頼と評判は、依頼のエリアに入る（下限 0 で止まった分は数えない）
             trustDelta = state.AddTrust(job.areaId, trustDelta);
             state.AddFame(job.areaId, fameDelta);
@@ -55,6 +57,7 @@ namespace DekotoraLegend
             else if (popularity > 0) r.Lines.Add("看板車両ボーナス　なし（納期を守り、荷物80%以上で発生）");
             if (cargoLoss > 0) r.Lines.Add("<color=#ff6655>荷物の損害　-" + FlowUI.Yen(cargoLoss) + "</color>");
             if (safety > 0) r.Lines.Add("<color=#ff6655>保安コスト　-" + FlowUI.Yen(safety) + "</color>");
+            if (toll > 0) r.Lines.Add("<color=#ff6655>高速料金（ETC・出口で精算済み）　-" + FlowUI.Yen(toll) + "</color>");
             r.Lines.Add("<b>収益　" + (r.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(r.income)) + "</b>");
             r.Lines.Add("");
             r.Lines.Add(AreaCatalog.Name(job.areaId) + "の信頼　" + FlowUI.Signed(trustDelta) + "　／　評判（人気に加算）　" + FlowUI.Signed(fameDelta));
@@ -62,7 +65,7 @@ namespace DekotoraLegend
             return r;
         }
 
-        public static JobSettlement Failed(PlayerState state, JobDef job, string reason)
+        public static JobSettlement Failed(PlayerState state, JobDef job, string reason, int toll = 0)
         {
             JobSettlement r = new JobSettlement { delivered = false, destinationId = job.destinationId };
             int fine = job.penalty / 2;
@@ -77,6 +80,7 @@ namespace DekotoraLegend
                 r.income -= tow;
             }
             state.money += r.income;
+            r.income -= toll;
             // 信頼は 0 より下げない（0 未満だと、信頼 0 で受けられる最初の便まで受けられなくなり、先へ進めなくなる）
             int trustLoss = -state.AddTrust(job.areaId, -15);   // 依頼のエリアの信頼が下がる
             r.title = "配送失敗";
@@ -84,6 +88,7 @@ namespace DekotoraLegend
             r.Lines.Add("");
             r.Lines.Add("<color=#ff6655>違約金　-" + FlowUI.Yen(fine) + "</color>");
             if (safety > 0) r.Lines.Add("<color=#ff6655>保安コスト　-" + FlowUI.Yen(safety) + "</color>");
+            if (toll > 0) r.Lines.Add("<color=#ff6655>高速料金（ETC・出口で精算済み）　-" + FlowUI.Yen(toll) + "</color>");
             if (tow > 0) r.Lines.Add("<color=#ff6655>レッカー・応急修理　-" + FlowUI.Yen(tow) + "（損傷 " + Tuning.TowRepairDamage.ToString("F0") + "% まで直した）</color>");
             r.Lines.Add(AreaCatalog.Name(job.areaId) + "の信頼　-" + trustLoss);
             r.Finish(state);
