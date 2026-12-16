@@ -73,9 +73,11 @@ public static class DriveSceneBuilder
         {
             bool added = EnsureMeters(canvasGo, controller);
             added |= EnsureDigitaco(canvasGo, controller);
+            added |= EnsureDigitacoFresh(controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
+            added |= EnsureDigestButtons(canvasGo, controller);
             if (added) changed = true;
             else Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
             Selection.activeGameObject = canvasGo;
@@ -84,6 +86,7 @@ public static class DriveSceneBuilder
         {
             BuildCanvas(scene, controller);
             EnsureReplay(UiFactory.FindRoot(scene, CanvasName), controller);
+            EnsureDigestButtons(UiFactory.FindRoot(scene, CanvasName), controller);
             changed = true;
         }
 
@@ -601,6 +604,7 @@ public static class DriveSceneBuilder
         LcdText(root, "DriveName", "連続運転", 152f, 162f, 80f, 28f, 15, lcd);
         Text driveText = LcdText(root, "DriveTimeText", "0:00", 234f, 158f, 76f, 34f, 24, value);
         driveText.fontStyle = FontStyle.Bold;
+        Text freshText = BuildFreshText(root);
 
         // ---- 右：警告と「休憩しませんか」（枠の色が変わる）----
         UnityEngine.UI.Image warnBox = Box(root, "WarnBox", 314f, 60f, 134f, 44f, panel.dim, true);
@@ -617,6 +621,7 @@ public static class DriveSceneBuilder
         UiFactory.SetRefs(so, "boxes", boxes);
         UiFactory.SetRef(so, "cargoText", cargoText);
         UiFactory.SetRef(so, "strapLamp", strap);
+        UiFactory.SetRef(so, "freshText", freshText);
         UiFactory.SetRefs(so, "truckParts", parts);
         UiFactory.SetRef(so, "damageText", damageText);
         UiFactory.SetRefs(so, "cups", cups);
@@ -628,6 +633,32 @@ public static class DriveSceneBuilder
         UiFactory.SetRef(so, "led", led);
         so.ApplyModifiedPropertiesWithoutUndo();
         return panel;
+    }
+
+    /// <summary>デジタコの下の段の「鮮度」（鮮魚のときだけ文字が入る）。</summary>
+    static Text BuildFreshText(Transform root)
+    {
+        Text t = LcdText(root, "FreshText", "", 30f, 196f, 280f, 34f, 20, new Color(0.62f, 0.91f, 0.71f, 1f));
+        t.fontStyle = FontStyle.Bold;
+        return t;
+    }
+
+    /// <summary>前に作ったデジタコに「鮮度」の段が無ければ足す。足したら true。</summary>
+    static bool EnsureDigitacoFresh(DriveScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("digitaco");
+        DigitacoPanel panel = refProp != null ? refProp.objectReferenceValue as DigitacoPanel : null;
+        if (panel == null) return false;
+        SerializedObject pso = new SerializedObject(panel);
+        SerializedProperty fp = pso.FindProperty("freshText");
+        if (fp == null || fp.objectReferenceValue != null) return false;
+        Transform old = panel.transform.Find("FreshText");
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        UiFactory.SetRef(pso, "freshText", BuildFreshText(panel.transform));
+        pso.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[DriveSceneBuilder] デジタコに「鮮度」の段を足しました。");
+        return true;
     }
 
     static readonly Vector2 TopLeft = new Vector2(0f, 1f);
@@ -776,6 +807,33 @@ public static class DriveSceneBuilder
         else if (LayoutReplayTop(panel)) changed = true;
         so.ApplyModifiedPropertiesWithoutUndo();
         return changed;
+    }
+
+    /// <summary>
+    /// 結果の画面の「走行ダイジェスト」「ショーケース」ボタン（DriveScene.Extras）が無ければ、
+    /// 「リプレイを見る」の上に横並びで作る。作ったら true。
+    /// </summary>
+    static bool EnsureDigestButtons(GameObject canvasGo, DriveScene controller)
+    {
+        if (canvasGo == null) return false;
+        Transform box = canvasGo.transform.Find("ResultPanel/ResultBox");
+        if (box == null || box.Find("DigestRow") != null) return false;
+        RectTransform row = UiFactory.Child("DigestRow", box);
+        UnityEngine.UI.HorizontalLayoutGroup h = row.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        h.spacing = 16f;
+        h.childControlWidth = h.childControlHeight = true;
+        h.childForceExpandWidth = true;
+        h.childForceExpandHeight = false;
+        UnityEngine.UI.LayoutElement le = row.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+        le.preferredHeight = 56f;
+        le.flexibleHeight = 0f;
+        UnityEngine.UI.Button digest = UiFactory.Button("DigestButton", row, "走行ダイジェスト（見せ場）", 56f, 26);
+        UnityEngine.UI.Button show = UiFactory.Button("ShowcaseButton", row, "ショーケース（愛車を見せる）", 56f, 26);
+        UnityEventTools.AddPersistentListener(digest.onClick, controller.StartDigest);
+        UnityEventTools.AddPersistentListener(show.onClick, controller.StartShowcase);
+        Transform before = box.Find("ReplayButton") ?? box.Find("BackButton");
+        if (before != null) row.SetSiblingIndex(before.GetSiblingIndex());
+        return true;
     }
 
     /// <summary>

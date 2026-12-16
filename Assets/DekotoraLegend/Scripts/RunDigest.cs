@@ -312,6 +312,8 @@ namespace DekotoraLegend
             chase.Snap();
         }
 
+        readonly List<Renderer> hiddenRenderers = new List<Renderer>();
+
         void HideOthers(bool hide)
         {
             if (hide)
@@ -322,11 +324,18 @@ namespace DekotoraLegend
                         if (c != null && c.gameObject.activeSelf) { c.gameObject.SetActive(false); hidden.Add(c.gameObject); }
                 GameObject r = Rival != null ? Rival() : null;
                 if (r != null && r.activeSelf) { r.SetActive(false); hidden.Add(r); }
+                // 納品場所の緑の目印は、車を見せるときは邪魔なので見た目だけ消す（当たり判定は残す）
+                hiddenRenderers.Clear();
+                foreach (DeliveryZone z in FindObjectsByType<DeliveryZone>(FindObjectsSortMode.None))
+                    foreach (Renderer rd in z.GetComponentsInChildren<Renderer>())
+                        if (rd.enabled) { rd.enabled = false; hiddenRenderers.Add(rd); }
             }
             else
             {
                 foreach (GameObject g in hidden) if (g != null) g.SetActive(true);
                 hidden.Clear();
+                foreach (Renderer rd in hiddenRenderers) if (rd != null) rd.enabled = true;
+                hiddenRenderers.Clear();
             }
         }
 

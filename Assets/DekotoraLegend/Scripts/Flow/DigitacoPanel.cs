@@ -16,6 +16,8 @@ namespace DekotoraLegend
         public Vector3 right;        // トラックの右の向き
         public bool moving;          // 走っているか（連続運転の時間を数える）
         public bool resting;         // 休憩所で停まっているか（連続運転の時間を 0 に戻す）
+        public bool fresh;           // 鮮度のある荷物（鮮魚）か
+        public float freshness;      // 鮮度（%）。fresh のときだけ出す
     }
 
     /// <summary>
@@ -32,6 +34,8 @@ namespace DekotoraLegend
         [SerializeField] RectTransform[] boxes;      // 荷台の箱（後ろのものほど大きく傾く）
         [SerializeField] Text cargoText;
         [SerializeField] Graphic strapLamp;
+        [Tooltip("鮮度（鮮魚のときだけ出す）")]
+        [SerializeField] Text freshText;
 
         [Header("損傷")]
         [SerializeField] Graphic[] truckParts;       // トラックの絵の部品（色を変える）
@@ -77,7 +81,7 @@ namespace DekotoraLegend
         float sampleTimer = -1f;
         float warnUntil = -1f, lastBeep = -10f;
         float driveSeconds;
-        int shownCargo = -1, shownDamage = -1, shownDrive = -1;
+        int shownCargo = -1, shownDamage = -1, shownDrive = -1, shownFresh = -2;
         AudioSource beep;
 
         void Awake()
@@ -107,6 +111,12 @@ namespace DekotoraLegend
             if (cargoText != null && c != shownCargo) { shownCargo = c; cargoText.text = c + "%"; }
             if (cargoText != null) cargoText.color = v.cargo < 50f ? bad : v.cargo < 80f ? caution : lcd;
             if (strapLamp != null) strapLamp.color = v.strapped ? good : dim;
+            if (freshText != null)
+            {
+                int f = v.fresh ? Mathf.RoundToInt(v.freshness) : -1;
+                if (f != shownFresh) { shownFresh = f; freshText.text = f >= 0 ? "鮮度　" + f + "%" : ""; }
+                if (f >= 0) freshText.color = v.freshness < 50f ? bad : v.freshness < 70f ? caution : lcd;
+            }
 
             // ---- 損傷 ----
             Color tc = v.damage >= DriveMeters.EngineWarnDamage ? bad : v.damage >= 30f ? caution : good;

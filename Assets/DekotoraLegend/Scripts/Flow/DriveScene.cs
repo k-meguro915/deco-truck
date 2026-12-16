@@ -116,8 +116,8 @@ namespace DekotoraLegend
         int serviceYen;
         JobSettlement result;
 
-        const string PadHelp = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：BGM　＋：撮影モード　−：自動運転（テスト用）";
-        const string KeyHelp = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：BGM　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念　Esc：一時停止";
+        const string PadHelp = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
+        const string KeyHelp = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念　Esc：一時停止";
 
         // =====================================================================
         // 組み立て
@@ -167,6 +167,7 @@ namespace DekotoraLegend
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(watching != null ? WatchedHorn() : state.Equipped<HornPart>(PartCategory.Horn));
             SetupReplay();
+            SetupExtras();   // 一般車が譲る・ダイジェスト・ショーケースなど（DriveScene.Extras.cs）
             bt.Mark("デコの見た目・電飾・効果");
             if (job != null && job.highway) EnterHighway();   // 長距離便：町を隠して高速の区間を作る
             bt.Mark("高速の組み立て（EnterHighway）");
@@ -175,6 +176,7 @@ namespace DekotoraLegend
             NightVisuals.Setup(sceneCamera, truck.transform, transform, CourseBuilder.RoadMaterials);
             EngineAudio audio = gameObject.AddComponent<EngineAudio>();
             audio.truck = truck;
+            EngineAudio.NowPlaying = n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
 
             // 時間帯の環境プリセット（空・光・霧・映り込み・画面の仕上げ）・雨・街の明かり（雨はプリセットに重ねるので順番は自由）
             bt.Mark("ナビ・夜の見た目・音");
@@ -273,6 +275,7 @@ namespace DekotoraLegend
             rolledTimer = 0f;
             phase = Phase.Driving;
             recorder.Begin(MakeReplayHeader(), painter.Custom, course.traffic, hw != null);
+            ExtrasOnStart();
             navi.Active = true;
             cam.mode = CameraMode.Chase;
             cam.Snap();
@@ -365,6 +368,7 @@ namespace DekotoraLegend
             AudioListener.pause = false;
             TruckController.FuelScale = 1f;   // 高速の燃費の倍率を残さない
             TrafficSignal.ClockOverride = float.NaN;   // リプレイの途中で抜けても、信号の時計を戻す
+            EngineAudio.NowPlaying = null;
             if (TollBar.Passed == (System.Action<bool>)OnTollPassed) TollBar.Passed = null;
         }
 
@@ -377,6 +381,7 @@ namespace DekotoraLegend
             result = delivered
                 ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, tollPaid)
                 : JobSettlement.Failed(state, job, failReason, tollPaid);
+            ExtrasOnFinish();   // 運転マナー・鮮度・届け先での出会い
             gm.LastResult = result;
             if (recorder.Data != null)
             {
@@ -428,6 +433,7 @@ namespace DekotoraLegend
             else
             {
                 if (!stopped) { serviceText = "<color=#ffe08a>" + z.label + "：停まると休憩（疲れがとれる）</color>"; return; }
+                TalkAtRest(z);   // 顔なじみとの会話（同じ所では 1 回）
                 state.fatigue = Mathf.Max(0f, state.fatigue - 7f * Time.deltaTime);
                 serviceText = state.fatigue > 0.5f
                     ? "<color=#ffe08a>休憩中… 疲労 " + state.fatigue.ToString("F0") + "%</color>"
@@ -610,7 +616,7 @@ namespace DekotoraLegend
             SetText(blinkerText, BlinkerText());
             SetText(fuelText, Gauge("燃料", state.fuel, state.fuel < 3f, "L"));
             SetText(damageText, Gauge("車両損傷", state.damage, state.damage >= 60f, "%"));
-            SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"));
+            SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%") + FreshnessText());
             SetText(fatigueText, Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"));
             if (digitaco != null)
             {
@@ -630,6 +636,8 @@ namespace DekotoraLegend
                         right = truck.transform.right,
                         moving = truck.SpeedKmh > 1f,
                         resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
+                        fresh = RoadsideTalk.IsFresh(job),
+                        freshness = RoadsideTalk.Freshness(elapsed, job.timeLimitSec),
                     });
                 }
             }

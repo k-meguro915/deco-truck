@@ -15,18 +15,18 @@ RenderSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 10
   m_Fog: 1
-  m_FogColor: {r: 0.085, g: 0.085, b: 0.09, a: 1}
+  m_FogColor: {r: 0.06, g: 0.057, b: 0.068, a: 1}
   m_FogMode: 1
   m_FogDensity: 0.01
-  m_LinearFogStart: 10
-  m_LinearFogEnd: 150
-  m_AmbientSkyColor: {r: 0.2, g: 0.2, b: 0.21, a: 1}
-  m_AmbientEquatorColor: {r: 0.22, g: 0.21, b: 0.2, a: 1}
-  m_AmbientGroundColor: {r: 0.1, g: 0.096, b: 0.092, a: 1}
+  m_LinearFogStart: 30
+  m_LinearFogEnd: 420
+  m_AmbientSkyColor: {r: 0.075, g: 0.08, b: 0.105, a: 1}
+  m_AmbientEquatorColor: {r: 0.06, g: 0.065, b: 0.085, a: 1}
+  m_AmbientGroundColor: {r: 0.04, g: 0.04, b: 0.045, a: 1}
   m_AmbientIntensity: 1
   m_AmbientMode: 1
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 94471cc72b709d341831b984146041d6, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -37,7 +37,7 @@ RenderSettings:
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
-  m_Sun: {fileID: 0}
+  m_Sun: {fileID: 1076005532}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -7777,8 +7777,8 @@ Camera:
   m_GameObject: {fileID: 237044907}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 2
-  m_BackGroundColor: {r: 0.03, g: 0.03, b: 0.035, a: 1}
+  m_ClearFlags: 1
+  m_BackGroundColor: {r: 0.035, g: 0.04, b: 0.085, a: 1}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -10662,7 +10662,7 @@ MonoBehaviour:
   priority: 100
   blendDistance: 0
   weight: 1
-  sharedProfile: {fileID: 11400000, guid: 315670ee8b2d4f48b26987d7ee9722de, type: 2}
+  sharedProfile: {fileID: 11400000, guid: 407bc5695c875364ca7d5b2cc6b95839, type: 2}
 --- !u!4 &294236738
 Transform:
   m_ObjectHideFlags: 0
@@ -40396,7 +40396,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1076005529}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.11697778, y: -0.88302225, z: 0.32139382, w: 0.32139385}
+  m_LocalRotation: {x: 0.38791165, y: -0.27470842, z: 0.12230807, w: 0.8712638}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -40442,7 +40442,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 12
   m_Type: 1
-  m_Color: {r: 0.6, g: 0.7, b: 1, a: 1}
+  m_Color: {r: 0.7, g: 0.78, b: 1, a: 1}
   m_Intensity: 0.1
   m_Range: 10
   m_SpotAngle: 30

@@ -160,6 +160,7 @@ namespace DekotoraLegend
         public void EndReplay()
         {
             if (phase != Phase.Replay) return;
+            digesting = false;
             if (photo.Active) photo.Exit();
             replay.End();
             replay = null;
@@ -215,13 +216,17 @@ namespace DekotoraLegend
             }
 
             replay.Tick(Mathf.Min(Time.unscaledDeltaTime, 0.1f));
+            DigestTick();   // ダイジェストのときは、カットの終わりで次のカットへ
+            if (phase != Phase.Replay) return;
             if (replayView != null)
-                replayView.Show(replay.Time, replay.Duration, replay.Playing, replay.Speed, ReplayViewName(), replayCam.AdjustText,
+                replayView.Show(replay.Time, replay.Duration, replay.Playing, replay.Speed, ReplayViewName(), DigestCaption() ?? replayCam.AdjustText,
                     ReplayKeys + "\n" + ReplayViewHelp());
         }
 
         string ReplayViewName()
         {
+            string digest = DigestTitle();
+            if (digest != null) return digest;
             if (replayView01 == 0) return "追走";
             if (replayView01 == 1) return "運転席";
             return replayCam.ShotName(ReplayShots[replayView01]);

@@ -95,6 +95,46 @@ namespace DekotoraLegend
             return r;
         }
 
+        /// <summary>
+        /// 追加の精算（企画資料 第2版）：運転マナー（LaneEtiquette）・鮮魚の鮮度・届け先での出会い。
+        /// Delivered・Failed のあとに呼ぶ。行は最後の「車両損傷…」の行の前に入れる。
+        /// </summary>
+        public static void AddExtras(JobSettlement r, PlayerState state, JobDef job, float elapsed, float timeLimit, float cargo, LaneEtiquette manners)
+        {
+            if (r == null || job == null) return;
+            List<string> add = new List<string>();
+            if (r.delivered && RoadsideTalk.IsFresh(job))
+            {
+                // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
+                float late = elapsed - timeLimit;
+                float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
+                int basePay = Mathf.RoundToInt(job.reward * timeFactor);
+                float fresh = RoadsideTalk.Freshness(elapsed, timeLimit);
+                int delta = Mathf.RoundToInt(basePay * (Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f) - 1f));
+                state.money += delta;
+                r.income += delta;
+                add.Add("鮮度　" + fresh.ToString("F0") + "%" + (delta < 0 ? "　<color=#ff6655>" + FlowUI.Yen(delta) + "（鮮度で値下がり）</color>" : "　満額"));
+                // 先に書いた「収益」の行を、値下がりを入れた額に直す
+                for (int i = 0; i < r.Lines.Count; i++)
+                    if (r.Lines[i].StartsWith("<b>収益　"))
+                        r.Lines[i] = "<b>収益　" + (r.income >= 0 ? "+" : "-") + FlowUI.Yen(Mathf.Abs(r.income)) + "</b>";
+            }
+            if (manners != null && manners.Summary().Length > 0)
+            {
+                int trust = state.AddTrust(job.areaId, manners.TrustDelta);
+                int fame = state.AddFame(job.areaId, manners.FameDelta);
+                add.Add(manners.Summary() + "　（信頼 " + FlowUI.Signed(trust) + "・評判 " + FlowUI.Signed(fame) + "）");
+            }
+            if (r.delivered)
+            {
+                string meet = RoadsideTalk.Encounter(Destinations.Name(job) + Destinations.Place(job), job.cargoName, elapsed <= timeLimit, cargo);
+                if (meet.Length > 0) add.Add("<color=#ffe08a>" + meet + "</color>");
+            }
+            if (add.Count == 0) return;
+            int at = Mathf.Max(0, r.Lines.Count - 1);
+            r.Lines.InsertRange(at, add);
+        }
+
         void Finish(PlayerState state)
         {
             Lines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");

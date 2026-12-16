@@ -67,7 +67,7 @@ namespace DekotoraLegend
             if (destText != null) destText.text = (route ?? dest)
                 + (string.IsNullOrEmpty(place) ? "" : (compact ? "　" : "\n") + "<size=19><color=#ccd1e0>" + place + "</color></size>")
                 + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "")
-                + TollNote(j);
+                + TollNote(j) + DifficultyNote(j);
             if (cargoText != null) cargoText.text = j.cargoName;
 
             if (weightText != null) weightText.text = (j.cargoKg / 1000f).ToString("F1") + "t";
@@ -93,6 +93,15 @@ namespace DekotoraLegend
             JobGenerator.Lock l = JobGenerator.LockOf(j, s);
             if (lockedText != null) lockedText.text = locked ? l.detail : "";
             if (lockFill != null) lockFill.anchorMax = new Vector2(l.progress, 1f);
+        }
+
+        /// <summary>長距離便の難度★（難所 JCT と、またぐ車線の数。JctDifficulty）。</summary>
+        static string DifficultyNote(JobDef j)
+        {
+            if (j == null || !j.highway) return "";
+            HighwayRoute r = HighwayRoute.Load(j.highwayRoute);
+            if (HighwayJobs.Problem(r, j.fromJoint, j.toJoint) != null) return "";
+            return "\n<size=19>" + JctDifficulty.Describe(JctDifficulty.Evaluate(r, j.fromJoint, j.toJoint)) + "</size>";
         }
 
         /// <summary>長距離便の高速料金の見込み（出口の料金所で所持金から引かれる）。</summary>
