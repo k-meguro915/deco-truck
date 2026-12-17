@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc864698e446bb14f89f64c870db428b, type: 3}
+  m_Name: "lh_\u6771\u4EAC_\u521D\u53F0\u5357"
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
+  displayName: "\u521D\u53F0\u5357\u3078\u7CBE\u5BC6\u6A5F\u5668"
+  cargoName: "\u7CBE\u5BC6\u6A5F\u5668"
+  description: "\u9996\u90FD\u9AD83\u53F7\u3092 \u6771\u4EACIC \u304B\u3089\u4E0A\u308A\u3001\u5927\u6A4BJCT
+    \u306E\u30EB\u30FC\u30D7\u3067\u5730\u4E0B\u306E\u4E2D\u592E\u74B0\u72B6\u7DDA\uFF08\u5C71\u624B\u30C8\u30F3\u30CD\u30EB\uFF09\u3078\u4E0B\u308A\u3066
+    \u521D\u53F0\u5357\u51FA\u5165\u53E3 \u3067\u964D\u308A\u308B\u4FBF\u3002JCT
+    \u3067\u5206\u304B\u308C\u9053\u3092\u9593\u9055\u3048\u308B\u3068\u914D\u9001\u5931\u6557\u3002"
+  sortOrder: 100
+  areaId: tokyo
+  destinationId: "hw_\u521D\u53F0\u5357\u51FA\u5165\u53E3"
+  legacyDestination: 0
+  originIc: "\u6771\u4EACIC"
+  autoReward: 1
+  autoPenalty: 1
+  autoTimeLimit: 1
+  reward: 29000
+  penalty: 14500
+  cargoKg: 2200
+  fragility: 1.4
+  timeLimitSec: 952
+  requiredPopularity: 0
+  available: 1

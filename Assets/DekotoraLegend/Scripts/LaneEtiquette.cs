@@ -237,9 +237,13 @@ namespace DekotoraLegend
                 if (dj > 350f && jctAnnounced != i)
                 {
                     jctAnnounced = i;
-                    string name = c.text.Replace("　直進", "");
+                    // 案内の文は「大橋JCT　直進」か、分かれ道のある JCT は「大橋JCT　左へ（C2 新宿・品川）」
+                    int sp = c.text.IndexOf('　');
+                    string name = sp > 0 ? c.text.Substring(0, sp) : c.text;
+                    string way = sp > 0 ? c.text.Substring(sp + 1) : "直進";
                     int st = JctDifficulty.BaseOf(name);
-                    Say("500m先 " + name + "（難度 " + JctDifficulty.Stars(st) + "）：" + JctDifficulty.NoteOf(name) + "。車線はこのまま直進");
+                    Say("500m先 " + name + "（難度 " + JctDifficulty.Stars(st) + "）：" + JctDifficulty.NoteOf(name) + "。"
+                        + (way == "直進" ? "車線はこのまま直進" : way + "。分かれ道を間違えると配送失敗だ"));
                 }
                 break;
             }
