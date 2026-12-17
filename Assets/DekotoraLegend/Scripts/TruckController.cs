@@ -62,6 +62,9 @@ namespace DekotoraLegend
 
 		public bool MissedExit;
 
+		/// <summary>MissedExit になった理由（JCT の間違いなど。空なら出口の通り過ぎ）。</summary>
+		public string MissReason = "";
+
 		public bool Autopilot;
 
 		public Vector3[] AutoRoute;
@@ -1305,6 +1308,7 @@ namespace DekotoraLegend
 			hasLastVelocity = false;
 			joltGraceUntil = Time.time + 2f;
 			MissedExit = false;
+			MissReason = "";
 			Autopilot = false;
 			autoIndex = 0;
 		}
@@ -1554,9 +1558,11 @@ namespace DekotoraLegend
 			{
 				return;
 			}
-			if (other.GetComponent<MissZone>() != null)
+			MissZone miss = other.GetComponent<MissZone>();
+			if (miss != null)
 			{
 				MissedExit = true;
+				MissReason = miss.reason;
 				return;
 			}
 			BumpZone component = other.GetComponent<BumpZone>();

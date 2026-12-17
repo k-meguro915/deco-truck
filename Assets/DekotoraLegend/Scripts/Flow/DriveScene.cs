@@ -334,7 +334,7 @@ namespace DekotoraLegend
 
             if (GameInput.GiveUpPressed) { Finish(false, "配送を断念した"); return; }
             if (state.damage >= 100f) { Finish(false, "車両が大破した"); return; }
-            if (truck.MissedExit) { Finish(false, "出口を通り過ぎた。次の出口は30km先…"); return; }
+            if (truck.MissedExit) { Finish(false, MissZone.Reason(truck.MissReason)); return; }
             if (elapsed > job.timeLimitSec + 60f) { Finish(false, "大幅な遅延で受け取りを断られた"); return; }
 
             UpdateService();
