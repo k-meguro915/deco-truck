@@ -634,6 +634,7 @@ namespace DekotoraLegend
                         velocity = truck.Body.linearVelocity,
                         forward = truck.transform.forward,
                         right = truck.transform.right,
+                        braking = truck.BrakeInput > 0.05f,
                         moving = truck.SpeedKmh > 1f,
                         resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
                         fresh = RoadsideTalk.IsFresh(job),
