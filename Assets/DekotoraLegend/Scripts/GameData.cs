@@ -43,7 +43,7 @@ namespace DekotoraLegend
         public int efficiency;      // 燃費（0〜100。重さも含めた目安）
 
         /// <summary>0〜1 に直した値（画面のバー用）。</summary>
-        public float SpeedBar { get { return Mathf.InverseLerp(110f, 190f, topSpeedKmh); } }
+        public float SpeedBar { get { return Mathf.InverseLerp(90f, 160f, topSpeedKmh); } }
         public float MassBar { get { return Mathf.InverseLerp(6000f, 18000f, massKg); } }
         public float LooksBar { get { return Mathf.Clamp01(looks / 130f); } }
         public float TankBar { get { return Mathf.InverseLerp(0f, 80f, tankLiters); } }
@@ -93,7 +93,7 @@ namespace DekotoraLegend
         public const float BaseClearance = 0.30f;
 
         public const float TankLiters = 40f;         // 標準の燃料タンク（パーツで増える。実際の容量は PlayerState.TankLiters）
-        public const float BaseTopSpeedKmh = 150f;   // 標準の最高速度
+        public const float BaseTopSpeedKmh = 120f;   // 標準の最高速度（一般車は高速で 90km/h ほど）
         public const int BaseHandling = 60;          // 標準のハンドリング（空荷の素の車）
         public const float HandlingKgPerPoint = 250f; // 8t を超えた分、この重さごとにハンドリング -1
         public const int FuelPricePerLiter = 180;

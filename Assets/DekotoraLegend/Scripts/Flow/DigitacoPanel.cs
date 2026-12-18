@@ -14,6 +14,7 @@ namespace DekotoraLegend
         public Vector3 velocity;     // トラックの速さ（向きつき）
         public Vector3 forward;      // トラックの前の向き
         public Vector3 right;        // トラックの右の向き
+        public bool braking;         // ブレーキを踏んでいるか
         public bool moving;          // 走っているか（連続運転の時間を数える）
         public bool resting;         // 休憩所で停まっているか（連続運転の時間を 0 に戻す）
         public bool fresh;           // 鮮度のある荷物（鮮魚）か
@@ -25,7 +26,7 @@ namespace DekotoraLegend
     ///   ・荷物：荷台の絵（荷物が傷むほど箱が傾き、ずれる）と %、ベルトで固定しているか
     ///   ・損傷：トラックの横から見た絵（緑 → 黄 → 赤）と %
     ///   ・疲労：コーヒーカップ5つ（疲れるほど減る）と連続運転の時間（休憩所で停まると 0 に戻る）。疲れたら「休憩しませんか」
-    ///   ・警告：急ブレーキ・急加速・急ハンドル・衝撃を、警告音（ピピッ）と一緒に少しのあいだ出す（荷物が傷む前に気付けるように）
+    ///   ・警告：急ブレーキ（踏み続けた）・急ハンドル・衝撃を、警告音（ピピッ）と一緒に少しのあいだ出す（荷物が傷む前に気付けるように）
     /// 組み立ては「シーンツール → 走行（町） → UI を作る」（DriveSceneBuilder.BuildDigitaco）。
     /// </summary>
     public class DigitacoPanel : MonoBehaviour
@@ -63,14 +64,12 @@ namespace DekotoraLegend
         public Color warnOn = new Color(1f, 0.79f, 0.29f, 1f);
         public Color warnBoxOn = new Color(0.94f, 0.69f, 0.19f, 1f);
 
-        [Header("急な操作の見きわめ（m/s²）")]
-        [Tooltip("これより強く減速したら「急ブレーキ」")]
-        public float hardBrake = 4f;
-        [Tooltip("これより強く加速したら「急加速」")]
-        public float hardAccel = 3.5f;
-        [Tooltip("横にこれより強くかかったら「急ハンドル」")]
+        [Header("急な操作の見きわめ")]
+        [Tooltip("走りながらブレーキをこの秒数より長く踏み続けたら「急ブレーキ」（ボタン操作なので、強さではなく長さで見る）")]
+        public float hardBrakeHold = 2.5f;
+        [Tooltip("横にこれより強くかかったら「急ハンドル」（m/s²）")]
         public float hardTurn = 3.5f;
-        [Tooltip("これより強い揺れは「衝撃」（ぶつかったなど）")]
+        [Tooltip("これより強い揺れは「衝撃」（ぶつかったなど）（m/s²）")]
         public float impact = 12f;
         [Tooltip("警告を出しておく秒数")]
         public float warnSeconds = 2f;
@@ -80,6 +79,8 @@ namespace DekotoraLegend
         Vector3 lastVelocity;
         float sampleTimer = -1f;
         float warnUntil = -1f, lastBeep = -10f;
+        float brakeHeld;          // ブレーキを踏み続けている秒数
+        bool brakeWarned;         // この踏み込みで、もう急ブレーキを出したか
         float driveSeconds;
         int shownCargo = -1, shownDamage = -1, shownDrive = -1, shownFresh = -2;
         AudioSource beep;
@@ -155,17 +156,20 @@ namespace DekotoraLegend
             if (sampleTimer < 0f) { lastVelocity = v.velocity; sampleTimer = 0f; return; }
             sampleTimer += dt;
             if (sampleTimer < SampleSeconds) return;
-            Vector3 acc = (v.velocity - lastVelocity) / sampleTimer;
+            float sampled = sampleTimer;
+            Vector3 acc = (v.velocity - lastVelocity) / sampled;
             lastVelocity = v.velocity;
             sampleTimer = 0f;
 
-            float along = Vector3.Dot(acc, v.forward);
             float side = Mathf.Abs(Vector3.Dot(acc, v.right));
-            bool forwardMoving = Vector3.Dot(v.velocity, v.forward) > 1f;
+            bool moving = v.velocity.magnitude > 1f;
+            // 急ブレーキ：走りながらブレーキを踏み続けた長さで見る。1 回の踏み込みで 1 回だけ。離したら数え直す
+            if (v.braking && moving) brakeHeld += sampled;
+            else if (!v.braking) { brakeHeld = 0f; brakeWarned = false; }
+
             string msg = null;
             if (acc.magnitude > impact) msg = "衝撃";
-            else if (forwardMoving && along < -hardBrake) msg = "急ブレーキ";
-            else if (along > hardAccel) msg = "急加速";
+            else if (!brakeWarned && brakeHeld >= hardBrakeHold) { msg = "急ブレーキ"; brakeWarned = true; }
             else if (side > hardTurn) msg = "急ハンドル";
             if (msg == null) return;
 

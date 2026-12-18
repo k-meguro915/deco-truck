@@ -75,7 +75,14 @@ namespace DekotoraLegend
 		// ステータス（ApplyLoadout で PlayerState.Stats から入る）
 		public TruckStats Stats;
 
-		private float topSpeed = 41.7f;
+		private float topSpeed = 33.3f;
+
+		/// <summary>駆動輪 1 本あたりのトルク（N·m）。後ろの 4 輪にかける。荷物を積むと加速がはっきり鈍るくらいに。</summary>
+		private const float DriveTorque = 2900f;
+		/// <summary>空気の抵抗（N / (m/s)²）。速いほど伸びなくなる。</summary>
+		private const float AirDrag = 3.5f;
+		/// <summary>タイヤが転がる抵抗（重さに対する割合）。</summary>
+		private const float RollResistance = 0.008f;
 
 		private float powerMul = 1f;
 
@@ -176,6 +183,9 @@ namespace DekotoraLegend
 		public Rigidbody Body { get; private set; }
 
 		public float ThrottleInput { get; private set; }
+
+		/// <summary>ブレーキを踏んでいる強さ（0〜1）。走っている向きと逆にペダルを入れているとき（クリープの弱いブレーキは入れない）。</summary>
+		public float BrakeInput { get; private set; }
 
 		public float SpeedKmh => Velocity.magnitude * 3.6f;
 
@@ -1369,6 +1379,7 @@ namespace DekotoraLegend
 			float num4 = 0f;
 			float num5 = 0f;
 			ThrottleInput = 0f;
+			BrakeInput = 0f;
 			if (pedal > 0.05f)
 			{
 				if (forwardSpeed > -0.5f)
@@ -1381,6 +1392,7 @@ namespace DekotoraLegend
 				else
 				{
 					num5 = pedal;
+					BrakeInput = pedal;
 				}
 			}
 			else if (pedal < -0.05f)
@@ -1388,6 +1400,7 @@ namespace DekotoraLegend
 				if (forwardSpeed > 1f)
 				{
 					num5 = 0f - pedal;
+					BrakeInput = 0f - pedal;
 				}
 				else
 				{
@@ -1404,7 +1417,7 @@ namespace DekotoraLegend
 				num4 = 0f;
 				ThrottleInput = 0f;
 			}
-			float num8 = 5750f * num4 * num * (num4 > 0f ? powerMul : 1f);
+			float num8 = DriveTorque * num4 * num * (num4 > 0f ? powerMul : 1f);
 			for (int i = 0; i < wheels.Length; i++)
 			{
 				bool flag3 = i >= 2;
@@ -1415,6 +1428,16 @@ namespace DekotoraLegend
 					num9 = Mathf.Max(num9, 10500f);
 				}
 				wheels[i].brakeTorque = num9;
+			}
+			// 走る向きと逆に、空気の抵抗とタイヤが転がる抵抗をかける（止まりかけでは揺れないようにかけない）
+			Vector3 vel = Body.linearVelocity;
+			float sp = vel.magnitude;
+			if (sp > 0.5f)
+			{
+				bool grounded = false;
+				for (int i = 0; i < wheels.Length; i++) grounded |= wheels[i].isGrounded;
+				float resist = AirDrag * sp * sp + (grounded ? RollResistance * Body.mass * 9.81f : 0f);
+				Body.AddForce(-vel / sp * resist, ForceMode.Force);
 			}
 			if (!ControlEnabled || State == null)
 			{
