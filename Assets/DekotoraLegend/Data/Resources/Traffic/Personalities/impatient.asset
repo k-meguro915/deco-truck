@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0089357042ce4b29a9e4d6395a41b801, type: 3}
+  m_Name: impatient
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.DriverPersonality
+  id: "impatient"
+  displayName: "\u305b\u3063\u304b\u3061"
+  description: "\u8eca\u9593\u304c\u8a70\u307e\u308a\u304c\u3061\u3067\u3001\u9045\u3044\u8eca\u304c\u3044\u308b\u3068\u3059\u3050\u8ffd\u3044\u8d8a\u3059\u3002\u3042\u307e\u308a\u8b72\u3089\u306a\u3044\u3002"
+  weight: 18
+  speedMul: 1.07
+  accelMul: 1.2
+  decelMul: 1.15
+  stopDistanceMul: 0.8
+  headwayMul: 0.75
+  viewMul: 1
+  yieldMul: 0.6
+  yieldMarginMul: 0.7
+  assertiveness: 0.35
+  laneChangeMul: 1.8
+  laneGapMul: 0.8
+  laneChangeTimeMul: 0.8
+  patience: 2.5
+  keepLeft: 0.3
+  signalChance: 0.85
+  signalLead: 0.6
+  signalOffDelay: 0
+  signalForget: 0
+  signalForgetTime: 0
+  laneChangeCooldownMul: 0.6
+  bubbleTint: {r: 1, g: 0.65, b: 0.25, a: 1}
+  thoughts:
+  - trigger: 0
+    chance: 0.3
+    delay: 0.3
+    duration: 2.5
+    cooldown: 60
+    lines:
+    - "\u30c7\u30ab\u3044\u306e\u304c\u6765\u305f"
+    - "\u30c8\u30e9\u30c3\u30af\u90aa\u9b54\u3060\u306a"
+  - trigger: 1
+    chance: 0.4
+    delay: 0.1
+    duration: 2
+    cooldown: 30
+    lines:
+    - "\u306f\u3044\u306f\u3044\u3001\u3069\u3046\u305e"
+  - trigger: 2
+    chance: 0.8
+    delay: 0.1
+    duration: 2
+    cooldown: 20
+    lines:
+    - "\u9045\u3044\u3063\u3066\uff01"
+    - "\u629c\u304f\u3088\u629c\u304f\u3088"
+  - trigger: 3
+    chance: 0.9
+    delay: 0.05
+    duration: 2.5
+    cooldown: 8
+    lines:
+    - "\u306f\u3042\uff01\uff1f"
+    - "\u5272\u308a\u8fbc\u3080\u306a\u3088\uff01"
+  - trigger: 4
+    chance: 0.6
+    delay: 0.2
+    duration: 2.5
+    cooldown: 15
+    lines:
+    - "\u3053\u3063\u3061\u3082\u6025\u3044\u3067\u3093\u3060\u3088"
+  - trigger: 5
+    chance: 0.9
+    delay: 0.05
+    duration: 2.5
+    cooldown: 10
+    lines:
+    - "\u6025\u30d6\u30ec\u30fc\u30ad\u8e0f\u3080\u306a\u3088\uff01"
+    - "\u4f55\u3084\u3063\u3066\u3093\u3060"
+  - trigger: 6
+    chance: 1
+    delay: 0
+    duration: 3
+    cooldown: 5
+    lines:
+    - "\u304a\u3044\uff01\uff01"

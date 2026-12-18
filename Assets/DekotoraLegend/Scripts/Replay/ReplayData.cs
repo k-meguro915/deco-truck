@@ -38,7 +38,7 @@ namespace DekotoraLegend
             public readonly List<float> times = new List<float>();
             public readonly List<Vector3> pos = new List<Vector3>();       // times の 1 つごとに cars.Length 個
             public readonly List<Quaternion> rot = new List<Quaternion>();
-            public readonly List<byte> flags = new List<byte>();           // FlagActive | FlagBraking
+            public readonly List<byte> flags = new List<byte>();           // FlagActive | FlagBraking | FlagSignalLeft | FlagSignalRight
 
             /// <summary>読み込んだ区間に、組み立てたコースの車を入れる（数が合わなければ、足りない車は出さない）。</summary>
             public void Bind(List<TrafficCar> traffic)
@@ -50,6 +50,25 @@ namespace DekotoraLegend
         }
 
         public const byte FlagActive = 1, FlagBraking = 2;
+        /// <summary>一般車のウインカー（両方ならハザード）。この旗のない古い記録は、合図なしで再生される。</summary>
+        public const byte FlagSignalLeft = 4, FlagSignalRight = 8;
+
+        public static byte SignalFlags(Blinker b)
+        {
+            switch (b)
+            {
+                case Blinker.Left: return FlagSignalLeft;
+                case Blinker.Right: return FlagSignalRight;
+                case Blinker.Hazard: return (byte)(FlagSignalLeft | FlagSignalRight);
+                default: return 0;
+            }
+        }
+
+        public static Blinker SignalOf(byte flags)
+        {
+            bool l = (flags & FlagSignalLeft) != 0, r = (flags & FlagSignalRight) != 0;
+            return l && r ? Blinker.Hazard : l ? Blinker.Left : r ? Blinker.Right : Blinker.Off;
+        }
 
         public enum EventKind { Crash, Scrape }
 
