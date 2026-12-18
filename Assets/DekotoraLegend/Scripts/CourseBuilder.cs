@@ -9,6 +9,28 @@ namespace DekotoraLegend
         public Quaternion startRotation;
         public Vector3 goalPosition;
         public readonly List<TrafficCar> traffic = new List<TrafficCar>();
+        /// <summary>一般車の生成役（車は traffic にも入っている）。</summary>
+        public readonly List<TrafficSpawner> spawners = new List<TrafficSpawner>();
+
+        /// <summary>一般車を走らせ始める（生成役のいない車は、決められた位置から走り直す）。</summary>
+        public void StartTraffic()
+        {
+            foreach (TrafficCar car in traffic)
+            {
+                if (car == null || car.Spawner != null) continue;
+                car.ResetCar();
+                car.running = true;
+            }
+            foreach (TrafficSpawner s in spawners) if (s != null) s.Begin();
+        }
+
+        /// <summary>一般車を止める（出し入れもやめる）。</summary>
+        public void StopTraffic()
+        {
+            foreach (TrafficSpawner s in spawners) if (s != null) s.Stop();
+            foreach (TrafficCar car in traffic) if (car != null) car.running = false;
+            ThoughtBubbles.ClearAll();
+        }
 
         // プレイヤーが通る道筋（残り距離の計算用）
         public Vector3[] route;
@@ -818,51 +840,41 @@ namespace DekotoraLegend
             Transform trafficRoot = new GameObject("Traffic").transform;
             trafficRoot.SetParent(root, false);
             RoadPath M = mainPath;
-
-            Color[] colors =
-            {
-                new Color(0.85f, 0.85f, 0.88f), new Color(0.1f, 0.1f, 0.12f), new Color(0.55f, 0.08f, 0.08f),
-                new Color(0.12f, 0.2f, 0.45f), new Color(0.6f, 0.6f, 0.62f), new Color(0.9f, 0.75f, 0.2f)
-            };
             float[] lanes = { Lane1, Lane2, Lane3 };
-            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Taxi", "Car_BoxTruck", "Car_Sedan", "Car_Minivan", "Car_Bus", "Car_Kei", "Car_Sedan", "Car_BoxTruck" };
-            Color taxiColor = new Color(0.85f, 0.62f, 0.08f);
-            Color busColor = new Color(0.88f, 0.88f, 0.9f);
 
-            // 同じ向きの車。工事区間の手前で右車線へ寄り、過ぎたら元の車線へ戻る
+            // 車種・性格・色は交通の顔ぶれ（TrafficProfile）から。車は生成役が、プレイヤーの前後の見えない所に出し入れする
+            TrafficSpawner spawner = TrafficSpawner.Create(trafficRoot, info, TrafficCatalog.Profile(), 101);
+
+            // 同じ向き：3 車線の道。車は車線を変えながら走る（工事区間で閉じる車線は LaneRoute が見分ける）
             const float sFrom = 30f;
             float sTo = M.Length - 40f;
-            for (int i = 0; i < 22; i++)
+            LaneRoute road = new LaneRoute(M, sFrom, sTo, lanes, (s, baseLane) => LaneShift(s, baseLane, sTaper, sNarrowEnd));
+            spawner.AddStream(new TrafficSpawner.Stream
             {
-                float baseLane = lanes[i % 3];
-                System.Func<float, float> lateral = s => LaneShift(s, baseLane, sTaper, sNarrowEnd);
-                Vector3[] path = M.Polyline(sFrom, sTo, 6f, lateral);
-                string model = models[i % models.Length];
-                bool big = model == "Car_BoxTruck" || model == "Car_Bus";
-                Color col = model == "Car_Taxi" ? taxiColor : model == "Car_Bus" ? busColor : colors[(i * 7) % colors.Length];
-                // 高速道路の制限速度（時速100km）まで。大型は時速85km前後
-                float speed = big ? 23.6f : 25f + (i % 4) * 0.9f;
-                TrafficCar car = TrafficCar.Create(trafficRoot, "Car_" + i, path, speed, true, col, model);
-                car.startDistance = 60f + i * 78f;
-                car.ResetCar();
-                info.traffic.Add(car);
+                route = road,
+                lanes = new[] { 0, 1, 2 },
+                laneSpeed = new[] { 25f, 25f, 25f },   // 高速道路の制限速度（時速100km）まで。大型が遅いのは車種カテゴリの補正で
+                speedJitter = 2.7f,
+                count = 20,
+            });
+
+            // 対向車線（見た目だけ。分離帯の向こうなので接触しない）。車線ごとに 1 本の道
+            float[] oppLanes = { 10.4f, 14f, 17.6f };
+            for (int k = 0; k < oppLanes.Length; k++)
+            {
+                float lat = oppLanes[k];
+                spawner.AddStream(new TrafficSpawner.Stream
+                {
+                    route = new PolylineRoute(M.Polyline(M.Length - 20f, 20f, 8f, s => lat)),
+                    laneSpeed = new[] { 26.5f + k * 0.6f },
+                    speedJitter = 0.5f,
+                    count = 3,
+                    opposite = true,
+                    sensor = false,
+                });
             }
 
-            // 対向車線（見た目だけ。分離帯の向こうなので接触しない）
-            float[] oppLanes = { 10.4f, 14f, 17.6f };
-            for (int i = 0; i < 14; i++)
-            {
-                float lat = oppLanes[i % 3];
-                Vector3[] path = M.Polyline(M.Length - 20f, 20f, 8f, s => lat);
-                string model = models[(i * 3 + 1) % models.Length];
-                Color col = model == "Car_Taxi" ? taxiColor : model == "Car_Bus" ? busColor : colors[(i + 2) % colors.Length];
-                bool bigOpp = model == "Car_BoxTruck" || model == "Car_Bus";
-                TrafficCar car = TrafficCar.Create(trafficRoot, "Opp_" + i, path, bigOpp ? 23.6f : 26.5f + (i % 3) * 0.6f, true, col, model);
-                car.startDistance = 40f + i * 215f;
-                car.sensor = false;
-                car.ResetCar();
-                info.traffic.Add(car);
-            }
+            spawner.BuildPool(trafficRoot, info, "Car_");
         }
     }
 }

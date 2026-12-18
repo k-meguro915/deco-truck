@@ -148,6 +148,7 @@ namespace DekotoraLegend
             RememberTown();
             bt.Mark("町の地図を覚える");
             truck = TruckController.Create(transform);
+            TrafficCar.Player = truck.Body;   // 一般車が、後ろから迫るトラックに道を譲るため
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);
 
@@ -165,6 +166,7 @@ namespace DekotoraLegend
             lightShow = DecoLightShow.Attach(truck, styler);
             effects = DamageEffects.Attach(truck);
             photo = PhotoMode.Attach(gameObject, cam, truck, lightShow);
+            ThoughtBubbles.Hidden = () => photo.Active || phase != Phase.Driving;   // 一般車の思考吹き出しは走っている間だけ
             rainFx = RainFX.Attach(gameObject, truck, sceneCamera);
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(watching != null ? WatchedHorn() : state.Equipped<HornPart>(PartCategory.Horn));
@@ -257,11 +259,7 @@ namespace DekotoraLegend
             truck.SetParked(true);
             truck.Place(course.startPosition, course.startRotation);
             truck.ApplyLoadout(state, job, gm.Balance, gm.Strapped);
-            foreach (TrafficCar car in course.traffic)
-            {
-                car.ResetCar();
-                car.running = true;
-            }
+            course.StartTraffic();
             truck.SetParked(false);
             if (hw == null) course.Select(CourseIndexOf(job));   // 高速の区間は道筋が1本だけ
             truck.AutoRoute = course.route;
@@ -391,7 +389,7 @@ namespace DekotoraLegend
                 recorder.Data.header.resultTitle = result.title;
             }
 
-            foreach (TrafficCar car in course.traffic) car.running = false;
+            course.StopTraffic();
             truck.Autopilot = false;
             truck.SetParked(true);
             cam.mode = CameraMode.Orbit;

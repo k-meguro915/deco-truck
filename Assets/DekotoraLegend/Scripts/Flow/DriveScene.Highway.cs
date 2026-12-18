@@ -40,7 +40,7 @@ namespace DekotoraLegend
                 Debug.LogWarning("[DriveScene] 長距離便「" + job.name + "」の路線データ（" + job.highwayRoute + "）か IC が見つからないので、町を走ります。");
                 return;
             }
-            foreach (TrafficCar car in cityCourse.traffic) car.running = false;
+            cityCourse.StopTraffic();
             if (cityRoot != null) cityRoot.SetActive(false);
             if (skyline != null) skyline.SetActive(false);
             Material[] rm = CourseBuilder.RoadMaterials;
@@ -100,11 +100,7 @@ namespace DekotoraLegend
             truck.SetParked(true);
             truck.Place(p, Quaternion.LookRotation(fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward));
             truck.SetParked(false);
-            foreach (TrafficCar car in course.traffic)
-            {
-                car.ResetCar();
-                car.running = true;
-            }
+            course.StartTraffic();
             recorder.NewSegment(course.traffic, false);   // リプレイ：ここから町の区間
             truck.AutoRoute = course.route;
             truck.AutoSpeed = course.routeSpeed;

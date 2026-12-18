@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 708220a689f841ec840b914349260f91, type: 3}
+  m_Name: bus
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.VehicleCategory
+  id: "bus"
+  displayName: "\u30d0\u30b9"
+  models:
+  - Car_Bus
+  speedMul: 0.93
+  accelMul: 0.5
+  decelMul: 0.7
+  massMul: 10
+  stopDistanceMul: 1.4
+  laneChangeTimeMul: 1.6
+  overtakeMul: 0.3
+  keepLeftMul: 1.5
+  paintColors:
+  - {r: 0.88, g: 0.88, b: 0.9, a: 1}

@@ -99,7 +99,8 @@ namespace DekotoraLegend
             foreach (ReplayData.Segment s in watching.segments)
                 foreach (TrafficCar c in s.cars)
                     if (c != null) c.running = false;
-            foreach (TrafficCar c in cityCourse.traffic) c.running = false;
+            cityCourse.StopTraffic();
+            if (hw != null) hw.info.StopTraffic();   // 生成役が車を出し入れしないように
             phase = Phase.Result;
             SetActive(resultPanel, false);
             BeginReplay(watching);

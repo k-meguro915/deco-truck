@@ -176,7 +176,7 @@ namespace DekotoraLegend
                 bool join = (fb & ReplayData.FlagActive) != 0 && (pb - pa).sqrMagnitude < 40f * 40f;
                 float kk = join ? k : 0f;
                 car.ApplyReplay(Vector3.Lerp(pa, pb, kk), Quaternion.Slerp(s.rot[i * count + c], s.rot[j * count + c], kk),
-                    true, (fa & ReplayData.FlagBraking) != 0);
+                    true, (fa & ReplayData.FlagBraking) != 0, ReplayData.SignalOf(fa));
             }
         }
     }

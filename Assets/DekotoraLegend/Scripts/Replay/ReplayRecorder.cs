@@ -124,7 +124,7 @@ namespace DekotoraLegend
                         bool on = c != null && c.gameObject.activeInHierarchy;
                         segment.pos.Add(c != null ? c.transform.position : Vector3.zero);
                         segment.rot.Add(c != null ? c.transform.rotation : Quaternion.identity);
-                        segment.flags.Add((byte)((on ? ReplayData.FlagActive : 0) | (c != null && c.Braking ? ReplayData.FlagBraking : 0)));
+                        segment.flags.Add((byte)((on ? ReplayData.FlagActive : 0) | (c != null && c.Braking ? ReplayData.FlagBraking : 0) | (c != null ? ReplayData.SignalFlags(c.Signal) : 0)));
                     }
                 }
                 nextTraffic = Mathf.Max(nextTraffic + TrafficStep, t + TrafficStep * 0.5f);

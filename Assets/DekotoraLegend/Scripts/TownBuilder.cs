@@ -996,12 +996,6 @@ namespace DekotoraLegend
         {
             Transform t = new GameObject("TownTraffic").transform;
             t.SetParent(root, false);
-            Color[] colors =
-            {
-                new Color(0.85f, 0.85f, 0.88f), new Color(0.1f, 0.1f, 0.12f), new Color(0.55f, 0.08f, 0.08f),
-                new Color(0.12f, 0.2f, 0.45f), new Color(0.6f, 0.6f, 0.62f), new Color(0.2f, 0.35f, 0.25f)
-            };
-            string[] models = { "Car_Kei", "Car_Sedan", "Car_Taxi", "Car_Minivan", "Car_Sedan", "Car_BoxTruck", "Car_Kei" };
 
             // 同じ向き：I1 の横道から出てきて、プレイヤーと同じ道を商店街の北端まで
             float sp = CitySpeed;
@@ -1031,28 +1025,30 @@ namespace DekotoraLegend
             b.Straight((Z1 + I1.half + 1.5f) - (Z1 - LaneOff + 6f), sp).Arc(6f, 90f, sp);
             b.Straight((XA + LaneOff - 6f) - 40f, sp).End();
 
-            AddCars(t, info, a, 6, 0, colors, models);
-            AddCars(t, info, b, 6, 3, colors, models);
+            // 車種・性格・色は交通の顔ぶれ（TrafficProfile）から。車は生成役が、見えない所に出し入れする。
+            // 道の終わり（横道・商店街の北端）に着いた車は、見えなくなってから片付ける
+            TrafficSpawner spawner = TrafficSpawner.Create(t, info, TrafficCatalog.Profile(), 303);
+            spawner.hiddenMinDistance = 40f;
+            spawner.visibleMinDistance = 220f;
+            spawner.spawnSpacing = 25f;
+            spawner.AddStream(TownStream(a));
+            spawner.AddStream(TownStream(b));
+            spawner.BuildPool(t, info, "Town_");
         }
 
-        static void AddCars(Transform parent, CourseInfo info, LanePath lp, int count, int seed, Color[] colors, string[] models)
+        static TrafficSpawner.Stream TownStream(LanePath lp)
         {
-            Vector3[] path = lp.points.ToArray();
-            float total = 0f;
-            for (int i = 1; i < path.Length; i++) total += Vector3.Distance(path[i - 1], path[i]);
-            Color taxi = new Color(0.85f, 0.62f, 0.08f);
-            for (int i = 0; i < count; i++)
+            return new TrafficSpawner.Stream
             {
-                string model = models[(i + seed) % models.Length];
-                Color col = model == "Car_Taxi" ? taxi : colors[(i * 5 + seed) % colors.Length];
-                float speed = CitySpeed + ((i + seed) % 3) * 1.1f;      // 約52〜60km/h
-                if (model == "Car_BoxTruck") speed = CitySpeed - 1f;
-                TrafficCar car = TrafficCar.Create(parent, "Town_" + seed + "_" + i, path, speed, true, col, model);
-                car.SetStops(lp.stopDist.ToArray(), lp.stopSignal.ToArray(), lp.stopAxis.ToArray());
-                car.startDistance = total * (i + 0.35f) / count;
-                car.ResetCar();
-                info.traffic.Add(car);
-            }
+                route = new PolylineRoute(lp.points.ToArray()),   // 同じ道の車どうしは前の車を見合う
+                laneSpeed = new[] { CitySpeed },                   // 約52〜60km/h。トラックが遅いのは車種カテゴリの補正で
+                speedJitter = 2.2f,
+                count = 6,
+                windowed = false,
+                stopDist = lp.stopDist.ToArray(),
+                stopSignal = lp.stopSignal.ToArray(),
+                stopAxis = lp.stopAxis.ToArray(),
+            };
         }
     }
 }
