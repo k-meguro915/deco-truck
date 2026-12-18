@@ -166,6 +166,7 @@ namespace DekotoraLegend
             lightShow = DecoLightShow.Attach(truck, styler);
             effects = DamageEffects.Attach(truck);
             photo = PhotoMode.Attach(gameObject, cam, truck, lightShow);
+            ThoughtBubbles.Hidden = () => photo.Active || phase != Phase.Driving;   // 一般車の思考吹き出しは走っている間だけ
             rainFx = RainFX.Attach(gameObject, truck, sceneCamera);
             signals = TruckSignals.Attach(truck);
             signals.SetHorn(watching != null ? WatchedHorn() : state.Equipped<HornPart>(PartCategory.Horn));

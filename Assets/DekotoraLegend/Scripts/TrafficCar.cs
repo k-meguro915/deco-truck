@@ -145,7 +145,13 @@ namespace DekotoraLegend
 
         // 前の車（ComputeAcceleration で見つけたもの）
         float leadGap = float.MaxValue, leadSpeed;
-        bool leadIsCar;
+        bool leadIsCar, leadIsPlayer;
+
+        // 思考吹き出し（どのきっかけもプレイヤーのトラックが関わるときだけ）
+        readonly float[] thoughtReadyAt = new float[8];
+        bool sawTruck;
+        float nextLook, tailgateTime;
+        float topOffset = 1.6f;
 
         // 譲る・速さを上げる
         float yieldUntil = -1f, yieldSpeed;
@@ -179,7 +185,12 @@ namespace DekotoraLegend
             homeLane = lane;
             SetRoute(route);
             if (body != null) body.mass = Mass;
+            Collider col = GetComponent<Collider>();
+            if (col != null) topOffset = col.bounds.max.y - transform.position.y;
         }
+
+        /// <summary>思考吹き出しを出す位置（車の屋根の少し上）。</summary>
+        public Vector3 BubbleAnchor { get { return transform.position + Vector3.up * (topOffset + 0.5f); } }
 
         void SetRoute(TrafficRoute r)
         {
@@ -218,6 +229,10 @@ namespace DekotoraLegend
             PlaceAt(at);
             speed = initialSpeed < 0f ? CruiseSpeed : initialSpeed;
             running = true;
+            // 別の車として出直すので、吹き出しの間もリセット
+            for (int i = 0; i < thoughtReadyAt.Length; i++) thoughtReadyAt[i] = 0f;
+            sawTruck = false;
+            tailgateTime = 0f;
         }
 
         /// <summary>生成役から：走るのをやめて片付ける（道からも外れる）。</summary>
@@ -299,6 +314,58 @@ namespace DekotoraLegend
                 tailMat.SetColor("_EmissionColor", new Color(1f, 0.05f, 0.03f) * (braking ? 9f : 2.5f));
         }
 
+        // ---- 思考吹き出し ----
+        /// <summary>
+        /// きっかけ trigger の吹き出しを、性格のセリフと出し方に従って出す。
+        /// どのきっかけもプレイヤーのトラックが関わるときだけ呼ぶ（NPC どうしでは出さない）。
+        /// </summary>
+        public void ThinkAbout(ThoughtTrigger trigger)
+        {
+            if (Player == null || personality == null || !running || !gameObject.activeInHierarchy) return;
+            ThoughtLines tl = personality.Thought(trigger);
+            if (tl == null || tl.lines == null || tl.lines.Length == 0) return;
+            int i = (int)trigger;
+            if (i < 0 || i >= thoughtReadyAt.Length || Time.time < thoughtReadyAt[i]) return;
+            thoughtReadyAt[i] = Time.time + tl.cooldown;
+            if (Random.value >= tl.chance) return;
+            ThoughtBubbles.Show(this, tl.lines[Random.Range(0, tl.lines.Length)], tl.delay, tl.duration, personality.bubbleTint);
+        }
+
+        /// <summary>トラックを見たか・後ろから詰められているかを見る（dt 秒ごとに呼ぶ）。</summary>
+        void LookAtPlayer(float dt)
+        {
+            if (Player == null || !Player.gameObject.activeInHierarchy) return;
+            Vector3 to = Player.position - body.position;
+            float dist = to.magnitude;
+            // 見た：視野の距離まで近づいたら 1 回。十分に離れたら、また見られるようにする
+            if (!sawTruck && dist < ViewDistance * 0.8f && Mathf.Abs(to.y) < 6f)
+            {
+                sawTruck = true;
+                ThinkAbout(ThoughtTrigger.SawTruck);
+            }
+            else if (sawTruck && dist > ViewDistance * 1.8f) sawTruck = false;
+
+            // 後ろから詰められている：同じ車線の真後ろに、速さのわりに近い車間で 1.5 秒いた
+            bool close = false;
+            float pd, plat;
+            if (speed > 8f && dist < 40f && route.Project(Player.position, d, out pd, out plat) && Mathf.Abs(plat - lat) < LaneHalf)
+            {
+                float gap = d - pd - halfLength - 5f;   // トラックの長さの半分をおよそ 5m とみる
+                close = gap > -1f && gap < Mathf.Max(5f, speed * 0.45f);
+            }
+            tailgateTime = close ? tailgateTime + dt : Mathf.Max(0f, tailgateTime - dt);
+            if (tailgateTime >= 1.5f)
+            {
+                tailgateTime = 0f;
+                ThinkAbout(ThoughtTrigger.TruckTailgate);
+            }
+        }
+
+        void OnCollisionEnter(Collision c)
+        {
+            if (Player != null && c.rigidbody == Player) ThinkAbout(ThoughtTrigger.TruckContact);
+        }
+
         // ---- 合図（ウインカー） ----
         void SetSignal(Blinker b)
         {
@@ -345,7 +412,9 @@ namespace DekotoraLegend
         /// </summary>
         public bool DecideYield(float baseChance)
         {
-            return Random.value < Mathf.Clamp(baseChance * P.yieldMul, 0.03f, 0.97f);
+            bool yields = Random.value < Mathf.Clamp(baseChance * P.yieldMul, 0.03f, 0.97f);
+            if (yields) ThinkAbout(ThoughtTrigger.YieldToTruck);
+            return yields;
         }
 
         /// <summary>
@@ -361,7 +430,7 @@ namespace DekotoraLegend
             if (awayDir != 0 && route != null && route.HasLanes && !changing && pendingLane < 0 && Time.time - yieldLaneTriedAt > 8f)
             {
                 yieldLaneTriedAt = Time.time;
-                if (Random.value < 0.3f * P.yieldMul) TryChangeLane(lane + awayDir, 1f);
+                if (Random.value < 0.3f * P.yieldMul && TryChangeLane(lane + awayDir, 1f)) ThinkAbout(ThoughtTrigger.YieldToTruck);
             }
         }
 
@@ -450,6 +519,13 @@ namespace DekotoraLegend
             if (route.HasLanes) UpdateLanes(dt);
 
             float a = ComputeAcceleration();
+            // 前のトラックのせいで強くブレーキを踏んだ
+            if (leadIsPlayer && a < -0.55f * MaxDecel && speed > 3f) ThinkAbout(ThoughtTrigger.TruckBrake);
+            if (Time.time >= nextLook)
+            {
+                nextLook = Time.time + 0.3f;
+                LookAtPlayer(0.3f);
+            }
             SetBrakeLamp(a < -1f || (speed < 0.5f && a < 0.1f && leadGap < StopDistance + 3f));
             speed = Mathf.Max(0f, speed + a * dt);
 
@@ -505,6 +581,7 @@ namespace DekotoraLegend
             leadGap = float.MaxValue;
             leadSpeed = 0f;
             leadIsCar = false;
+            leadIsPlayer = false;
             FindLeader();
             SignalLeader();
             // いまの車線が終わる所を、止まっている車とみなす（合流できないまま進まない）
@@ -524,12 +601,13 @@ namespace DekotoraLegend
             return Mathf.Clamp(aFree + aInt, -MaxDecel, acc);
         }
 
-        void Lead(float gap, float v, bool isCar)
+        void Lead(float gap, float v, bool isCar, bool isPlayer = false)
         {
             if (gap >= leadGap) return;
             leadGap = gap;
             leadSpeed = v;
             leadIsCar = isCar;
+            leadIsPlayer = isPlayer;
         }
 
         /// <summary>前の車を探す：同じ道の車は横位置で、それ以外（プレイヤー・ライバル・別の道の車）は前方センサーで。</summary>
@@ -566,7 +644,7 @@ namespace DekotoraLegend
                     if (route.Project(hr.position, d + hits[i].distance, out pd, out plat) &&
                         Mathf.Abs(plat - latA) > LaneHalf + 0.3f && Mathf.Abs(plat - latB) > LaneHalf + 0.3f) continue;
                 }
-                Lead(hits[i].distance, SpeedOf(hr, oc, fwd), oc != null);
+                Lead(hits[i].distance, SpeedOf(hr, oc, fwd), oc != null, Player != null && hr == Player);
             }
         }
 
@@ -636,7 +714,7 @@ namespace DekotoraLegend
             mergeWait = waiting ? mergeWait + dt : 0f;
 
             // 遅い車の後ろで詰まっている時間
-            bool stuck = leadIsCar && leadGap < ViewDistance * 0.6f && leadSpeed < CruiseSpeed - 2f;
+            bool stuck = (leadIsCar || leadIsPlayer) && leadGap < ViewDistance * 0.6f && leadSpeed < CruiseSpeed - 2f;
             stuckTime = stuck ? stuckTime + dt : Mathf.Max(0f, stuckTime - dt * 2f);
 
             // 合図を出して待っている：時間が来たら、もう一度隙間を見て動き出す
@@ -677,7 +755,11 @@ namespace DekotoraLegend
             // 2. 後ろからプレイヤーが迫ってくる → 左へよけて道を譲る
             if (PlayerClosingBehind() && Random.value < 0.5f * P.yieldMul)
             {
-                if (TryChangeLane(lane - 1, 1f)) return;
+                if (TryChangeLane(lane - 1, 1f))
+                {
+                    ThinkAbout(ThoughtTrigger.YieldToTruck);
+                    return;
+                }
             }
 
             // 3. 前が遅い → 右の車線から追い越す（我の強い車は左からも抜く）。抜くときは速さを上げる
@@ -687,6 +769,7 @@ namespace DekotoraLegend
                 {
                     SpeedUp(1.05f + 0.07f * P.assertiveness, 5f);
                     stuckTime = 0f;
+                    if (leadIsPlayer) ThinkAbout(ThoughtTrigger.OvertakeTruck);   // 遅いのがトラックのときだけ（NPC どうしでは出さない）
                     return;
                 }
             }

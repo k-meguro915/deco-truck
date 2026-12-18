@@ -198,11 +198,13 @@ namespace DekotoraLegend
                     {
                         CutIns++;
                         Say("合図なしの割り込み！ 後ろの車が急ブレーキ（信頼 -1）");
+                        car.ThinkAbout(ThoughtTrigger.TruckCutIn);
                     }
                     else if (rel.z > -10f)
                     {
                         CutIns++;
                         Say("無理な割り込み！ 車間が足りない（信頼 -1）");
+                        car.ThinkAbout(ThoughtTrigger.TruckCutIn);
                     }
                     st.decided = st.yields = false;
                     st.toldYield = false;

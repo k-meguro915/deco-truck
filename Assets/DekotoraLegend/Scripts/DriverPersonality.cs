@@ -67,5 +67,19 @@ namespace DekotoraLegend
         public float signalForget = 0.02f;
         [Tooltip("消し忘れたとき、点けっぱなしにしている時間（秒）")]
         public float signalForgetTime = 10f;
+
+        [Header("思考吹き出し")]
+        [Tooltip("吹き出しの縁の色（性格が見分けられるように）")]
+        public Color bubbleTint = new Color(0.55f, 0.7f, 0.9f);
+        [Tooltip("きっかけごとのセリフと出し方。無いきっかけでは吹き出しを出さない")]
+        public System.Collections.Generic.List<ThoughtLines> thoughts = new System.Collections.Generic.List<ThoughtLines>();
+
+        /// <summary>きっかけ trigger のセリフ（無ければ null）。</summary>
+        public ThoughtLines Thought(ThoughtTrigger trigger)
+        {
+            if (thoughts == null) return null;
+            foreach (ThoughtLines t in thoughts) if (t != null && t.trigger == trigger) return t;
+            return null;
+        }
     }
 }

@@ -29,6 +29,7 @@ namespace DekotoraLegend
         {
             foreach (TrafficSpawner s in spawners) if (s != null) s.Stop();
             foreach (TrafficCar car in traffic) if (car != null) car.running = false;
+            ThoughtBubbles.ClearAll();
         }
 
         // プレイヤーが通る道筋（残り距離の計算用）
