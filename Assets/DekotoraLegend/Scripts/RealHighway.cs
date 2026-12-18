@@ -2025,51 +2025,50 @@ namespace DekotoraLegend
         {
             Transform tr = new GameObject("Traffic").transform;
             tr.SetParent(root, false);
-            Color[] colors =
-            {
-                new Color(0.85f, 0.85f, 0.88f), new Color(0.1f, 0.1f, 0.12f), new Color(0.55f, 0.08f, 0.08f),
-                new Color(0.12f, 0.2f, 0.45f), new Color(0.6f, 0.6f, 0.62f), new Color(0.9f, 0.75f, 0.2f)
-            };
-            string[] models = { "Car_Sedan", "Car_Minivan", "Car_BoxTruck", "Car_Kei", "Car_BoxTruck", "Car_Sedan", "Car_Bus", "Car_Minivan", "Car_BoxTruck", "Car_Sedan" };
             float[] lanes = { CourseBuilder.Lane1, CourseBuilder.Lane2, CourseBuilder.Lane3 };
             float from = sA + 80f, to = Mathf.Max(from + 200f, sB - 330f);
+
+            // 車種・性格・色は交通の顔ぶれ（TrafficProfile）から。車は生成役が、プレイヤーの前後の見えない所に出し入れする
+            TrafficSpawner spawner = TrafficSpawner.Create(tr, info, TrafficCatalog.Profile(), 202);
+
             // 3 車線の道。2車線の所（首都高など）では、いちばん右の車線は中央の車線へ寄って閉じる（LaneRoute が見分ける）
             LaneRoute road = new LaneRoute(M, from, to, lanes, (s, baseLane) =>
             {
                 float l = baseLane > 3f ? Mathf.Lerp(CourseBuilder.Lane2, baseLane, w3(s)) : baseLane;
                 return laneAdjust != null ? laneAdjust(s, l) : l;
             });
-            for (int i = 0; i < 16; i++)
+            bool twoLanes = speedScale < 1f;   // 首都高だけの便は2車線ぶんだけ
+            spawner.AddStream(new TrafficSpawner.Stream
             {
-                float lane = lanes[i % 3];
-                if (speedScale < 1f && i % 3 == 2) continue;   // 首都高だけの便は2車線ぶんだけ
-                string model = models[i % models.Length];
-                Color col = model == "Car_Bus" ? new Color(0.88f, 0.88f, 0.9f) : colors[(i * 7) % colors.Length];
-                // 大型が遅いのは車種カテゴリの補正で
-                float spd = (lane > 3f ? 27f : 24.5f) + (i % 3) * 0.6f;
-                TrafficCar car = TrafficCarFactory.Create(tr, "HwCar_" + i, road, i % 3, spd * speedScale, true, col, model);
-                car.startDistance = 120f + i * 95f;
-                car.ResetCar();
-                if (car.startDistance > to - from - 40f) { car.running = false; car.gameObject.SetActive(false); }
-                info.traffic.Add(car);
-                streamer.AddTraffic(car, from, false, to);
-            }
-            for (int i = 0; i < 10; i++)
+                route = road,
+                lanes = twoLanes ? new[] { 0, 1 } : new[] { 0, 1, 2 },
+                // いちばん右の車線は速め。大型が遅いのは車種カテゴリの補正で
+                laneSpeed = twoLanes ? new[] { 24.5f * speedScale, 24.5f * speedScale } : new[] { 24.5f, 24.5f, 27f },
+                speedJitter = 1.2f * speedScale,
+                count = twoLanes ? 11 : 16,
+            });
+
+            // 反対車線：本線の車線を鏡に映した位置。車線ごとに 1 本の道
+            float oppEnd = oppLen > 0f ? Mathf.Min(L, oppLen) : L;
+            if (oppEnd >= 400f)   // 反対車線が短い（ループ・C2 だけの区間）なら、反対の車は走らせない
             {
-                float laneM = lanes[i % 3];
-                // 反対車線：本線の車線を鏡に映した位置
-                float oppEnd = oppLen > 0f ? Mathf.Min(L, oppLen) : L;
-                if (oppEnd < 400f) break;   // 反対車線が短い（ループ・C2 だけの区間）なら、反対の車は走らせない
-                Vector3[] path = M.Polyline(oppEnd - 10f, 10f, 8f, s => oppBase(s) - (laneM > 3f ? Mathf.Lerp(CourseBuilder.Lane2, laneM, w3(s)) : laneM));
-                string model = models[(i * 3 + 1) % models.Length];
-                Color col = colors[(i + 2) % colors.Length];
-                TrafficCar car = TrafficCarFactory.Create(tr, "HwOpp_" + i, path, (25f + (i % 3) * 0.7f) * speedScale, true, col, model);
-                car.startDistance = Mathf.Max(0f, oppEnd - sA - 900f - i * 140f);
-                car.sensor = false;
-                car.ResetCar();
-                info.traffic.Add(car);
-                streamer.AddTraffic(car, oppEnd - 10f, true, 10f);
+                for (int k = 0; k < 3; k++)
+                {
+                    float laneM = lanes[k];
+                    Vector3[] path = M.Polyline(oppEnd - 10f, 10f, 8f, s => oppBase(s) - (laneM > 3f ? Mathf.Lerp(CourseBuilder.Lane2, laneM, w3(s)) : laneM));
+                    spawner.AddStream(new TrafficSpawner.Stream
+                    {
+                        route = new PolylineRoute(path),
+                        laneSpeed = new[] { (25f + k * 0.7f) * speedScale },
+                        speedJitter = 0.5f,
+                        count = k == 2 ? 3 : 4,
+                        opposite = true,
+                        sensor = false,
+                    });
+                }
             }
+
+            spawner.BuildPool(tr, info, "HwCar_");
         }
 
         // =====================================================================
@@ -3721,31 +3720,27 @@ namespace DekotoraLegend
 
     // =========================================================================
     // 実在の高速道路の区間を走っている間の世話役
-    //   近くのかたまりだけ表示・照明の光を近くの柱へ配る・車を前後へ入れ替える
+    //   近くのかたまりだけ表示・照明の光を近くの柱へ配る
     // =========================================================================
     public class HighwayStreamer : MonoBehaviour
     {
         class Chunk { public GameObject go; public float s0, s1; }
-        class Traffic { public TrafficCar car; public float origin, end; public bool opposite; }
 
         readonly List<Chunk> chunks = new List<Chunk>();
         readonly List<Vector3> lampPos = new List<Vector3>();
         readonly List<Color> lampColor = new List<Color>();
-        readonly List<Traffic> traffic = new List<Traffic>();
         readonly List<Light> pool = new List<Light>();
         Vector3[] mainPts;       // 本線の中心（20m ごと）
         float[] mainS;
         int lastIndex;
-        float nextChunk, nextLamp, nextTraffic;
+        float nextChunk, nextLamp;
         public Transform Truck;
         public float PlayerS { get; private set; }
         /// <summary>街灯の光を当てるか（昼は消す）。</summary>
         public static bool LampsOn = true;
-        System.Random rng = new System.Random(5);
 
         public void AddChunk(GameObject go, float s0, float s1) { chunks.Add(new Chunk { go = go, s0 = s0, s1 = s1 }); }
         public void AddLamp(Vector3 p, Color c) { lampPos.Add(p); lampColor.Add(c); }
-        public void AddTraffic(TrafficCar car, float origin, bool opposite, float end = float.NaN) { traffic.Add(new Traffic { car = car, origin = origin, opposite = opposite, end = end }); }
 
         public Transform ChunkAt(float s)
         {
@@ -3825,11 +3820,6 @@ namespace DekotoraLegend
                 nextLamp = t + 0.15f;
                 AssignLights();
             }
-            if (t >= nextTraffic)
-            {
-                nextTraffic = t + 0.5f;
-                RecycleTraffic();
-            }
         }
 
         readonly List<int> picks = new List<int>();
@@ -3868,29 +3858,6 @@ namespace DekotoraLegend
             }
         }
 
-        void RecycleTraffic()
-        {
-            foreach (Traffic tr in traffic)
-            {
-                if (tr.car == null || !tr.car.running) continue;
-                float carS = tr.opposite ? tr.origin - tr.car.Traveled : tr.origin + tr.car.Traveled;
-                float rel = carS - PlayerS;
-                bool far = tr.opposite ? (rel < -250f || rel > 1900f) : (rel < -320f || rel > 1700f);
-                if (!far) continue;
-                float target = PlayerS + 600f + (float)rng.NextDouble() * 900f;
-                float dist = tr.opposite ? tr.origin - target : target - tr.origin;
-                if (dist < 0f) continue;
-                // 道の終わりより先には置かない（短い区間で、行き止まりから逆向きに走る車が出ないように）
-                if (!float.IsNaN(tr.end) && (tr.opposite ? target < tr.end + 40f : target > tr.end - 40f))
-                {
-                    tr.car.running = false;
-                    tr.car.gameObject.SetActive(false);
-                    continue;
-                }
-                tr.car.startDistance = dist;
-                tr.car.ResetCar();
-            }
-        }
     }
 
     // =========================================================================

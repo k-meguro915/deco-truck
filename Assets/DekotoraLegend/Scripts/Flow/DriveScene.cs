@@ -258,11 +258,7 @@ namespace DekotoraLegend
             truck.SetParked(true);
             truck.Place(course.startPosition, course.startRotation);
             truck.ApplyLoadout(state, job, gm.Balance, gm.Strapped);
-            foreach (TrafficCar car in course.traffic)
-            {
-                car.ResetCar();
-                car.running = true;
-            }
+            course.StartTraffic();
             truck.SetParked(false);
             if (hw == null) course.Select(CourseIndexOf(job));   // 高速の区間は道筋が1本だけ
             truck.AutoRoute = course.route;
@@ -392,7 +388,7 @@ namespace DekotoraLegend
                 recorder.Data.header.resultTitle = result.title;
             }
 
-            foreach (TrafficCar car in course.traffic) car.running = false;
+            course.StopTraffic();
             truck.Autopilot = false;
             truck.SetParked(true);
             cam.mode = CameraMode.Orbit;

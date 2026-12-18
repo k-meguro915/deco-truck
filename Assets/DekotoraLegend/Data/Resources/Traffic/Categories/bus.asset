@@ -24,3 +24,5 @@ MonoBehaviour:
   laneChangeTimeMul: 1.6
   overtakeMul: 0.3
   keepLeftMul: 1.5
+  paintColors:
+  - {r: 0.88, g: 0.88, b: 0.9, a: 1}

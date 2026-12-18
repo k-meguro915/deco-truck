@@ -49,9 +49,23 @@ namespace DekotoraLegend
         public float laneGapMul = 1f;
         [Tooltip("車線変更にかける時間（小さいほど素早く寄る）")]
         public float laneChangeTimeMul = 1f;
+        [Tooltip("車線変更を終えてから次の車線変更までの間（基本ステータスへの倍率）。小さいほど続けて車線を変える")]
+        public float laneChangeCooldownMul = 1f;
         [Tooltip("遅い車の後ろで我慢する時間（秒）。過ぎると追い越しにいく")]
         public float patience = 6f;
         [Range(0f, 1f), Tooltip("追い越しの後に左の車線へ戻りやすさ")]
         public float keepLeft = 0.6f;
+
+        [Header("合図（ウインカー）の癖")]
+        [Range(0f, 1f), Tooltip("車線変更で合図を出す確率")]
+        public float signalChance = 0.97f;
+        [Tooltip("合図を出してから動き出すまで（秒）。小さいほど出すのが遅い")]
+        public float signalLead = 1.5f;
+        [Tooltip("移り終えてから合図を消すまで（秒）")]
+        public float signalOffDelay = 0.3f;
+        [Range(0f, 1f), Tooltip("合図を消し忘れる確率")]
+        public float signalForget = 0.02f;
+        [Tooltip("消し忘れたとき、点けっぱなしにしている時間（秒）")]
+        public float signalForgetTime = 10f;
     }
 }

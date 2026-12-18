@@ -30,3 +30,9 @@ MonoBehaviour:
   laneChangeTimeMul: 1
   patience: 6
   keepLeft: 0.6
+  signalChance: 0.97
+  signalLead: 1.5
+  signalOffDelay: 0.3
+  signalForget: 0.02
+  signalForgetTime: 10
+  laneChangeCooldownMul: 1

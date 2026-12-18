@@ -356,7 +356,7 @@ namespace DekotoraLegend
                 state.weather = Weather.Roll();
                 rainFx.SetWeather(state.weather);
             }
-            foreach (TrafficCar car in course.traffic) car.running = false;
+            course.StopTraffic();
             truck.SetParked(true);
             truck.Place(course.startPosition - Vector3.up * 0.1f, course.startRotation);
             truck.ApplyLoadout(state, null, LoadBalance.Center, false);
@@ -372,11 +372,7 @@ namespace DekotoraLegend
             truck.SetParked(true);
             truck.Place(course.startPosition, course.startRotation);
             truck.ApplyLoadout(state, job, balance, strapped);
-            foreach (TrafficCar car in course.traffic)
-            {
-                car.ResetCar();
-                car.running = true;
-            }
+            course.StartTraffic();
             truck.SetParked(false);
             {
                 DestinationData dd = DestinationCatalog.Get(job.destinationId);
@@ -620,7 +616,7 @@ namespace DekotoraLegend
 
             resultLines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
 
-            foreach (TrafficCar car in course.traffic) car.running = false;
+            course.StopTraffic();
             if (rival != null) rival.Stop();
             radio.Clear();
             truck.SetParked(true);
@@ -897,7 +893,7 @@ namespace DekotoraLegend
             HighwayRoute r = HighwayRoute.Load(j.highwayRoute);
             if (r == null) return;
             if (hw != null) LeaveHighway();
-            foreach (TrafficCar car in cityCourse.traffic) car.running = false;
+            cityCourse.StopTraffic();
             if (cityRoot != null) cityRoot.SetActive(false);
             if (skyline != null) skyline.SetActive(false);
             Material[] rm = CourseBuilder.RoadMaterials;

@@ -16,6 +16,8 @@ namespace DekotoraLegend
         public string displayName = "乗用車";
         [Tooltip("このカテゴリになる車のモデル名（Car_Sedan など）")]
         public string[] models = new string[0];
+        [Tooltip("この車種に決まった色（タクシー・バスなど）。空なら交通の顔ぶれ（TrafficProfile）の色から選ぶ")]
+        public Color[] paintColors = new Color[0];
 
         [Header("走り（基本ステータスへの倍率）")]
         [Tooltip("巡航の速さ")]

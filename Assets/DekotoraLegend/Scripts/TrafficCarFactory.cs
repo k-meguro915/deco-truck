@@ -17,6 +17,17 @@ namespace DekotoraLegend
             public float halfLength;
             /// <summary>ブレーキで明るくするテールランプ。箱の車では null。</summary>
             public Material tailLamp;
+            /// <summary>左右のウインカー（車ごとに作る）。左右に分けられなかったモデルでは null。</summary>
+            public Material blinkLeft, blinkRight;
+        }
+
+        /// <summary>ウインカーの色と、消えているとき・点いているときの明るさ。</summary>
+        public static readonly Color AmberColor = new Color(1f, 0.55f, 0.05f);
+        public const float AmberOff = 0.35f, AmberOn = 8f;
+
+        static Material NewBlinkMaterial()
+        {
+            return new Material(Prim.Mat(AmberColor, AmberOff));
         }
 
         /// <summary>
@@ -27,6 +38,17 @@ namespace DekotoraLegend
         public static TrafficCar Create(Transform parent, string name, Vector3[] path, float cruiseSpeed, bool loop, Color color, string model)
         {
             return Create(parent, name, new PolylineRoute(path), 0, cruiseSpeed, loop, color, model);
+        }
+
+        /// <summary>
+        /// 生成役（TrafficSpawner）のプールに入れる車を作る。道を持たず、走らず、隠れている。
+        /// 道・車線・性格は、出すとき（TrafficCar.Spawn）に入れる。
+        /// </summary>
+        public static TrafficCar CreatePooled(Transform parent, string name, Color color, string model)
+        {
+            TrafficCar car = Create(parent, name, null, 0, 20f, false, color, model, TrafficCatalog.NeutralPersonality);
+            car.gameObject.SetActive(false);
+            return car;
         }
 
         /// <summary>
@@ -47,7 +69,7 @@ namespace DekotoraLegend
             if (personality == null) personality = TrafficCatalog.PickPersonality(TrafficCatalog.StableHash(name));
 
             TrafficCar car = b.go.AddComponent<TrafficCar>();
-            car.Setup(rb, route, lane, cruiseSpeed, loop, b.halfLength, b.tailLamp, category, personality);
+            car.Setup(rb, route, lane, cruiseSpeed, loop, b, category, personality);
             car.ResetCar();
             return car;
         }
@@ -107,13 +129,16 @@ namespace DekotoraLegend
                 Object.Destroy(c);
             }
 
-            // マテリアルを付け直す。テールランプはブレーキで明るくするため車ごとに作る
+            // マテリアルを付け直す。テールランプはブレーキで、ウインカーは合図で明るくするため車ごとに作る
             Material tail = new Material(Prim.Mat(new Color(1f, 0.05f, 0.03f), 2.5f));
+            Material blinkL = NewBlinkMaterial(), blinkR = NewBlinkMaterial();
+            bool blinkSplit = true;
             Bounds bounds = new Bounds(go.transform.position, Vector3.zero);
             bool first = true;
             foreach (Renderer r in go.GetComponentsInChildren<Renderer>(true))
             {
                 Material[] mats = r.sharedMaterials;
+                int amber = -1;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     string n = mats[i] != null ? mats[i].name : "";
@@ -127,7 +152,7 @@ namespace DekotoraLegend
                     else if (n.StartsWith("TC_Trim")) x = Prim.Mat(new Color(0.8f, 0.82f, 0.85f), 0f, 1f, 0.9f);
                     else if (n.StartsWith("TC_Head")) x = Prim.Mat(new Color(1f, 0.96f, 0.85f), 6f);
                     else if (n.StartsWith("TC_Tail")) x = tail;
-                    else if (n.StartsWith("TC_Amber")) x = Prim.Mat(new Color(1f, 0.55f, 0.05f), 3f);
+                    else if (n.StartsWith("TC_Amber")) { x = blinkL; amber = i; }
                     else if (n.StartsWith("TC_PlateKei")) x = Prim.Mat(new Color(0.95f, 0.8f, 0.1f), 0.4f);
                     else if (n.StartsWith("TC_Plate")) x = Prim.Mat(new Color(0.92f, 0.92f, 0.88f), 0.4f);
                     else if (n.StartsWith("TC_Tire")) x = Prim.Mat(new Color(0.02f, 0.02f, 0.02f), 0f, 0f, 0.2f);
@@ -135,6 +160,23 @@ namespace DekotoraLegend
                     else if (n.StartsWith("TC_TaxiSign")) x = Prim.Mat(new Color(1f, 0.85f, 0.4f), 4f);
                     else if (n.StartsWith("TC_CargoBox")) x = Prim.Mat(new Color(0.85f, 0.86f, 0.88f), 0f, 0.5f, 0.6f);
                     if (x != null) mats[i] = x;
+                }
+                // ウインカーのレンズは左右が 1 つにまとまっているので、車体の左右で分けて別々に光らせる
+                if (amber >= 0)
+                {
+                    MeshFilter mf = r.GetComponent<MeshFilter>();
+                    Mesh split = mf != null ? SplitBlinkers(mf.sharedMesh, amber, mf.transform, go.transform) : null;
+                    if (split != null)
+                    {
+                        mf.sharedMesh = split;
+                        System.Array.Resize(ref mats, mats.Length + 1);
+                        mats[mats.Length - 1] = blinkR;
+                    }
+                    else
+                    {
+                        mats[amber] = Prim.Mat(AmberColor, 3f);   // 分けられなければ、前のように光らせたままにする
+                        blinkSplit = false;
+                    }
                 }
                 r.sharedMaterials = mats;
                 if (m1 != null && r.transform.IsChildOf(m1.transform)) continue;
@@ -159,7 +201,43 @@ namespace DekotoraLegend
                 col.size = bounds.size;
             }
 
-            return new Body { go = go, halfLength = bounds.size.z * 0.5f, tailLamp = tail };
+            Body body = new Body { go = go, halfLength = bounds.size.z * 0.5f, tailLamp = tail };
+            if (blinkSplit) { body.blinkLeft = blinkL; body.blinkRight = blinkR; }
+            return body;
+        }
+
+        static readonly System.Collections.Generic.Dictionary<Mesh, Mesh> splitCache = new System.Collections.Generic.Dictionary<Mesh, Mesh>();
+
+        /// <summary>
+        /// メッシュの submesh 番目（ウインカー）を、車体の左（x &lt; 0）と右に分けたメッシュを作る。
+        /// 左は submesh 番目に残し、右はいちばん後ろに足す。同じモデルの車は作ったメッシュを使い回す。読めないメッシュなら null。
+        /// </summary>
+        static Mesh SplitBlinkers(Mesh src, int submesh, Transform meshTransform, Transform root)
+        {
+            if (src == null || submesh >= src.subMeshCount) return null;
+            Mesh cached;
+            if (splitCache.TryGetValue(src, out cached) && cached != null) return cached;
+            if (!src.isReadable) return null;
+
+            Vector3[] v = src.vertices;
+            int[] tris = src.GetTriangles(submesh);
+            Matrix4x4 toRoot = root.worldToLocalMatrix * meshTransform.localToWorldMatrix;
+            var left = new System.Collections.Generic.List<int>();
+            var right = new System.Collections.Generic.List<int>();
+            for (int t = 0; t + 2 < tris.Length; t += 3)
+            {
+                Vector3 c = toRoot.MultiplyPoint3x4((v[tris[t]] + v[tris[t + 1]] + v[tris[t + 2]]) / 3f);
+                var list = c.x < 0f ? left : right;
+                list.Add(tris[t]); list.Add(tris[t + 1]); list.Add(tris[t + 2]);
+            }
+
+            Mesh m = Object.Instantiate(src);
+            m.name = src.name + "_Blink";
+            m.subMeshCount = src.subMeshCount + 1;
+            m.SetTriangles(left, submesh);
+            m.SetTriangles(right, src.subMeshCount);
+            splitCache[src] = m;
+            return m;
         }
 
         static Body BuildBoxes(Transform parent, string name, Color color, bool van, bool withCollider)
@@ -197,6 +275,13 @@ namespace DekotoraLegend
             Prim.Box("HeadR", t, new Vector3(0.62f, 0.68f, half), new Vector3(0.34f, 0.14f, 0.05f), head);
             Prim.Box("TailL", t, new Vector3(-0.62f, 0.72f, -half), new Vector3(0.36f, 0.14f, 0.05f), tail);
             Prim.Box("TailR", t, new Vector3(0.62f, 0.72f, -half), new Vector3(0.36f, 0.14f, 0.05f), tail);
+            // ウインカー（前後の角）
+            Material blinkL = NewBlinkMaterial(), blinkR = NewBlinkMaterial();
+            foreach (float z in new[] { half, -half })
+            {
+                Prim.Box("BlinkL", t, new Vector3(-0.8f, 0.68f, z), new Vector3(0.14f, 0.1f, 0.06f), blinkL);
+                Prim.Box("BlinkR", t, new Vector3(0.8f, 0.68f, z), new Vector3(0.14f, 0.1f, 0.06f), blinkR);
+            }
 
             if (withCollider)
             {
@@ -206,7 +291,7 @@ namespace DekotoraLegend
             }
 
             // 箱の車はテールランプを共有しないので、ブレーキで明るくはしない（tailLamp = null）
-            return new Body { go = go, halfLength = half, tailLamp = null };
+            return new Body { go = go, halfLength = half, tailLamp = null, blinkLeft = blinkL, blinkRight = blinkR };
         }
     }
 }

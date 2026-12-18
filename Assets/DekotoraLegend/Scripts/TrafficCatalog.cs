@@ -11,6 +11,8 @@ namespace DekotoraLegend
     {
         public const string CategoryFolder = "Traffic/Categories";
         public const string PersonalityFolder = "Traffic/Personalities";
+        public const string ProfileFolder = "Traffic/Profiles";
+        public const string DefaultProfileId = "default";
 
         static VehicleCategory[] categories;
         static DriverPersonality[] personalities;
@@ -65,6 +67,33 @@ namespace DekotoraLegend
                         if (!string.IsNullOrEmpty(m)) byModel[m] = c;
             totalWeight = 0f;
             foreach (DriverPersonality p in personalities) totalWeight += Mathf.Max(0f, p.weight);
+        }
+
+        static Dictionary<string, TrafficProfile> profiles;
+        static TrafficProfile builtinProfile;
+
+        /// <summary>
+        /// エリアの交通の顔ぶれ。Resources/Traffic/Profiles の、ID がエリアの ID と同じもの。
+        /// 無ければ default、それも無ければ全部の車種・性格が同じ割合のもの。
+        /// </summary>
+        public static TrafficProfile Profile(string areaId = null)
+        {
+            if (profiles == null)
+            {
+                profiles = new Dictionary<string, TrafficProfile>();
+                foreach (TrafficProfile p in Resources.LoadAll<TrafficProfile>(ProfileFolder))
+                    if (!string.IsNullOrEmpty(p.id)) profiles[p.id] = p;
+            }
+            TrafficProfile found;
+            if (!string.IsNullOrEmpty(areaId) && profiles.TryGetValue(areaId, out found)) return found;
+            if (profiles.TryGetValue(DefaultProfileId, out found)) return found;
+            if (builtinProfile == null)
+            {
+                builtinProfile = ScriptableObject.CreateInstance<TrafficProfile>();
+                builtinProfile.name = "Builtin";
+                builtinProfile.hideFlags = HideFlags.DontSave;
+            }
+            return builtinProfile;
         }
 
         /// <summary>モデル名から車種カテゴリを引く（無ければ補正なし）。</summary>

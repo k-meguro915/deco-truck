@@ -40,6 +40,10 @@ namespace DekotoraLegend
         public float baseYieldMargin = 3f;
         [Tooltip("車線変更を考える間隔（秒）")]
         public float baseThinkInterval = 1f;
+        [Tooltip("車線変更を終えてから、次の車線変更をするまでの間（秒）。続けて何車線も動かないように")]
+        public float baseLaneChangeCooldown = 5f;
+        [Tooltip("ウインカーの点滅の周期（秒）。0.75 で 1 分に 80 回")]
+        public float blinkPeriod = 0.75f;
 
         [Header("補正")]
         public VehicleCategory category;
@@ -48,7 +52,7 @@ namespace DekotoraLegend
         [Header("走る道")]
         public bool loop = true;
         public bool running;
-        [Tooltip("前の車を見るか（対向車線の見た目だけの車は見ない）")]
+        [Tooltip("前方センサーで、同じ道の車以外（プレイヤー・ライバル・別の道の車）も見るか。同じ道の車はいつも見る")]
         public bool sensor = true;
         [Tooltip("走り出す位置（道の起点からの距離）")]
         public float startDistance;
@@ -77,12 +81,19 @@ namespace DekotoraLegend
         public float LaneChangeTime { get { return baseLaneChangeTime * C.laneChangeTimeMul * P.laneChangeTimeMul; } }
         public float YieldMargin { get { return baseYieldMargin * P.yieldMarginMul; } }
         public float ThinkInterval { get { return baseThinkInterval / Mathf.Max(0.05f, P.laneChangeMul); } }
+        public float LaneChangeCooldown { get { return baseLaneChangeCooldown * C.laneChangeTimeMul * P.laneChangeCooldownMul; } }
 
         // =====================================================================
         // 状態
         // =====================================================================
         /// <summary>走る道。</summary>
         public TrafficRoute Route { get { return route; } }
+        /// <summary>この車を出し入れする生成役（無ければ、走り出す場面が ResetCar で走らせる）。</summary>
+        public TrafficSpawner Spawner { get; set; }
+        /// <summary>道の終わりに着いたときに呼ばれる。設定されていれば、車はそこで止まって待つ（生成役が片付ける）。</summary>
+        public System.Action<TrafficCar> EndReached;
+        /// <summary>道の終わりに着いて止まっているか。</summary>
+        public bool AtEnd { get { return atEnd; } }
         /// <summary>道筋の始まりから走った距離。</summary>
         public float Traveled { get { return d; } }
         /// <summary>いまの速さ（m/s）。</summary>
@@ -94,6 +105,10 @@ namespace DekotoraLegend
         public bool ChangingLane { get { return changing; } }
         /// <summary>ブレーキランプが点いているか（リプレイの記録に使う）。</summary>
         public bool Braking { get { return braking; } }
+        /// <summary>出している合図（ウインカー）。</summary>
+        public Blinker Signal { get { return signal; } }
+        /// <summary>合図を出して、動き出すのを待っているか。</summary>
+        public bool SignalingToChange { get { return pendingLane >= 0; } }
 
         const float LaneHalf = 1.9f;   // 横位置がこれより近い車は同じ車線にいる
 
@@ -103,7 +118,22 @@ namespace DekotoraLegend
         Material tailMat;
         bool braking;
 
+        // 合図（ウインカー）
+        Material blinkLeftMat, blinkRightMat;
+        Blinker signal = Blinker.Off;
+        float signalSince;
+        float signalOffAt = float.MaxValue;
+        bool litLeft, litRight;
+        // 合図を出してから移る車線
+        int pendingLane = -1;
+        float pendingGapMul, pendingStartAt, pendingGiveUpAt;
+        bool pendingUrgent;
+        // いまの車線が終わる所（道の起点からの距離。終わらなければ MaxValue）と、その手前で合流を待っている時間
+        float laneEndAt = float.MaxValue;
+        float mergeWait;
+
         float d;              // 道の起点から走った距離
+        bool atEnd;
         float speed;
         float lat;
         int lane, laneTo;
@@ -134,14 +164,16 @@ namespace DekotoraLegend
         // 作る・置き直す
         // =====================================================================
         /// <summary>TrafficCarFactory が車を組み立てた後に呼ぶ。</summary>
-        public void Setup(Rigidbody rb, TrafficRoute route, int lane, float cruiseSpeed, bool loop, float halfLength, Material tailLamp,
+        public void Setup(Rigidbody rb, TrafficRoute route, int lane, float cruiseSpeed, bool loop, TrafficCarFactory.Body built,
             VehicleCategory category, DriverPersonality personality)
         {
             body = rb;
             this.cruiseSpeed = cruiseSpeed;
             this.loop = loop;
-            this.halfLength = halfLength;
-            tailMat = tailLamp;
+            halfLength = built.halfLength;
+            tailMat = built.tailLamp;
+            blinkLeftMat = built.blinkLeft;
+            blinkRightMat = built.blinkRight;
             this.category = category;
             this.personality = personality;
             homeLane = lane;
@@ -168,6 +200,36 @@ namespace DekotoraLegend
             stopAxis = axes;
         }
 
+        /// <summary>
+        /// 生成役から：道 r の車線 lane・距離 at に置いて走らせる。性格・巡航の速さ・信号の停止線もここで入れ替える。
+        /// initialSpeed が負なら、巡航の速さで走り出す。
+        /// </summary>
+        public void Spawn(TrafficRoute r, int lane, float at, float cruise, DriverPersonality pers, bool useSensor, float initialSpeed,
+            float[] stops = null, TrafficSignal[] signals = null, int[] axes = null)
+        {
+            SetRoute(r);
+            homeLane = lane;
+            cruiseSpeed = cruise;
+            personality = pers;
+            sensor = useSensor;
+            loop = false;
+            SetStops(stops, signals, axes);
+            startDistance = at;
+            PlaceAt(at);
+            speed = initialSpeed < 0f ? CruiseSpeed : initialSpeed;
+            running = true;
+        }
+
+        /// <summary>生成役から：走るのをやめて片付ける（道からも外れる）。</summary>
+        public void Despawn()
+        {
+            running = false;
+            atEnd = false;
+            SetSignal(Blinker.Off);
+            SetRoute(null);
+            gameObject.SetActive(false);
+        }
+
         /// <summary>startDistance の位置から走り直す。</summary>
         public void ResetCar()
         {
@@ -178,13 +240,20 @@ namespace DekotoraLegend
         {
             gameObject.SetActive(true);
             if (route == null) return;
+            atEnd = false;
             speed = CruiseSpeed;
             d = Mathf.Clamp(distance, 0f, Mathf.Max(0f, route.Length - 0.01f));
             lane = laneTo = Mathf.Clamp(homeLane, 0, route.LaneCount - 1);
+            if (route.HasLanes && !route.LaneOpen(lane, d)) lane = laneTo = NearestOpenLane(route.LaneLateral(lane, d));   // 閉じている車線には置かない
             changing = false;
             blend = 0f;
             stuckTime = 0f;
+            mergeWait = 0f;
+            lastChangeAt = -100f;
+            laneEndAt = route.HasLanes ? FindLaneEnd(lane) : float.MaxValue;
             yieldUntil = boostUntil = -1f;
+            pendingLane = -1;
+            SetSignal(Blinker.Off);
             lat = CurrentLateral();
             Vector3 pos, fwd;
             route.Sample(d, lat, out pos, out fwd);
@@ -212,13 +281,14 @@ namespace DekotoraLegend
             running = false;   // 走り終えた後なので、走らせ直さない
         }
 
-        public void ApplyReplay(Vector3 pos, Quaternion rot, bool active, bool brake)
+        public void ApplyReplay(Vector3 pos, Quaternion rot, bool active, bool brake, Blinker replaySignal = Blinker.Off)
         {
             if (gameObject.activeSelf != active) gameObject.SetActive(active);
             if (!active) return;
             transform.SetPositionAndRotation(pos, rot);
             if (body != null) { body.position = pos; body.rotation = rot; }
             SetBrakeLamp(brake);
+            if (replaySignal != signal) SetSignal(replaySignal);
         }
 
         void SetBrakeLamp(bool on)
@@ -227,6 +297,43 @@ namespace DekotoraLegend
             braking = on;
             if (tailMat != null && tailMat.HasProperty("_EmissionColor"))
                 tailMat.SetColor("_EmissionColor", new Color(1f, 0.05f, 0.03f) * (braking ? 9f : 2.5f));
+        }
+
+        // ---- 合図（ウインカー） ----
+        void SetSignal(Blinker b)
+        {
+            if (b != signal)
+            {
+                signal = b;
+                signalSince = Time.time;
+            }
+            signalOffAt = float.MaxValue;
+        }
+
+        /// <summary>車線を移り終えたとき：性格に従って合図を消す（消すのが遅い・消し忘れる）。</summary>
+        void FinishSignal()
+        {
+            if (signal == Blinker.Off) return;
+            if (Random.value < P.signalForget)
+                signalOffAt = Time.time + P.signalForgetTime * Random.Range(0.7f, 1.3f);
+            else
+                signalOffAt = Time.time + P.signalOffDelay;
+        }
+
+        void Update()
+        {
+            // ウインカーの点滅（見た目だけ。リプレイの再生中も動かす）
+            bool phase = signal != Blinker.Off && Mathf.Repeat(Time.time - signalSince, blinkPeriod) < blinkPeriod * 0.5f;
+            bool l = phase && (signal == Blinker.Left || signal == Blinker.Hazard);
+            bool r = phase && (signal == Blinker.Right || signal == Blinker.Hazard);
+            if (l != litLeft) { litLeft = l; SetLamp(blinkLeftMat, l); }
+            if (r != litRight) { litRight = r; SetLamp(blinkRightMat, r); }
+        }
+
+        static void SetLamp(Material m, bool on)
+        {
+            if (m != null && m.HasProperty("_EmissionColor"))
+                m.SetColor("_EmissionColor", TrafficCarFactory.AmberColor * (on ? TrafficCarFactory.AmberOn : TrafficCarFactory.AmberOff));
         }
 
         // =====================================================================
@@ -251,7 +358,7 @@ namespace DekotoraLegend
             yieldUntil = Time.time + 0.6f;
             boostUntil = -1f;
             // 隣の車線へよけて、まるごと空ける（譲りやすい性格ほどよくやる）。1 回の譲りで 1 度だけ試す
-            if (awayDir != 0 && route != null && route.HasLanes && !changing && Time.time - yieldLaneTriedAt > 8f)
+            if (awayDir != 0 && route != null && route.HasLanes && !changing && pendingLane < 0 && Time.time - yieldLaneTriedAt > 8f)
             {
                 yieldLaneTriedAt = Time.time;
                 if (Random.value < 0.3f * P.yieldMul) TryChangeLane(lane + awayDir, 1f);
@@ -275,20 +382,59 @@ namespace DekotoraLegend
             boostUntil = Time.time + seconds;
         }
 
-        /// <summary>隣の車線（target）へ移る。隙間が足りない・車線が閉じているときは移らずに false。gapMul が小さいほど狭い隙間へも入る。</summary>
-        public bool TryChangeLane(int target, float gapMul)
+        /// <summary>
+        /// 隣の車線（target）へ移る。隙間が足りない・車線が閉じているときは移らずに false。gapMul が小さいほど狭い隙間へも入る。
+        /// 性格に従って合図を出し、出してから少し待って動き出す（動き出す前にもう一度隙間を見る）。
+        /// 合図を出さない・出してすぐ動く性格もある。urgent なら待つ時間を半分にする。
+        /// </summary>
+        public bool TryChangeLane(int target, float gapMul, bool urgent = false)
         {
-            if (route == null || !route.HasLanes || changing) return false;
+            if (route == null || !route.HasLanes || changing || pendingLane >= 0) return false;
+            if (Mathf.Abs(target - lane) != 1) return false;   // 1 回で移るのは隣の車線だけ
+            // 移り終えてすぐには次へ移らない（車線がなくなるときは短めに）
+            if (Time.time - lastChangeAt < LaneChangeCooldown * (urgent ? 0.4f : 1f)) return false;
+            if (!CanChangeTo(target, gapMul, urgent)) return false;
+            bool willSignal = Random.value < P.signalChance;
+            float lead = 0f;
+            if (willSignal)
+            {
+                SetSignal(target < lane ? Blinker.Left : Blinker.Right);
+                lead = P.signalLead * (urgent ? 0.5f : 1f) * Random.Range(0.8f, 1.2f);
+            }
+            if (lead < 0.1f)
+            {
+                StartChange(target);
+                return true;
+            }
+            pendingLane = target;
+            pendingGapMul = gapMul;
+            pendingUrgent = urgent;
+            pendingStartAt = Time.time + lead;
+            pendingGiveUpAt = pendingStartAt + 4f;   // 隙間が空かないまま 4 秒たったらあきらめる
+            return true;
+        }
+
+        /// <summary>
+        /// 車線 target へいま移れるか。urgent（いまの車線が終わる）なら、移っている間だけ開いていればよい
+        /// （その先で target も終わるなら、また隣へ移る）。
+        /// </summary>
+        bool CanChangeTo(int target, float gapMul, bool urgent = false)
+        {
             if (target < 0 || target >= route.LaneCount || target == lane) return false;
-            float ahead = speed * LaneChangeTime + 20f;
+            float ahead = urgent ? speed * LaneChangeTime + 10f : speed * LaneChangeTime + 20f;
             if (!route.LaneOpen(target, d) || !route.LaneOpen(target, d + ahead)) return false;
+            if (!urgent && FindLaneEnd(target) < laneEndAt) return false;   // 急がないときは、いまより先に終わる車線へは移らない
             float targetLat = route.LaneLateral(target, d);
             if (Mathf.Abs(targetLat - lat) < 1.5f) return false;   // 車線が寄り合っていて、移っても同じ所
-            if (!GapIsClear(target, targetLat, P.laneGapMul * gapMul)) return false;
+            return GapIsClear(target, targetLat, P.laneGapMul * gapMul);
+        }
+
+        void StartChange(int target)
+        {
             laneTo = target;
             blend = 0f;
             changing = true;
-            return true;
+            pendingLane = -1;
         }
 
         // =====================================================================
@@ -297,7 +443,9 @@ namespace DekotoraLegend
         void FixedUpdate()
         {
             if (!running || route == null) return;
+            if (atEnd) { SetBrakeLamp(true); return; }
             float dt = Time.fixedDeltaTime;
+            if (Time.time >= signalOffAt) SetSignal(Blinker.Off);
 
             if (route.HasLanes) UpdateLanes(dt);
 
@@ -308,7 +456,15 @@ namespace DekotoraLegend
             d += speed * dt;
             if (d >= route.Length)
             {
-                if (loop) PlaceAt(0f);
+                if (EndReached != null)
+                {
+                    // 生成役がいれば、終わりで止まって待つ（見えない所で片付けてもらう）
+                    d = Mathf.Max(0f, route.Length - 0.01f);
+                    speed = 0f;
+                    atEnd = true;
+                    EndReached(this);
+                }
+                else if (loop) PlaceAt(0f);
                 else
                 {
                     running = false;
@@ -349,8 +505,11 @@ namespace DekotoraLegend
             leadGap = float.MaxValue;
             leadSpeed = 0f;
             leadIsCar = false;
-            if (sensor) FindLeader();
+            FindLeader();
             SignalLeader();
+            // いまの車線が終わる所を、止まっている車とみなす（合流できないまま進まない）
+            if (route.HasLanes && !changing && laneEndAt < float.MaxValue)
+                Lead(Mathf.Max(0.1f, laneEndAt - d - halfLength), 0f, false);
 
             float acc = Acceleration;
             float aFree = v <= v0 ? acc * (1f - Mathf.Pow(v / v0, 4f)) : -Mathf.Min(ComfortDecel * 1.5f, (v - v0) * 1.5f);
@@ -390,6 +549,7 @@ namespace DekotoraLegend
             }
 
             // 前方センサー（球を飛ばす）。同じ道の車は上で見たので、それ以外だけ
+            if (!sensor) return;
             Vector3 fwd = transform.forward;
             Vector3 origin = body.position + transform.up * 0.8f + fwd * (halfLength + 0.3f);
             int n = Physics.SphereCastNonAlloc(origin, 0.6f, fwd, hits, view, ~0, QueryTriggerInteraction.Ignore);
@@ -452,25 +612,66 @@ namespace DekotoraLegend
                     changing = false;
                     blend = 0f;
                     lastChangeAt = Time.time;
+                    mergeWait = 0f;
+                    laneEndAt = FindLaneEnd(lane);
+                    FinishSignal();
                 }
                 return;
             }
+
+            // 閉じた車線の上にいて、横位置がほかの車線と重なっていれば、その車線にいることにする
+            if (!route.LaneOpen(lane, d))
+            {
+                int k = NearestOpenLane(lat);
+                if (k != lane && Mathf.Abs(route.LaneLateral(k, d) - lat) < 0.6f)
+                {
+                    lane = laneTo = k;
+                    pendingLane = -1;
+                    laneEndAt = FindLaneEnd(lane);
+                }
+            }
+
+            // 車線の終わりの手前で、合流できずに待っている時間
+            bool waiting = laneEndAt - d < 80f && speed < 3f;
+            mergeWait = waiting ? mergeWait + dt : 0f;
 
             // 遅い車の後ろで詰まっている時間
             bool stuck = leadIsCar && leadGap < ViewDistance * 0.6f && leadSpeed < CruiseSpeed - 2f;
             stuckTime = stuck ? stuckTime + dt : Mathf.Max(0f, stuckTime - dt * 2f);
 
+            // 合図を出して待っている：時間が来たら、もう一度隙間を見て動き出す
+            if (pendingLane >= 0)
+            {
+                if (Time.time >= pendingStartAt)
+                {
+                    if (CanChangeTo(pendingLane, pendingGapMul, pendingUrgent)) StartChange(pendingLane);
+                    else if (Time.time >= pendingGiveUpAt)
+                    {
+                        pendingLane = -1;
+                        SetSignal(Blinker.Off);
+                    }
+                }
+                return;
+            }
+
             if (Time.time < nextThink) return;
-            nextThink = Time.time + ThinkInterval * Random.Range(0.7f, 1.3f);
+            // 車線がなくなりそうなときは、こまめに考える
+            float interval = MergeDirection() != 0 ? Mathf.Min(0.5f, ThinkInterval) : ThinkInterval;
+            nextThink = Time.time + interval * Random.Range(0.7f, 1.3f);
             Think();
         }
 
         void Think()
         {
-            // 1. この先で車線がなくなる（工事・事故・車線減少） → 開いている隣の車線へ。急ぐので狭い隙間でも入る
-            if (!route.LaneOpen(lane, d + speed * 5f + 40f) && route.LaneOpen(lane, d))
+            laneEndAt = FindLaneEnd(lane);
+
+            // 1. この先で車線がなくなる（工事・事故・車線減少） → 残る車線の方へ、1 車線ずつ早めに移る。
+            //    移れないまま終わりが近づいたら、終わりの手前で止まって待つ（ComputeAcceleration）。待つほど狭い隙間へも入る
+            int dir = MergeDirection();
+            if (dir != 0)
             {
-                if (TryChangeLane(lane + 1, 0.6f) || TryChangeLane(lane - 1, 0.6f)) return;
+                TryChangeLane(lane + dir, Mathf.Lerp(0.8f, 0.35f, mergeWait / 8f), true);
+                return;
             }
 
             // 2. 後ろからプレイヤーが迫ってくる → 左へよけて道を譲る
@@ -493,6 +694,56 @@ namespace DekotoraLegend
             // 4. 左の車線が空いていれば戻る（キープレフト）
             if (lane > 0 && Time.time - lastChangeAt > 6f && Random.value < 0.5f * P.keepLeft * C.keepLeftMul && LaneAheadIsFree(lane - 1))
                 TryChangeLane(lane - 1, 1.2f);
+        }
+
+        // ---- 車線がなくなる所 ----
+        const float LaneEndHorizon = 600f;
+
+        /// <summary>車線 k が、いまの位置から先で終わる所（道の起点からの距離）。LaneEndHorizon 先まで終わらなければ MaxValue。</summary>
+        float FindLaneEnd(int k)
+        {
+            if (!route.LaneOpen(k, d)) return d;
+            float limit = Mathf.Min(route.Length, d + LaneEndHorizon);
+            for (float x = d + 10f; x <= limit; x += 10f)
+                if (!route.LaneOpen(k, x)) return x;
+            return float.MaxValue;
+        }
+
+        /// <summary>横位置 l にいちばん近い、いま開いている車線（無ければいまの車線）。</summary>
+        int NearestOpenLane(float l)
+        {
+            int best = lane;
+            float bestD = float.MaxValue;
+            for (int k = 0; k < route.LaneCount; k++)
+            {
+                if (!route.LaneOpen(k, d)) continue;
+                float dd = Mathf.Abs(route.LaneLateral(k, d) - l);
+                if (dd < bestD) { bestD = dd; best = k; }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// いまの車線がこの先で終わり、移り始めないと間に合わないなら、残る車線の方向（-1 左・+1 右）。急がなくてよければ 0。
+        /// 残る車線までの車線の数だけ、車線変更と間の時間がかかるとみて早めに動く。
+        /// </summary>
+        int MergeDirection()
+        {
+            if (route == null || !route.HasLanes || laneEndAt >= float.MaxValue) return 0;
+            float remain = laneEndAt - d;
+            // いまの車線が終わった先でも開いている、いちばん近い車線
+            int best = -1;
+            for (int steps = 1; steps < route.LaneCount && best < 0; steps++)
+                foreach (int k in new[] { lane - steps, lane + steps })
+                {
+                    if (k < 0 || k >= route.LaneCount) continue;
+                    float end = FindLaneEnd(k);
+                    if (end > laneEndAt + 100f) { best = k; break; }
+                }
+            if (best < 0) return 0;
+            int n = Mathf.Abs(best - lane);
+            float perLane = Mathf.Max(speed, 8f) * (LaneChangeTime + LaneChangeCooldown * 0.4f + P.signalLead * 0.5f) + 40f;
+            return remain < perLane * n + 60f ? (best > lane ? 1 : -1) : 0;
         }
 
         /// <summary>車線 target の前方が、自分の出したい速さで走れるくらい空いているか。</summary>

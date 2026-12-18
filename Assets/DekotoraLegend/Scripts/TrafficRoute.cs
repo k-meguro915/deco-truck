@@ -29,6 +29,21 @@ namespace DekotoraLegend
 
         /// <summary>地点 p を、この道の距離 d と横位置に直す（guess の近くを探す）。道から遠ければ false。</summary>
         public abstract bool Project(Vector3 p, float guess, out float d, out float lateral);
+
+        /// <summary>道の全体から、地点 p にいちばん近い所を探して Project する（最初の 1 回や、見失ったとき）。</summary>
+        public bool ProjectGlobal(Vector3 p, out float d, out float lateral)
+        {
+            float best = 0f, bestDist = float.MaxValue;
+            float step = Mathf.Max(10f, Length / 400f);
+            Vector3 pos, fwd;
+            for (float x = 0f; x <= Length; x += step)
+            {
+                Sample(x, 0f, out pos, out fwd);
+                float dd = (pos - p).sqrMagnitude;
+                if (dd < bestDist) { bestDist = dd; best = x; }
+            }
+            return Project(p, best, out d, out lateral);
+        }
     }
 
     /// <summary>点の列をたどるだけの道（車線なし）。町の道・対向車線の車などに使う。</summary>
