@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0089357042ce4b29a9e4d6395a41b801, type: 3}
+  m_Name: impatient
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.DriverPersonality
+  id: "impatient"
+  displayName: "\u305b\u3063\u304b\u3061"
+  description: "\u8eca\u9593\u304c\u8a70\u307e\u308a\u304c\u3061\u3067\u3001\u9045\u3044\u8eca\u304c\u3044\u308b\u3068\u3059\u3050\u8ffd\u3044\u8d8a\u3059\u3002\u3042\u307e\u308a\u8b72\u3089\u306a\u3044\u3002"
+  weight: 18
+  speedMul: 1.07
+  accelMul: 1.2
+  decelMul: 1.15
+  stopDistanceMul: 0.8
+  headwayMul: 0.75
+  viewMul: 1
+  yieldMul: 0.6
+  yieldMarginMul: 0.7
+  assertiveness: 0.35
+  laneChangeMul: 1.8
+  laneGapMul: 0.8
+  laneChangeTimeMul: 0.8
+  patience: 2.5
+  keepLeft: 0.3

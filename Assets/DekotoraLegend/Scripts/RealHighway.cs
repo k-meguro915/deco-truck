@@ -2033,21 +2033,21 @@ namespace DekotoraLegend
             string[] models = { "Car_Sedan", "Car_Minivan", "Car_BoxTruck", "Car_Kei", "Car_BoxTruck", "Car_Sedan", "Car_Bus", "Car_Minivan", "Car_BoxTruck", "Car_Sedan" };
             float[] lanes = { CourseBuilder.Lane1, CourseBuilder.Lane2, CourseBuilder.Lane3 };
             float from = sA + 80f, to = Mathf.Max(from + 200f, sB - 330f);
+            // 3 車線の道。2車線の所（首都高など）では、いちばん右の車線は中央の車線へ寄って閉じる（LaneRoute が見分ける）
+            LaneRoute road = new LaneRoute(M, from, to, lanes, (s, baseLane) =>
+            {
+                float l = baseLane > 3f ? Mathf.Lerp(CourseBuilder.Lane2, baseLane, w3(s)) : baseLane;
+                return laneAdjust != null ? laneAdjust(s, l) : l;
+            });
             for (int i = 0; i < 16; i++)
             {
                 float lane = lanes[i % 3];
                 if (speedScale < 1f && i % 3 == 2) continue;   // 首都高だけの便は2車線ぶんだけ
-                // 2車線の所（首都高）では、いちばん右の車線の車は中央の車線を走る
-                Vector3[] path = M.Polyline(from, to, 6f, s =>
-                {
-                    float l = lane > 3f ? Mathf.Lerp(CourseBuilder.Lane2, lane, w3(s)) : lane;
-                    return laneAdjust != null ? laneAdjust(s, l) : l;
-                });
                 string model = models[i % models.Length];
-                bool big = model == "Car_BoxTruck" || model == "Car_Bus";
                 Color col = model == "Car_Bus" ? new Color(0.88f, 0.88f, 0.9f) : colors[(i * 7) % colors.Length];
-                float spd = big ? 22.5f : (lane > 3f ? 27f : 24.5f) + (i % 3) * 0.6f;
-                TrafficCar car = TrafficCar.Create(tr, "HwCar_" + i, path, spd * speedScale, true, col, model);
+                // 大型が遅いのは車種カテゴリの補正で
+                float spd = (lane > 3f ? 27f : 24.5f) + (i % 3) * 0.6f;
+                TrafficCar car = TrafficCarFactory.Create(tr, "HwCar_" + i, road, i % 3, spd * speedScale, true, col, model);
                 car.startDistance = 120f + i * 95f;
                 car.ResetCar();
                 if (car.startDistance > to - from - 40f) { car.running = false; car.gameObject.SetActive(false); }
@@ -2063,7 +2063,7 @@ namespace DekotoraLegend
                 Vector3[] path = M.Polyline(oppEnd - 10f, 10f, 8f, s => oppBase(s) - (laneM > 3f ? Mathf.Lerp(CourseBuilder.Lane2, laneM, w3(s)) : laneM));
                 string model = models[(i * 3 + 1) % models.Length];
                 Color col = colors[(i + 2) % colors.Length];
-                TrafficCar car = TrafficCar.Create(tr, "HwOpp_" + i, path, (25f + (i % 3) * 0.7f) * speedScale, true, col, model);
+                TrafficCar car = TrafficCarFactory.Create(tr, "HwOpp_" + i, path, (25f + (i % 3) * 0.7f) * speedScale, true, col, model);
                 car.startDistance = Mathf.Max(0f, oppEnd - sA - 900f - i * 140f);
                 car.sensor = false;
                 car.ResetCar();
@@ -4259,44 +4259,16 @@ namespace DekotoraLegend
                 l.len = l.c[l.c.Length - 1];
                 lanes[i] = l;
             }
-            bool night = !TimeOfDay.IsDay;
             Color[] paint = { new Color(0.92f, 0.92f, 0.93f), new Color(0.05f, 0.05f, 0.06f), new Color(0.6f, 0.62f, 0.65f), new Color(0.12f, 0.18f, 0.4f), new Color(0.55f, 0.08f, 0.08f), new Color(0.3f, 0.3f, 0.32f) };
-            Material glass = Prim.Mat(new Color(0.08f, 0.1f, 0.12f), 0f, 0.2f, 0.9f);
-            Material head = Prim.Mat(new Color(1f, 0.95f, 0.85f), night ? 4f : 0.2f);
-            Material tail = Prim.Mat(new Color(0.9f, 0.05f, 0.03f), night ? 3f : 0.3f);
             string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Taxi", "Car_Sedan", "Car_BoxTruck", "Car_Kei", "Car_Sedan", "Car_Minivan", "Car_Bus" };
-            Vector3[] dummy = { Vector3.zero, Vector3.forward * 10f };
             for (int i = 0; i < count; i++)
             {
-                // 高速の一般車と同じ車のモデル（Blender で作った車）で作り、動かす仕組みだけ外す
+                // 高速の一般車と同じ車のモデル（Blender で作った車）の見た目だけを使う。走りは下の Place・TrySpawn で動かす
                 string model = models[i % models.Length];
-                TrafficCar tc = TrafficCar.Create(transform, "StreetCar", dummy, 10f, true, paint[rng.Next(paint.Length)], model);
-                if (tc != null)
-                {
-                    GameObject cg = tc.gameObject;
-                    tc.running = false;
-                    Rigidbody rb = cg.GetComponent<Rigidbody>();
-                    DestroyImmediate(tc);
-                    if (rb != null) DestroyImmediate(rb);
-                    foreach (Collider c in cg.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
-                    foreach (MeshRenderer r in cg.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    cg.SetActive(false);
-                    cars.Add(new Car { t = cg.transform, vMax = (model == "Car_Bus" || model == "Car_BoxTruck" ? 8f : 9.5f) + (float)rng.NextDouble() * 4f });
-                    continue;
-                }
-                GameObject go = new GameObject("StreetCar");
-                go.transform.SetParent(transform, false);
-                bool van = rng.NextDouble() < 0.2;
-                Material body = Prim.Mat(paint[rng.Next(paint.Length)], 0f, 0.5f, 0.7f);
-                float len = van ? 4.8f : 4.4f;
-                Prim.Box("Body", go.transform, new Vector3(0f, 0.68f, 0f), Quaternion.identity, new Vector3(1.75f, 0.9f, len), body);
-                if (van) Prim.Box("Cabin", go.transform, new Vector3(0f, 1.5f, -0.2f), Quaternion.identity, new Vector3(1.7f, 0.85f, len - 1.0f), body);
-                else Prim.Box("Cabin", go.transform, new Vector3(0f, 1.38f, -0.25f), Quaternion.identity, new Vector3(1.6f, 0.55f, 2.3f), glass);
-                Prim.Box("Head", go.transform, new Vector3(0f, 0.78f, len * 0.5f + 0.01f), Quaternion.identity, new Vector3(1.5f, 0.16f, 0.04f), head);
-                Prim.Box("Tail", go.transform, new Vector3(0f, 0.85f, -len * 0.5f - 0.01f), Quaternion.identity, new Vector3(1.5f, 0.14f, 0.04f), tail);
-                foreach (MeshRenderer r in go.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                go.SetActive(false);
-                cars.Add(new Car { t = go.transform, vMax = 9f + (float)rng.NextDouble() * 5f });
+                GameObject cg = TrafficCarFactory.BuildBody(transform, "StreetCar", paint[rng.Next(paint.Length)], model, false).go;
+                foreach (MeshRenderer r in cg.GetComponentsInChildren<MeshRenderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                cg.SetActive(false);
+                cars.Add(new Car { t = cg.transform, vMax = (model == "Car_Bus" || model == "Car_BoxTruck" ? 8f : 9.5f) + (float)rng.NextDouble() * 4f });
             }
         }
 

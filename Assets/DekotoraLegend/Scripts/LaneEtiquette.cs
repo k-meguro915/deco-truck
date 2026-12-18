@@ -162,7 +162,9 @@ namespace DekotoraLegend
                         else if (Mathf.Abs(dv) < 3f) p += 0.1f;
                         if (late) p *= 0.3f;
                         st.decided = true;
-                        st.yields = Random.value < Mathf.Clamp(p, 0.05f, 0.95f);
+                        // 譲るかは車（運転手の性格）が決める。譲らない我の強い車は、速さを上げて車間を詰めることもある
+                        st.yields = car.DecideYield(Mathf.Clamp(p, 0.05f, 0.95f));
+                        if (!st.yields) car.Assert();
                         st.side = side;
                     }
                 }
@@ -172,8 +174,7 @@ namespace DekotoraLegend
 
                 if (st.decided && st.yields && adjacentNow && rel.z < 6f)
                 {
-                    car.yieldSpeed = Mathf.Max(2f, truckSpeed - 3f);
-                    car.yieldUntil = Time.time + 0.6f;
+                    car.YieldTo(truckSpeed, st.side);
                     if (!st.toldYield && rel.z < 0f)
                     {
                         st.toldYield = true;

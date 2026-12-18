@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0089357042ce4b29a9e4d6395a41b801, type: 3}
+  m_Name: normal
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.DriverPersonality
+  id: "normal"
+  displayName: "\u666e\u901a"
+  description: "\u3075\u3064\u3046\u306e\u904b\u8ee2\u3002\u5408\u56f3\u304c\u65e9\u3051\u308c\u3070\u305f\u3044\u3066\u3044\u8b72\u3063\u3066\u304f\u308c\u308b\u3002"
+  weight: 40
+  speedMul: 1
+  accelMul: 1
+  decelMul: 1
+  stopDistanceMul: 1
+  headwayMul: 1
+  viewMul: 1
+  yieldMul: 1
+  yieldMarginMul: 1
+  assertiveness: 0.15
+  laneChangeMul: 1
+  laneGapMul: 1
+  laneChangeTimeMul: 1
+  patience: 6
+  keepLeft: 0.6

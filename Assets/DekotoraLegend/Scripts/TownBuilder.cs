@@ -1041,13 +1041,13 @@ namespace DekotoraLegend
             float total = 0f;
             for (int i = 1; i < path.Length; i++) total += Vector3.Distance(path[i - 1], path[i]);
             Color taxi = new Color(0.85f, 0.62f, 0.08f);
+            PolylineRoute route = new PolylineRoute(path);   // 同じ道の車どうしは前の車を見合う
             for (int i = 0; i < count; i++)
             {
                 string model = models[(i + seed) % models.Length];
                 Color col = model == "Car_Taxi" ? taxi : colors[(i * 5 + seed) % colors.Length];
-                float speed = CitySpeed + ((i + seed) % 3) * 1.1f;      // 約52〜60km/h
-                if (model == "Car_BoxTruck") speed = CitySpeed - 1f;
-                TrafficCar car = TrafficCar.Create(parent, "Town_" + seed + "_" + i, path, speed, true, col, model);
+                float speed = CitySpeed + ((i + seed) % 3) * 1.1f;      // 約52〜60km/h。トラックが遅いのは車種カテゴリの補正で
+                TrafficCar car = TrafficCarFactory.Create(parent, "Town_" + seed + "_" + i, route, 0, speed, true, col, model);
                 car.SetStops(lp.stopDist.ToArray(), lp.stopSignal.ToArray(), lp.stopAxis.ToArray());
                 car.startDistance = total * (i + 0.35f) / count;
                 car.ResetCar();

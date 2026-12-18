@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0089357042ce4b29a9e4d6395a41b801, type: 3}
+  m_Name: cautious
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.DriverPersonality
+  id: "cautious"
+  displayName: "\u614e\u91cd"
+  description: "\u8eca\u9593\u3092\u5e83\u304f\u3068\u308a\u3001\u9060\u304f\u307e\u3067\u898b\u3066\u3044\u308b\u3002\u3088\u304f\u8b72\u308a\u3001\u8eca\u7dda\u5909\u66f4\u306f\u5c11\u306a\u304f\u3086\u3063\u304f\u308a\u3002"
+  weight: 18
+  speedMul: 0.93
+  accelMul: 0.8
+  decelMul: 0.8
+  stopDistanceMul: 1.4
+  headwayMul: 1.5
+  viewMul: 1.3
+  yieldMul: 1.5
+  yieldMarginMul: 1.5
+  assertiveness: 0
+  laneChangeMul: 0.5
+  laneGapMul: 1.5
+  laneChangeTimeMul: 1.3
+  patience: 15
+  keepLeft: 0.9

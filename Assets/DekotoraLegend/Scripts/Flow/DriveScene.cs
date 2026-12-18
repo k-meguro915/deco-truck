@@ -148,6 +148,7 @@ namespace DekotoraLegend
             RememberTown();
             bt.Mark("町の地図を覚える");
             truck = TruckController.Create(transform);
+            TrafficCar.Player = truck.Body;   // 一般車が、後ろから迫るトラックに道を譲るため
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);
 

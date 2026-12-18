@@ -215,6 +215,7 @@ namespace DekotoraLegend
             cityMap = NaviMap.Capture();
             skyline = SkylineRing.Create(transform, new Color(0.035f, 0.04f, 0.085f)).gameObject;
             truck = TruckController.Create(transform);
+            TrafficCar.Player = truck.Body;   // 一般車が、後ろから迫るトラックに道を譲るため
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);
 

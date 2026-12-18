@@ -830,19 +830,17 @@ namespace DekotoraLegend
             Color busColor = new Color(0.88f, 0.88f, 0.9f);
 
             // 同じ向きの車。工事区間の手前で右車線へ寄り、過ぎたら元の車線へ戻る
+            // 3 車線の道。車は車線を変えながら走る（工事区間で閉じる車線は LaneRoute が見分ける）
             const float sFrom = 30f;
             float sTo = M.Length - 40f;
+            LaneRoute road = new LaneRoute(M, sFrom, sTo, lanes, (s, baseLane) => LaneShift(s, baseLane, sTaper, sNarrowEnd));
             for (int i = 0; i < 22; i++)
             {
-                float baseLane = lanes[i % 3];
-                System.Func<float, float> lateral = s => LaneShift(s, baseLane, sTaper, sNarrowEnd);
-                Vector3[] path = M.Polyline(sFrom, sTo, 6f, lateral);
                 string model = models[i % models.Length];
-                bool big = model == "Car_BoxTruck" || model == "Car_Bus";
                 Color col = model == "Car_Taxi" ? taxiColor : model == "Car_Bus" ? busColor : colors[(i * 7) % colors.Length];
-                // 高速道路の制限速度（時速100km）まで。大型は時速85km前後
-                float speed = big ? 23.6f : 25f + (i % 4) * 0.9f;
-                TrafficCar car = TrafficCar.Create(trafficRoot, "Car_" + i, path, speed, true, col, model);
+                // 高速道路の制限速度（時速100km）まで。大型が遅いのは車種カテゴリの補正で
+                float speed = 25f + (i % 4) * 0.9f;
+                TrafficCar car = TrafficCarFactory.Create(trafficRoot, "Car_" + i, road, i % 3, speed, true, col, model);
                 car.startDistance = 60f + i * 78f;
                 car.ResetCar();
                 info.traffic.Add(car);
@@ -856,8 +854,7 @@ namespace DekotoraLegend
                 Vector3[] path = M.Polyline(M.Length - 20f, 20f, 8f, s => lat);
                 string model = models[(i * 3 + 1) % models.Length];
                 Color col = model == "Car_Taxi" ? taxiColor : model == "Car_Bus" ? busColor : colors[(i + 2) % colors.Length];
-                bool bigOpp = model == "Car_BoxTruck" || model == "Car_Bus";
-                TrafficCar car = TrafficCar.Create(trafficRoot, "Opp_" + i, path, bigOpp ? 23.6f : 26.5f + (i % 3) * 0.6f, true, col, model);
+                TrafficCar car = TrafficCarFactory.Create(trafficRoot, "Opp_" + i, path, 26.5f + (i % 3) * 0.6f, true, col, model);
                 car.startDistance = 40f + i * 215f;
                 car.sensor = false;
                 car.ResetCar();
