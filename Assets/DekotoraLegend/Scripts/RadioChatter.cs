@@ -20,6 +20,11 @@ namespace DekotoraLegend
             public Color color;
             public Action onYes, onNo;
             public bool Ask { get { return onYes != null; } }
+            // 選んで答える無線（Choose）：答えの名前・締め切り・保留できる間
+            public string yesLabel, noLabel, holdNote;
+            public Func<bool> expired, holding;
+            public Action onTimeout;
+            public bool Holding { get { return holding != null && holding(); } }
         }
 
         readonly Queue<Message> queue = new Queue<Message>();
@@ -79,11 +84,27 @@ namespace DekotoraLegend
             queue.Enqueue(new Message { speaker = speaker, text = text, color = SpeakerColor(speaker), onYes = yes, onNo = no ?? (() => { }) });
         }
 
+        /// <summary>
+        /// 2 つから選んで答える無線（Y／N、パッドは A／B）。expired が true になるまで待つ（答えなければ timeout）。
+        /// holding が true の間（分岐の直前など）は「保留中」と出して締め切りを延ばす。答えるのはいつでもよい。
+        /// </summary>
+        public void Choose(string speaker, string text, string yesLabel, string noLabel, Action yes, Action no, Action timeout,
+            Func<bool> expired, Func<bool> holding, string holdNote)
+        {
+            queue.Enqueue(new Message
+            {
+                speaker = speaker, text = text, color = SpeakerColor(speaker), onYes = yes, onNo = no ?? (() => { }),
+                yesLabel = yesLabel, noLabel = noLabel, expired = expired, holding = holding, holdNote = holdNote,
+                onTimeout = timeout ?? (() => { }),
+            });
+        }
+
         static Color SpeakerColor(string speaker)
         {
             if (speaker == RivalTruck.RivalName) return new Color(0.45f, 0.7f, 1f);
             if (speaker == Dispatcher) return new Color(1f, 0.82f, 0.35f);
             if (speaker == Buddy) return new Color(0.5f, 1f, 0.6f);
+            if (speaker == DriveEvents.Rookie) return new Color(0.55f, 0.95f, 1f);
             return new Color(1f, 0.6f, 0.75f);
         }
 
@@ -98,7 +119,13 @@ namespace DekotoraLegend
             }
             if (current != null)
             {
-                if (current.Ask)
+                if (current.Ask && current.expired != null)
+                {
+                    if (GameInput.YesPressed) { Action a = current.onYes; Finish(); a(); }
+                    else if (GameInput.NoPressed) { Action a = current.onNo; Finish(); a(); }
+                    else if (!current.Holding && current.expired()) { Action a = current.onTimeout; Finish(); a(); }
+                }
+                else if (current.Ask)
                 {
                     if (GameInput.YesPressed) { Action a = current.onYes; Finish(); a(); }
                     else if (GameInput.NoPressed || t > shownUntil) { Action a = current.onNo; Finish(); a(); }
@@ -136,7 +163,8 @@ namespace DekotoraLegend
             float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1760f);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
             float w = Screen.width / scale, h = Screen.height / scale;
-            Rect r = new Rect(w * 0.5f - 520f, h - 400f, 1040f, current.Ask ? 150f : 118f);
+            bool hold = current.Ask && current.Holding;
+            Rect r = new Rect(w * 0.5f - 520f, h - 400f - (hold ? 36f : 0f), 1040f, (current.Ask ? 150f : 118f) + (hold ? 36f : 0f));
             GUI.DrawTexture(r, panelTex);
             GUI.color = current.color;
             GUI.DrawTexture(new Rect(r.x, r.y, 8f, r.height), Texture2D.whiteTexture);
@@ -144,7 +172,15 @@ namespace DekotoraLegend
             string hex = ColorUtility.ToHtmlStringRGB(current.color);
             GUI.Label(new Rect(r.x + 24f, r.y + 8f, 700f, 32f), "<color=#9aa4b0>［無線］</color>　<color=#" + hex + ">" + current.speaker + "</color>", sSpeaker);
             GUI.Label(new Rect(r.x + 24f, r.y + 42f, r.width - 48f, 80f), current.text, sText);
-            if (current.Ask)
+            if (current.Ask && current.yesLabel != null)
+            {
+                string ka = GameInput.PadConnected ? "A" : "Y", kb = GameInput.PadConnected ? "B" : "N";
+                GUI.Label(new Rect(r.x + 24f, r.y + r.height - 40f, r.width - 48f, 32f),
+                    "<color=#9fe8ff>" + ka + "：" + current.yesLabel + "</color>　　<color=#9fe8ff>" + kb + "：" + current.noLabel + "</color>", sKey);
+                if (hold && !string.IsNullOrEmpty(current.holdNote))
+                    GUI.Label(new Rect(r.x + 24f, r.y + r.height - 76f, r.width - 48f, 32f), "<color=#ffe08a>" + current.holdNote + "</color>", sKey);
+            }
+            else if (current.Ask)
                 GUI.Label(new Rect(r.x + 24f, r.y + r.height - 40f, r.width - 48f, 32f),
                     GameInput.PadConnected
                         ? "<color=#66ff99>A：受ける</color>　　<color=#ff8877>B：断る</color>"

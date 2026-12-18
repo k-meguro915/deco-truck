@@ -10,12 +10,15 @@ namespace DekotoraLegend
     ///     納品後にリプレイの仕組みで 3 カット（車内／追走／空撮）だけをつないで見せる
     ///   ・ショーケース：RunDigest の回転台で愛車を見せる（前・後・左・右・撮影・走行で残った傷）
     ///   ・PA の顔なじみとの会話、鮮魚の鮮度、届け先での出会い（RoadsideTalk）、カセット（EngineAudio）
+    ///   ・走行イベント（企画資料 走行イベント案②）：ラーメンが逃げる！・新人、そっちは逆だ！（DriveEvents・無線は RadioChatter）
     /// 結果の画面のボタン（走行ダイジェスト・ショーケース）は「シーンツール → 走行（町） → UI を作る」で足す。
     /// </summary>
     public partial class DriveScene
     {
         LaneEtiquette manners;
         RunDigest showcase;
+        RadioChatter radio;
+        DriveEvents events;     // 走行イベント（ラーメンが逃げる！・新人、そっちは逆だ！）
         ServiceZone talkedZone;
 
         struct Moment { public float t; public string kind, label; }
@@ -43,6 +46,20 @@ namespace DekotoraLegend
             showcase.chase = cam;
             showcase.Traffic = () => course != null ? course.traffic : null;
             truck.Incident += showcase.OnIncident;
+
+            // 無線と走行イベント（企画資料 走行イベント案②）
+            radio = RadioChatter.Attach(gameObject, truck);
+            radio.Hidden = () => photo.Active || phase != Phase.Driving;
+            events = gameObject.AddComponent<DriveEvents>();
+            events.truck = truck;
+            events.radio = radio;
+            events.Running = () => phase == Phase.Driving && !photo.Active && watching == null;
+            events.Highway = () => hw;
+            events.Remaining = () => remainingDistance;
+            events.InService = () => ServiceZone.Current != null;
+            events.Toast = ShowToast;
+            events.Moment = Mark;
+            events.Hidden = () => photo.Active || phase != Phase.Driving;
         }
 
         void ExtrasOnStart()
@@ -51,6 +68,8 @@ namespace DekotoraLegend
             moments.Clear();
             showcase.BeginRun();
             talkedZone = null;
+            radio.Clear();
+            events.BeginRun(state, job);
         }
 
         /// <summary>精算に、運転マナー・鮮度・届け先での出会いを足す。</summary>
@@ -58,6 +77,8 @@ namespace DekotoraLegend
         {
             showcase.EndRun();
             if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, manners);
+            if (result != null) events.AddResultLines(result);   // 出前ラーメン・新人の道案内
+            radio.Clear();
         }
 
         void Mark(string kind, string label)

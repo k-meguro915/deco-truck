@@ -340,6 +340,17 @@ namespace DekotoraLegend
             public int tollYen;             // 高速料金（大型車・ETC。出口の料金所で精算）
             public float jamDelaySec;       // 事故・渋滞で遅れるぶん（秒）。届け先が納期を延ばしてくれる
             public readonly List<RestStop> rests = new List<RestStop>();
+            public readonly List<JctInfo> jcts = new List<JctInfo>();   // この区間の、分かれ道のある JCT（走る順）
+        }
+
+        /// <summary>分かれ道のある JCT（走行イベント「新人の道案内」などに使う）。</summary>
+        public class JctInfo
+        {
+            public string name;             // 「海老名JCT」など
+            public float s;                 // 分かれ目（この区間の距離）
+            public int side;                // 分かれる側（-1 = 左、1 = 右）
+            public string mainText;         // まっすぐ行く方面（「東名 名古屋」など）
+            public string wrongText;        // 分かれていく方面（「圏央道 八王子・茅ヶ崎」など）
         }
 
         public class RestStop
@@ -903,7 +914,7 @@ namespace DekotoraLegend
                 Prim.Box("YardPad", t, yardCenter - Vector3.up * 3f, rot, new Vector3(56f, 6f, 76f), Prim.Mat(new Color(0.16f, 0.16f, 0.17f), 0f, 0f, 0.2f), true);
                 Prim.Box("Warehouse", t, yardCenter + endTan * 30f - endRight * 6f + Vector3.up * 7f, rot, new Vector3(46f, 14f, 16f), Prim.Mat(new Color(0.55f, 0.57f, 0.6f), 0f, 0.2f, 0.3f), true);
                 Prim.Box("Dock", t, yardCenter + endTan * 21.5f - endRight * 6f + Vector3.up * 0.6f, rot, new Vector3(40f, 1.2f, 1.2f), Prim.Mat(new Color(0.9f, 0.75f, 0.1f), 0.4f), false);
-                Board(t, yardCenter + endTan * 21.9f - endRight * 6f + Vector3.up * 11f, rot, 22f, 3f, signBlue, new[] { B.Place + "物流センター" }, new[] { 1.6f });
+                Board(t, yardCenter + endTan * 21.9f - endRight * 6f + Vector3.up * 10f, rot, 22f * SignK, 3f * SignK, signBlue, new[] { B.Place + "物流センター" }, new[] { 1.6f * SignK });
                 for (int i = -1; i <= 1; i += 2)
                     LampPost(t, yardCenter + endRight * (i * 24f) + endTan * 4f, rot, steel, lampHead, null);
                 // 納品場所（緑の枠）
@@ -1514,6 +1525,22 @@ namespace DekotoraLegend
             // JCT の分かれ道（選ばなかった方の道・案内標識・入ったら配送失敗）
             foreach (BranchUse b in branches)
                 BuildBranch(root, streamer, M, b, road2, deck, concrete, tunnelWall, steel, signGreen, barrier, leftEdge, rightEdge, inTunnel(b.s + 20f), terrainY);
+            foreach (BranchUse b in branches)
+            {
+                string nm = b.jctName;
+                if (string.IsNullOrEmpty(nm))
+                {
+                    float bd = 600f;
+                    foreach (HighwayRoute.Joint j in R.Joints)
+                    {
+                        if (j.kind != 3) continue;
+                        float d = Mathf.Abs(Loc(j.s) - b.s);
+                        if (d < bd) { bd = d; nm = j.Label; }
+                    }
+                }
+                res.jcts.Add(new JctInfo { name = string.IsNullOrEmpty(nm) ? "JCT" : nm, s = b.s, side = b.item.side, mainText = b.item.mainText, wrongText = b.item.wrongText });
+            }
+            res.jcts.Sort((ja, jb) => ja.s.CompareTo(jb.s));
             // 地下の出口ランプ：深い所はトンネル、浅い所は掘割で地上の道へ上がる
             if (xUnder)
                 BuildUnderRamp(root, streamer, X, sideB, (xSep - sB) * X.Length / Mathf.Max(1f, xEnd - sB), xHalf,
@@ -1989,7 +2016,7 @@ namespace DekotoraLegend
             Prim.Box("RestWindows", t, bc + right * 7.05f + Vector3.up * 3.2f, rot, new Vector3(0.1f, 3.4f, bw - 6f), Prim.Mat(new Color(1f, 0.86f, 0.6f), 2.8f));
             Prim.Box("RestEave", t, bc + right * 8f + Vector3.up * 5.4f, rot, new Vector3(3f, 0.3f, bw), Prim.Mat(new Color(0.85f, 0.85f, 0.88f), 0.6f));
             Quaternion face = Quaternion.LookRotation(-right, Vector3.up);
-            Board(t, bc + right * 7.3f + Vector3.up * 10f, face, sa ? 26f : 16f, 3.2f, Prim.Mat(new Color(0.85f, 0.32f, 0.08f), 0.8f), new[] { r.Label }, new[] { 2.2f });
+            Board(t, bc + right * 7.3f + Vector3.up * 10f, face, (sa ? 26f : 16f) * SignK, 3.2f * SignK, Prim.Mat(new Color(0.85f, 0.32f, 0.08f), 0.8f), new[] { r.Label }, new[] { 2.2f * SignK });
 
             // ガソリンスタンド（SA だけ）
             if (sa)
@@ -2005,7 +2032,7 @@ namespace DekotoraLegend
                 Prim.Box("GSStripe", t, gc + grot * new Vector3(0f, 8.0f, -9.05f), grot, new Vector3(22f, 0.5f, 0.1f), Prim.Mat(new Color(0.1f, 0.6f, 0.25f), 2f));
                 for (int i = -1; i <= 1; i += 2)
                     Prim.Box("Pump", t, gc + grot * new Vector3(i * 4.5f, 0.9f, 0f), grot, new Vector3(1.0f, 1.8f, 2.4f), Prim.Mat(new Color(0.2f, 0.55f, 0.3f), 0.6f), true).AddComponent<Obstacle>();
-                Board(t, gc + grot * new Vector3(0f, 9.8f, -9.2f), grot, 8f, 1.6f, Prim.Mat(new Color(0.1f, 0.45f, 0.2f), 0.6f), new[] { "給油所 24h" }, new[] { 0.9f });
+                Board(t, gc + grot * new Vector3(0f, 9.8f, -9.2f), grot, 8f * SignK, 1.6f * SignK, Prim.Mat(new Color(0.1f, 0.45f, 0.2f), 0.6f), new[] { "給油所 24h" }, new[] { 0.9f * SignK });
                 for (int i = -1; i <= 1; i += 2) streamer.AddLamp(gc + grot * new Vector3(i * 5f, 7.3f, 0f), new Color(1f, 1f, 0.95f));
                 ServiceZone.Create(t, gc + Vector3.up * 1.5f, grot, new Vector3(14f, 3f, 16f), ServiceZone.Kind.Fuel, r.Label);
             }
@@ -3684,6 +3711,15 @@ namespace DekotoraLegend
         }
 
         /// <summary>文字の入った板。lines は上から順。rot の前（+Z）へ走る車から読める向き。</summary>
+        /// <summary>標識・看板の大きさの倍率（門型の案内標識・道路わきの看板・料金所・SA の看板など。1 = もとの大きさ）。</summary>
+        const float SignK = 0.65f;
+        static float[] Scaled(float[] sizes)
+        {
+            float[] o = new float[sizes.Length];
+            for (int i = 0; i < sizes.Length; i++) o[i] = sizes[i] * SignK;
+            return o;
+        }
+
         static void Board(Transform parent, Vector3 center, Quaternion rot, float width, float height, Material mat, string[] lines, float[] sizes)
         {
             Transform g = new GameObject("Board").transform;
@@ -3730,23 +3766,23 @@ namespace DekotoraLegend
             Quaternion rot = path.Rotation(s);
             Vector3 left = path.Point(s, leftEdge - 0.9f, 0f);
             Vector3 right = path.Point(s, rightPost, 0f);
-            const float beamY = 9.0f;
+            const float beamY = 7.0f;   // 板の下が路面から 5.5m ほど（前は 9m の梁に 7.6m×2.8m の板で、大きすぎた）
             Prim.Box("GantryPost", parent, left + Vector3.up * (beamY * 0.5f), rot, new Vector3(0.4f, beamY, 0.4f), steel);
             Prim.Box("GantryPost", parent, right + Vector3.up * (beamY * 0.5f), rot, new Vector3(0.4f, beamY, 0.4f), steel);
             Vector3 mid = (left + right) * 0.5f;
             float span = Vector3.Distance(left, right);
             Prim.Box("GantryBeam", parent, mid + Vector3.up * beamY, rot, new Vector3(span + 0.4f, 0.35f, 0.35f), steel);
             float lat = Mathf.Max(leftEdge + 4.4f, -2.4f);
-            Vector3 center = path.Point(s, lat, beamY - 1.0f) + rot * new Vector3(0f, 0f, -0.45f);
-            Board(parent, center, rot, 7.6f, 2.8f, mat, lines, sizes);
+            Vector3 center = path.Point(s, lat, beamY - 0.55f) + rot * new Vector3(0f, 0f, -0.45f);
+            Board(parent, center, rot, 7.6f * SignK, 2.8f * SignK, mat, lines, Scaled(sizes));
             if (!string.IsNullOrEmpty(routeMark))
             {
                 // 路線番号のマーク（白地に緑の数字）を板の左上に
                 Transform g = new GameObject("RouteMark").transform;
                 g.SetParent(parent, false);
-                g.SetPositionAndRotation(center + rot * new Vector3(-3.1f, 0.75f, -0.08f), rot);
-                Prim.Box("MarkBack", g, Vector3.zero, Quaternion.identity, new Vector3(1.05f, 0.9f, 0.05f), Prim.Mat(Color.white, 0.5f));
-                TextMesh tm = Text(g, routeMark, 0.85f, new Color(0f, 0.36f, 0.18f));
+                g.SetPositionAndRotation(center + rot * new Vector3(-3.1f * SignK, 0.75f * SignK, -0.08f), rot);
+                Prim.Box("MarkBack", g, Vector3.zero, Quaternion.identity, new Vector3(1.05f * SignK, 0.9f * SignK, 0.05f), Prim.Mat(Color.white, 0.5f));
+                TextMesh tm = Text(g, routeMark, 0.85f * SignK, new Color(0f, 0.36f, 0.18f));
                 tm.transform.localPosition = new Vector3(0f, 0f, -0.04f);
                 if (routeMark.Length > 1) tm.transform.localScale *= 0.8f;
             }
@@ -3756,8 +3792,9 @@ namespace DekotoraLegend
         {
             Quaternion rot = path.Rotation(s);
             Vector3 p = path.Point(s, lateral, 0f);
+            width *= SignK; height *= SignK;   // 看板は少し小さめに（大きすぎた）
             Prim.Box("SignPost", parent, p + Vector3.up * ((bottom + height) * 0.5f), rot, new Vector3(0.16f, bottom + height, 0.16f), steel);
-            Board(parent, p + Vector3.up * (bottom + height * 0.5f) + rot * new Vector3(0f, 0f, -0.15f), rot, width, height, mat, lines, sizes);
+            Board(parent, p + Vector3.up * (bottom + height * 0.5f) + rot * new Vector3(0f, 0f, -0.15f), rot, width, height, mat, lines, Scaled(sizes));
         }
 
         static void Portal(Transform parent, RoadPath path, float s, Material mat)
@@ -3779,9 +3816,9 @@ namespace DekotoraLegend
                 Prim.Box("TollPillar", parent, path.Point(s, i * 6.2f, 3f), rot, new Vector3(0.5f, 6f, 0.5f), steel);
                 Prim.Box("TollBooth", parent, path.Point(s, i * 4.6f, 1.2f), rot, new Vector3(1.4f, 2.4f, 4f), Prim.Mat(new Color(0.85f, 0.85f, 0.9f), 0.2f));
             }
-            Board(parent, path.Point(s, 0f, 7.4f) + rot * new Vector3(0f, 0f, -4.1f), rot, 9f, 1.4f, sign, new[] { name }, new[] { 0.8f });
+            Board(parent, path.Point(s, 0f, 7.4f) + rot * new Vector3(0f, 0f, -4.1f), rot, 9f * SignK, 1.4f * SignK, sign, new[] { name }, new[] { 0.8f * SignK });
             // ETC 専用の表示（紫）と、開け閉めするバー
-            Board(parent, path.Point(s, 0f, 5.0f) + rot * new Vector3(0f, 0f, -4.15f), rot, 3.6f, 0.9f, Prim.Mat(new Color(0.42f, 0.12f, 0.62f), 0.5f), new[] { "ETC専用" }, new[] { 0.55f });
+            Board(parent, path.Point(s, 0f, 5.0f) + rot * new Vector3(0f, 0f, -4.15f), rot, 3.6f * SignK, 0.9f * SignK, Prim.Mat(new Color(0.42f, 0.12f, 0.62f), 0.5f), new[] { "ETC専用" }, new[] { 0.55f * SignK });
             for (int i = -1; i <= 1; i += 2)
                 Prim.Box("TollIsland", parent, path.Point(s, i * 4.6f, 0.12f), rot, new Vector3(1.8f, 0.24f, 9f), Prim.Mat(new Color(0.9f, 0.75f, 0.1f), 0f, 0f, 0.3f));
             GameObject pivot = new GameObject("EtcBar");
