@@ -517,6 +517,14 @@ namespace DekotoraLegend
             // ---- この区間で立ち寄れる SA・PA（進む向きの側だけ。間が詰まりすぎる所は間引く）----
             List<float> restS = new List<float>();
             List<HighwayRoute.Rest> restInfo = new List<HighwayRoute.Rest>();
+            // 分かれ道を作る JCT の所（道を縮めてあるので、実際は数 km 離れた SA・PA と JCT が重なる。重なる SA・PA は使わず、ほかを選ぶ）
+            List<float> jctSpots = new List<float>();
+            foreach (HighwayRoute.Joint j in R.Joints)
+            {
+                if (SynthWrong(R, j, (int)dir, A, B) == null) continue;
+                float sj = Loc(j.s);
+                if (sj - 320f >= sA + AccelLen + TaperLen + 420f && sj + SynthLen + 40f <= sB - AccelLen - TaperLen - 760f) jctSpots.Add(sj);
+            }
             {
                 int wantDir = dir > 0f ? 1 : 2;
                 List<KeyValuePair<float, HighwayRoute.Rest>> cand = new List<KeyValuePair<float, HighwayRoute.Rest>>();
@@ -526,6 +534,9 @@ namespace DekotoraLegend
                     float s0 = Loc(r.s);
                     if (s0 - RestHalf < sA + AccelLen + TaperLen + 120f) continue;
                     if (s0 + RestHalf > sB - AccelLen - TaperLen - 160f) continue;
+                    bool onJct = false;
+                    foreach (float js in jctSpots) if (s0 + RestHalf + 30f > js - 310f && s0 - RestHalf - 30f < js + SynthLen + 40f) { onJct = true; break; }
+                    if (onJct) continue;
                     cand.Add(new KeyValuePair<float, HighwayRoute.Rest>(s0, r));
                 }
                 // SA を優先して、重ならないものだけ残す
@@ -586,8 +597,13 @@ namespace DekotoraLegend
             Func<float, float> oppOuter = s => oppInner(s) + half(s) * 2f;
             // JCT の分かれ道（選ばなかった方の道）。分かれ目の側の壁は、道が離れるまで開ける
             List<BranchUse> branches = PrepareBranches(R, M, Loc, (int)dir, sA + AccelLen + TaperLen + 80f, sB - 260f, leftEdge, rightEdge);
-            Func<float, bool> branchOpenL = s => { foreach (BranchUse b in branches) if (b.item.side < 0 && s > b.s - 4f && s < b.s + b.openLen) return true; return false; };
-            Func<float, bool> branchOpenR = s => { foreach (BranchUse b in branches) if (b.item.side > 0 && s > b.s - 4f && s < b.s + b.openLen) return true; return false; };
+            // 形のデータが無い JCT（東名・名神の海老名・豊田・小牧・吹田など）は、本線の形から分かれ道を作る
+            AddSynthBranches(branches, R, M, Loc, (int)dir, sA + AccelLen + TaperLen + 420f, sB - AccelLen - TaperLen - 760f,
+                leftEdge, rightEdge, restS, tunnelAt, A, B);
+            Func<float, bool> branchOpenL = s => { foreach (BranchUse b in branches) if (b.item.side < 0 && s > b.s + b.openFrom && s < b.s + b.openLen) return true; return false; };
+            Func<float, bool> branchOpenR = s => { foreach (BranchUse b in branches) if (b.item.side > 0 && s > b.s + b.openFrom && s < b.s + b.openLen) return true; return false; };
+            // 作った分かれ道のまわり（左の地面を平らに広げ、左に建物・遮音壁を置かない）
+            Func<float, bool> synthZone = s => { foreach (BranchUse b in branches) if (b.synth && s > b.s - 40f && s < b.s + b.path.Length + 60f) return true; return false; };
             Func<float, bool> oppAt = s => R.OppAt(Dat(s));
             // 地下（山手トンネルなど）の出口：本線はトンネルのまま。ランプが本線から離れきるまで、本線の横の壁を開けて天井を広げる
             bool xUnder = shutoB && sideB != 0 && roadY(sB) < groundAt(sB, 0f) - 3f;
@@ -615,8 +631,8 @@ namespace DekotoraLegend
                 return false;
             };
             Func<float, bool> restZone = s => { foreach (float s0 in restS) if (Mathf.Abs(s - s0) < RestHalf + 40f) return true; return false; };
-            Func<float, bool> icZone = s => Mathf.Abs(s - sA) < 450f || Mathf.Abs(s - sB) < 560f || restZone(s);
-            Func<float, bool> icLeft = s => (sideA < 0 && Mathf.Abs(s - sA) < 450f) || (sideB < 0 && Mathf.Abs(s - sB) < 560f) || restZone(s);
+            Func<float, bool> icZone = s => Mathf.Abs(s - sA) < 450f || Mathf.Abs(s - sB) < 560f || restZone(s) || synthZone(s);
+            Func<float, bool> icLeft = s => (sideA < 0 && Mathf.Abs(s - sA) < 450f) || (sideB < 0 && Mathf.Abs(s - sB) < 560f) || restZone(s) || synthZone(s);
 
             // トンネルの区間（この区間の距離で）
             List<Vector2> tunnels = new List<Vector2>();
@@ -1299,7 +1315,7 @@ namespace DekotoraLegend
                 }
 
                 // 地形
-                BuildTerrain(ch, M, c0, c1, terrainY, (shutoAt(c0) || shutoAt((c0 + c1) * 0.5f) || shutoAt(c1) || shutoAt(c0 + 400f)) ? ShutoMats.CityGround() : (TimeOfDay.IsDay ? ShutoMats.Grass() : terrain),
+                BuildTerrain(ch, M, c0, c1, terrainY, (shutoAt(c0) || shutoAt((c0 + c1) * 0.5f) || shutoAt(c1) || shutoAt(c0 + 400f)) ? ShutoMats.CityLot() : (TimeOfDay.IsDay ? ShutoMats.Grass() : terrain),
                     s => shutoAt(s) && groundAt(s, 6f) < roadY(s) - CityLift);
                 // 建物のすき間から割り出した下道（車道・歩道・中央線）。地面の網と同じ高さに乗せる
                 if (shutoBld != null)
@@ -1436,6 +1452,7 @@ namespace DekotoraLegend
                 bool jct = j.Kind == "JCT";
                 if (!jct && !j.CanExit(dir)) continue;       // この向きに出口がない出入口は案内しない
                 float js = jct ? Loc(j.s) : Loc(j.OutS(dir));
+                if (jct && branches.Exists(b => b.synth && Mathf.Abs(b.s - js) < 40f)) continue;   // 分かれ道の標識（JCT の名前入り）を立てる
                 float gs = js - 160f;
                 Transform ch = streamer.ChunkAt(gs);
                 if (ch == null || gs < sA + 40f) continue;
@@ -1496,7 +1513,7 @@ namespace DekotoraLegend
 
             // JCT の分かれ道（選ばなかった方の道・案内標識・入ったら配送失敗）
             foreach (BranchUse b in branches)
-                BuildBranch(root, streamer, M, b, road2, deck, concrete, tunnelWall, steel, signGreen, barrier, leftEdge, rightEdge, inTunnel(b.s + 20f));
+                BuildBranch(root, streamer, M, b, road2, deck, concrete, tunnelWall, steel, signGreen, barrier, leftEdge, rightEdge, inTunnel(b.s + 20f), terrainY);
             // 地下の出口ランプ：深い所はトンネル、浅い所は掘割で地上の道へ上がる
             if (xUnder)
                 BuildUnderRamp(root, streamer, X, sideB, (xSep - sB) * X.Length / Mathf.Max(1f, xEnd - sB), xHalf,
@@ -2083,6 +2100,10 @@ namespace DekotoraLegend
             public float outerStart;    // 分かれ道の外側の壁を作り始める所（分かれ道の上の距離）
             public float innerStart;    // 本線との間の壁を作り始める所
             public float openLen;       // 本線の壁を開けておく長さ（分かれ目から）
+            public float openFrom = -4f; // 本線の壁を開け始める所（分かれ目から）
+            public bool synth;          // データが無いので本線の形から作った分かれ道
+            public string jctName;      // その JCT の表示名（作った分かれ道の標識に出す）
+            public Func<float, float> mainLat;   // 作った分かれ道の中心の、本線から見た横の位置（本線の距離で）
         }
 
         /// <summary>この区間で通る分かれ道を集め、形と、壁を開ける長さを決める。</summary>
@@ -2099,27 +2120,132 @@ namespace DekotoraLegend
                 Vector3 d0 = M.Point(s, 0f) - pts[0];
                 for (int i = 0; i < pts.Count; i++) { float w = Mathf.Clamp01(1f - i / 12f); pts[i] += d0 * (w * w); }
                 BranchUse b = new BranchUse { item = it, s = s, path = new RoadPath(pts, 3f) };
-                b.outerStart = b.innerStart = -1f;
-                for (float d = 0f; d < b.path.Length; d += 3f)
-                {
-                    Vector3 pos, tan, rgt;
-                    M.Sample(Mathf.Min(M.Length, s + d), out pos, out tan, out rgt);
-                    float lat = Vector3.Dot(b.path.Point(d, 0f) - pos, rgt) * it.side;      // 分かれる側へのずれ
-                    float edge = it.side < 0 ? -leftEdge(s + d) : rightEdge(s + d);       // 本線の、分かれる側の端
-                    if (b.outerStart < 0f && lat + 3.6f > edge + 0.6f) b.outerStart = d;
-                    if (b.innerStart < 0f && lat - 3.6f > edge + 1.2f) { b.innerStart = d; break; }
-                }
-                if (b.outerStart < 0f) b.outerStart = 60f;
-                if (b.innerStart < 0f) b.innerStart = Mathf.Min(b.path.Length - 20f, 160f);
-                b.openLen = Mathf.Min(b.innerStart + 12f, 280f);
+                MeasureBranch(b, M, leftEdge, rightEdge);
                 list.Add(b);
             }
             return list;
         }
 
+        /// <summary>分かれ道の、壁を作り始める所と、本線の壁を開ける長さを決める。</summary>
+        static void MeasureBranch(BranchUse b, RoadPath M, Func<float, float> leftEdge, Func<float, float> rightEdge)
+        {
+            JctBranchItem it = b.item;
+            float s = b.s;
+            b.outerStart = b.innerStart = -1f;
+            for (float d = 0f; d < b.path.Length; d += 3f)
+            {
+                Vector3 pos, tan, rgt;
+                M.Sample(Mathf.Min(M.Length, s + d), out pos, out tan, out rgt);
+                float lat = Vector3.Dot(b.path.Point(d, 0f) - pos, rgt) * it.side;      // 分かれる側へのずれ
+                float edge = it.side < 0 ? -leftEdge(s + d) : rightEdge(s + d);       // 本線の、分かれる側の端
+                if (b.outerStart < 0f && lat + 3.6f > edge + 0.6f) b.outerStart = d;
+                if (b.innerStart < 0f && lat - 3.6f > edge + 1.2f) { b.innerStart = d; break; }
+            }
+            if (b.outerStart < 0f) b.outerStart = 60f;
+            if (b.innerStart < 0f) b.innerStart = Mathf.Min(b.path.Length - 20f, 160f);
+            b.openLen = Mathf.Min(b.innerStart + 12f, 280f);
+        }
+
+        /// <summary>
+        /// 東名・名神の JCT で分かれる路線（名前の一部, 下りで分かれる方面, 上りで分かれる方面）。空の向きには分かれ道を作らない。
+        /// 実際に分かれる向きだけ入れてある（伊勢原・御殿場の新東名は下りだけ、草津の新名神は上りだけ、など）。
+        /// </summary>
+        static readonly string[][] SynthJctWays =
+        {
+            new[] { "海老名", "圏央道 八王子・茅ヶ崎", "圏央道 八王子・茅ヶ崎" },
+            new[] { "伊勢原", "新東名 新秦野", "" },
+            new[] { "御殿場", "新東名 新富士・静岡", "" },
+            new[] { "清水", "中部横断道 甲府", "中部横断道 甲府" },
+            new[] { "三ケ日", "新東名 浜松いなさ", "新東名 浜松いなさ" },
+            new[] { "豊田", "伊勢湾岸道 四日市", "伊勢湾岸道 四日市" },
+            new[] { "日進", "名古屋瀬戸道路 瀬戸", "名古屋瀬戸道路 瀬戸" },
+            new[] { "小牧", "中央道 多治見・飯田", "中央道 多治見・飯田" },
+            new[] { "一宮", "東海北陸道 岐阜・高山", "東海北陸道 岐阜・高山" },
+            new[] { "養老", "東海環状道 大垣西", "東海環状道 大垣西" },
+            new[] { "米原", "北陸道 敦賀・金沢", "北陸道 敦賀・金沢" },
+            new[] { "草津", "", "新名神 亀山・四日市" },
+            new[] { "瀬田東", "京滋バイパス 宇治", "" },
+            new[] { "大山崎", "京都縦貫道 長岡京・亀岡", "京滋バイパス 久御山" },
+            new[] { "高槻", "新名神 神戸", "新名神 京田辺" },
+            new[] { "吹田", "中国道・近畿道", "中国道・近畿道" },
+        };
+        /// <summary>この JCT に分かれ道を作るなら、分かれる方の案内（作らないなら null）。</summary>
+        static string SynthWrong(HighwayRoute R, HighwayRoute.Joint j, int dir, HighwayRoute.Joint A, HighwayRoute.Joint B)
+        {
+            if (j.kind != 3 || j == A || j == B || j.shuto || R.IsShuto(j.s)) return null;
+            if (j.OutSide(dir) > 0) return null;                 // 右へ分かれる JCT は作らない（反対車線と重なる）
+            foreach (string[] w in SynthJctWays)
+                if (j.name.Contains(w[0])) { string s = dir > 0 ? w[1] : w[2]; return s.Length > 0 ? s : null; }
+            return null;
+        }
+        const float SynthLen = 280f;      // 作る分かれ道の長さ
+        const float SynthAway = 58f;      // 本線から離れる量（端で）
+        const float SynthRise = 7f;       // 本線をまたぐ高さへ上がる量
+
+        /// <summary>
+        /// 形のデータが無い JCT に、本線の形から分かれ道を作る（左へ分かれ、なめらかに離れながら上がっていく）。
+        /// SA・PA、トンネル、首都高の区間、出発・到着の IC、データのある分かれ道の近くには作らない。
+        /// </summary>
+        static void AddSynthBranches(List<BranchUse> list, HighwayRoute R, RoadPath M, Func<float, float> Loc, int dir, float sMin, float sMax,
+            Func<float, float> leftEdge, Func<float, float> rightEdge, List<float> restS, Func<float, bool> tunnelAt, HighwayRoute.Joint A, HighwayRoute.Joint B)
+        {
+            int made = 0;
+            foreach (HighwayRoute.Joint j in R.Joints)
+            {
+                string wrong = SynthWrong(R, j, dir, A, B);
+                if (wrong == null) continue;
+                // 分かれ目の位置：実際の JCT の所。SA・PA やトンネルと重なるときは、前後へ少しずらす（道は縮めてあるので数 km 分）
+                float sj = Loc(j.s), s = -1f;
+                if (sj < sMin - 600f || sj > sMax + 600f) continue;   // この区間で通らない JCT
+                string why = "";
+                for (int k = 0; k <= 10 && s < 0f; k++)
+                {
+                    float c = sj + (k % 2 == 1 ? 1f : -1f) * ((k + 1) / 2) * 50f;
+                    if (c - 320f < sMin || c + SynthLen + 40f > sMax) { why = "出発・到着の IC に近い"; continue; }
+                    bool ok = true;
+                    foreach (BranchUse o in list) if (Mathf.Abs(o.s - c) < SynthLen + 400f) { ok = false; why = "ほかの分かれ道に近い"; break; }
+                    // SA・PA の加減速車線（r ± RestHalf）と、分かれ道（c 〜 c+SynthLen）・手前の標識（c-300）を重ねない
+                    if (ok) foreach (float r in restS) if (r + RestHalf + 30f > c - 310f && r - RestHalf - 30f < c + SynthLen + 40f) { ok = false; why = "SA・PA と重なる"; break; }
+                    for (float d = -320f; ok && d <= SynthLen + 40f; d += 10f) if (tunnelAt(Mathf.Clamp(c + d, 0f, M.Length))) { ok = false; why = "トンネルと重なる"; }
+                    if (ok) s = c;
+                }
+                if (s < 0f) { Debug.Log("[JCT] " + j.Label + " の分かれ道は作らない（" + why + "）"); continue; }
+
+                // 東名（小牧まで）と名神で、まっすぐ行く方の案内を変える
+                int ji = R.Joints.IndexOf(j), ki = R.Joints.FindIndex(x => x.name.Contains("小牧"));
+                bool meishin = ki >= 0 && (dir > 0 ? ji >= ki : ji > ki);
+                string main = dir > 0 ? (meishin ? "名神 大阪" : "東名 名古屋") : (meishin ? "名神 名古屋" : "東名 東京");
+
+                float s0 = s;
+                Func<float, float> off = d => SynthAway * Mathf.Pow(Mathf.Clamp01(d / SynthLen), 1.8f);   // だんだん強く曲がって離れていく（並行する道に見えないように）
+                Func<float, float> mainLat = ms => leftEdge(ms) + 3.6f - off(ms - s0);
+                List<Vector3> pts = new List<Vector3>();
+                for (float d = 0f; d <= SynthLen + 0.1f; d += 5f)
+                {
+                    float ms = Mathf.Min(M.Length, s + d);
+                    Vector3 p = M.Point(ms, mainLat(ms));
+                    p.y += SynthRise * SS(70f, 260f, d);
+                    pts.Add(p);
+                }
+                JctBranchItem it = new JctBranchItem
+                {
+                    route = R.Resource, at = j.index, dir = dir, side = -1,
+                    mainText = main, wrongText = wrong, mainArrow = "↑", wrongArrow = "←",
+                };
+                BranchUse b = new BranchUse { item = it, s = s, path = new RoadPath(pts, 3f), synth = true, jctName = j.Label, mainLat = mainLat };
+                MeasureBranch(b, M, leftEdge, rightEdge);
+                b.outerStart = 0f;      // 外側の壁は、本線の壁からそのまま続ける
+                b.openFrom = 0.5f;
+                list.Add(b);
+                made++;
+            }
+            if (made > 0) Debug.Log("[JCT] 形のデータが無い JCT に分かれ道を " + made + " か所作りました（" + (dir > 0 ? "下り" : "上り") + "）");
+        }
+
         /// <summary>分かれ道を途中まで作る：路面・床版・壁・行き止まり、手前の案内標識、入ったら配送失敗の判定。</summary>
         static void BuildBranch(Transform root, HighwayStreamer streamer, RoadPath M, BranchUse b, Material road, Material deck, Material concrete,
-            Material tunnelWall, Material steel, Material signMat, Vector2[] barrier, Func<float, float> leftEdge, Func<float, float> rightEdge, bool covered)
+            Material tunnelWall, Material steel, Material signMat, Vector2[] barrier, Func<float, float> leftEdge, Func<float, float> rightEdge, bool covered,
+            Func<float, float, float> terrainY = null)
         {
             JctBranchItem it = b.item;
             Transform t = new GameObject("JctBranch_" + it.wrongText).transform;
@@ -2133,6 +2259,16 @@ namespace DekotoraLegend
             ExtrudeF("WrongWallOut", t, P, b.outerStart, len, x => side * 3.9f, barrier, concrete, true, true);
             ExtrudeF("WrongWallIn", t, P, b.innerStart, len, x => -side * 3.9f, barrier, concrete, true, true);
             EndCap(t, P, len - 1f, -3.9f, 3.9f, concrete);
+            if (b.synth && b.mainLat != null)
+            {
+                // 本線と分かれ道の間の、まだ壁の無い細いすき間をふさぐ（路面と同じ高さの舗装）
+                float g0 = b.s;
+                for (float d = 0f; d < b.openLen; d += 2f) if (b.mainLat(b.s + d) + 3.6f < leftEdge(b.s + d) - 0.05f) { g0 = b.s + d; break; }
+                if (g0 > b.s) StripF("JctGap", t, M, g0, b.s + b.openLen + 2f, x => Mathf.Min(b.mainLat(x) + 3.7f, leftEdge(x)), leftEdge, x => -0.04f, 20f, road, true);
+                // 本線をまたぐ高さへ上がる所は、橋脚で支える
+                if (terrainY != null)
+                    RampPiers(t, P, b.innerStart + 18f, len - 8f, rs => b.s + rs, rs => b.mainLat(b.s + rs), x => true, terrainY, deck);
+            }
             if (covered)
             {
                 // トンネルの中の分かれ道：箱の壁と天井
@@ -2159,7 +2295,14 @@ namespace DekotoraLegend
                 if (gs < 20f) continue;
                 Transform ch = streamer.ChunkAt(gs);
                 if (ch == null) continue;
-                Gantry(ch, M, gs, steel, signMat, lines, new[] { 0.75f, 0.75f }, leftEdge(gs), rightEdge(gs) + 0.4f, it.mainText.StartsWith("C2") ? "C2" : "3");
+                if (b.synth)
+                {
+                    // 東名・名神の JCT：遠い方の標識に JCT の名前を入れる（路線番号のマークは付けない）
+                    string[] ls = back > 200f && !string.IsNullOrEmpty(b.jctName) ? new[] { b.jctName, lines[0], lines[1] } : lines;
+                    float[] sz = ls.Length == 3 ? new[] { 0.55f, 0.68f, 0.68f } : new[] { 0.75f, 0.75f };
+                    Gantry(ch, M, gs, steel, signMat, ls, sz, leftEdge(gs), rightEdge(gs) + 0.4f, null);
+                }
+                else Gantry(ch, M, gs, steel, signMat, lines, new[] { 0.75f, 0.75f }, leftEdge(gs), rightEdge(gs) + 0.4f, it.mainText.StartsWith("C2") ? "C2" : "3");
             }
         }
 
@@ -4483,7 +4626,19 @@ namespace DekotoraLegend
             return bmats;
         }
 
-        static Material grass, cityGround;
+        static Material grass, cityGround, cityLot;
+
+        /// <summary>
+        /// 街の地面（建物の敷地・空き地）。模様のない、くすんだコンクリートと砂利。
+        /// 前は歩道の帯・駐車場の白線の入った 48m 四方の模様をくり返していて、建物と関係なく道の格子が描かれて見えた。
+        /// 道は建物のすき間から作る下道（StreetAsphalt など）だけにする。
+        /// </summary>
+        public static Material CityLot()
+        {
+            if (cityLot != null) return cityLot;
+            cityLot = Prim.MatTex(GroundTexture(23, new Color(0.40f, 0.39f, 0.37f), new Color(0.33f, 0.33f, 0.32f), new Color(0.30f, 0.32f, 0.25f)), Color.white, 0f, 0f, 0.1f);
+            return cityLot;
+        }
 
         /// <summary>昼の地面（草地と畑と土）。</summary>
         public static Material Grass()
@@ -4589,6 +4744,22 @@ namespace DekotoraLegend
         public float[] lat, rad, h, along; // 道路からの横の距離（データの向きで右が正）・大きさ・高さ・道に沿ったずれ
         public int[] start;
         public float[] x, z;
+    }
+
+    /// <summary>
+    /// 首都高3号沿いの一般道（Resources/Highways/shuto3_roads.json。Tools/highway/make_roads.py が書き出す）。
+    /// 出典：© OpenStreetMap contributors（ODbL）。道ごとに、種類・車道の幅・歩道の幅・中央線の有無と、4m ごとの点（ゲーム座標）。
+    /// </summary>
+    [Serializable]
+    public class ShutoRoadsJson
+    {
+        public int count;
+        public int[] cls;          // 0 = trunk 1 = primary 2 = secondary 3 = tertiary 4 = unclassified 5 = residential 6 = living_street 7 = pedestrian
+        public float[] w, walk;    // 車道の幅・片側の歩道の幅（m）
+        public int[] line;         // 1 = 真ん中に中央線
+        public int[] start;
+        public float[] x, z;
+        public int[] j;            // 1 = 交差点の近く（歩道・中央線を描かない）
     }
 
     public class ShutoBuildingSet
@@ -5131,6 +5302,8 @@ namespace DekotoraLegend
             }
             set.items.Sort((p, q) => p.s.CompareTo(q.s));
             long tPlace = sw.ElapsedMilliseconds;
+            set.roadSkip = blocked;
+            set.PrepareRoads(M, L);
             set.MakeFills(M, L, blockedFill ?? blocked, avoid);
             Debug.Log("[読み込みの内訳] 建物データ " + tLoad + " ms ／ 建物の配置 " + (tPlace - tLoad) + " ms ／ すき間の建物 " + (sw.ElapsedMilliseconds - tPlace) + " ms");
             return set;
@@ -5413,6 +5586,7 @@ namespace DekotoraLegend
         /// <summary>この範囲（チャンク）の下道を作る。yAt = 地形の網の高さ（道の距離 s、横 o）。</summary>
         public void BuildStreets(Transform parent, float c0, float c1, Func<float, float, float> yAt)
         {
+            if (hasRoads) { BuildRoads(parent, c0, c1, yAt); return; }
             if (stKind == null || path == null) return;
             if (stAsphalt == null)
             {
@@ -5480,6 +5654,187 @@ namespace DekotoraLegend
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
+        // =====================================================================
+        // 下道：OpenStreetMap の実際の道（首都高3号の沿道）。点ごとに、走る道に対する位置を測っておき、
+        // チャンクごとに、地形の網の高さに乗せた車道・歩道・中央線を作る。
+        // 高速・国道246号（高架の下の道は別に作る）・ランプ・物流センターにかかる所は作らない。
+        // =====================================================================
+        static ShutoRoadsJson roadData;
+        static bool roadTried;
+        static ShutoRoadsJson Roads()
+        {
+            if (!roadTried)
+            {
+                roadTried = true;
+                TextAsset ta = Resources.Load<TextAsset>("Highways/shuto3_roads");
+                if (ta != null) roadData = JsonUtility.FromJson<ShutoRoadsJson>(ta.text);
+                if (roadData != null && (roadData.x == null || roadData.start == null || roadData.count <= 0)) roadData = null;
+            }
+            return roadData;
+        }
+        bool hasRoads;
+        float[] rdS, rdO;            // 点の、走る道に沿った距離と横の位置
+        Vector2[] rdT, rdR;          // その所の、走る道の向きと右向き（水平）
+        bool[] rdOk;
+        float[] rdWayS0, rdWayS1;    // 道ごとの s の範囲（チャンクに関係ない道を早く飛ばす）
+        Func<float, float, float, bool> roadSkip;
+
+        void PrepareRoads(RoadPath M, float L)
+        {
+            ShutoRoadsJson rd = Roads();
+            if (rd == null || nearPts == null) return;
+            int n = rd.x.Length, ok = 0;
+            rdS = new float[n]; rdO = new float[n]; rdT = new Vector2[n]; rdR = new Vector2[n]; rdOk = new bool[n];
+            rdWayS0 = new float[rd.count]; rdWayS1 = new float[rd.count];
+            for (int k = 0; k < rd.count; k++)
+            {
+                float guess = -1f, w0 = float.MaxValue, w1 = float.MinValue;
+                for (int i = rd.start[k]; i < rd.start[k + 1]; i++)
+                {
+                    Vector3 c = new Vector3(rd.x[i], 0f, rd.z[i]);
+                    float s = guess < 0f ? NearestAll(c, L) : NearestS(guess, c, L);
+                    guess = s;
+                    if (s <= 1f || s >= L - 1f) continue;
+                    Vector3 pos, tan, rgt;
+                    M.Sample(s, out pos, out tan, out rgt);
+                    tan.y = 0f; tan.Normalize(); rgt.y = 0f; rgt.Normalize();
+                    Vector3 rel = c - new Vector3(pos.x, 0f, pos.z);
+                    float lat = Vector3.Dot(rel, rgt), al = Vector3.Dot(rel, tan);
+                    if (Mathf.Abs(lat) > 320f || Mathf.Abs(al) > 40f) continue;   // 地形の外・区間の端より先
+                    rdS[i] = s + al; rdO[i] = lat;
+                    rdT[i] = new Vector2(tan.x, tan.z); rdR[i] = new Vector2(rgt.x, rgt.z);
+                    rdOk[i] = true; ok++;
+                    w0 = Mathf.Min(w0, rdS[i]); w1 = Mathf.Max(w1, rdS[i]);
+                }
+                rdWayS0[k] = w0; rdWayS1[k] = w1;
+            }
+            hasRoads = ok > 0;
+            Debug.Log("[下道] OpenStreetMap の道 " + rd.count + " 本・" + n + " 点のうち、この区間の " + ok + " 点を使う");
+        }
+
+        /// <summary>点 c にいちばん近い道の位置（道全体から。粗く探してから細かく）。</summary>
+        static float NearestAll(Vector3 c, float L)
+        {
+            int n = nearPts.Length, bi = 0;
+            float best = float.MaxValue;
+            for (int i = 0; i < n; i += 10)
+            {
+                float dx = nearPts[i].x - c.x, dz = nearPts[i].y - c.z, d = dx * dx + dz * dz;
+                if (d < best) { best = d; bi = i; }
+            }
+            bool edge;
+            return NearestIn(Mathf.Min(bi * NearStep, L), c, L, 40f, out edge);
+        }
+
+        /// <summary>すき間の建物を置く格子に、実際の道（車道と歩道）の所を「道路」として書き込む。</summary>
+        void MarkRoads(byte[] occ, int ns, int nl, float sMin, float C, float latMax)
+        {
+            ShutoRoadsJson rd = roadData;
+            for (int k = 0; k < rd.count; k++)
+            {
+                float r = rd.w[k] * 0.5f + rd.walk[k] + 1f;
+                int rc = Mathf.CeilToInt(r / C);
+                for (int i = rd.start[k]; i < rd.start[k + 1] - 1; i++)
+                {
+                    if (!rdOk[i] || !rdOk[i + 1]) continue;
+                    for (int h = 0; h < 2; h++)
+                    {
+                        float s = h == 0 ? rdS[i] : (rdS[i] + rdS[i + 1]) * 0.5f, o = h == 0 ? rdO[i] : (rdO[i] + rdO[i + 1]) * 0.5f;
+                        int ci = Mathf.FloorToInt((s - sMin) / C), cj = Mathf.FloorToInt((o + latMax) / C);
+                        for (int a = ci - rc; a <= ci + rc; a++)
+                            for (int b = cj - rc; b <= cj + rc; b++)
+                            {
+                                if (a < 0 || a >= ns || b < 0 || b >= nl || occ[a * nl + b] != 0) continue;
+                                float ds = sMin + (a + 0.5f) * C - s, dl = -latMax + (b + 0.5f) * C - o;
+                                if (ds * ds + dl * dl <= r * r) occ[a * nl + b] = 2;
+                            }
+                    }
+                }
+            }
+        }
+
+        /// <summary>この範囲（チャンク）の、実際の道を作る。yAt = 地形の網の高さ（道の距離 s、横 o）。</summary>
+        void BuildRoads(Transform parent, float c0, float c1, Func<float, float, float> yAt)
+        {
+            ShutoRoadsJson rd = roadData;
+            if (stAsphalt == null)
+            {
+                stAsphalt = Prim.Mat(new Color(0.15f, 0.15f, 0.16f), 0f, 0f, 0.28f);
+                stWalk = Prim.Mat(new Color(0.30f, 0.30f, 0.31f), 0f, 0f, 0.18f);
+                stLineMat = Prim.Mat(new Color(0.85f, 0.85f, 0.82f), 0f, 0f, 0.3f);
+            }
+            List<Vector3>[] vs = { new List<Vector3>(), new List<Vector3>(), new List<Vector3>() };
+            List<int>[] ts = { new List<int>(), new List<int>(), new List<int>() };
+            // 点 i から、右向き nrm へ off ずらした所（高さは地形の網＋dy）
+            Func<int, Vector2, float, float, Vector3> P = (i, nrm, off, dy) =>
+            {
+                float x = rd.x[i] + nrm.x * off, z = rd.z[i] + nrm.y * off;
+                float s = rdS[i] + (nrm.x * rdT[i].x + nrm.y * rdT[i].y) * off;
+                float o = rdO[i] + (nrm.x * rdR[i].x + nrm.y * rdR[i].y) * off;
+                return new Vector3(x, yAt(s, o) + dy, z);
+            };
+            // 点 i での道の右向き（前後の点の向きから）
+            Func<int, int, int, Vector2> N = (i, a, b) =>
+            {
+                int p = Mathf.Max(a, i - 1), q = Mathf.Min(b - 1, i + 1);
+                Vector2 d = new Vector2(rd.x[q] - rd.x[p], rd.z[q] - rd.z[p]);
+                if (d.sqrMagnitude < 1e-6f) d = Vector2.up;
+                d.Normalize();
+                return new Vector2(d.y, -d.x);
+            };
+            Action<int, int, int, Vector2, Vector2, float, float, float> strip = (m, i, i2, n0, n1, lo, hi, dy) =>
+            {
+                int o = vs[m].Count;
+                vs[m].Add(P(i, n0, lo, dy)); vs[m].Add(P(i, n0, hi, dy)); vs[m].Add(P(i2, n1, lo, dy)); vs[m].Add(P(i2, n1, hi, dy));
+                ts[m].Add(o); ts[m].Add(o + 2); ts[m].Add(o + 1);
+                ts[m].Add(o + 1); ts[m].Add(o + 2); ts[m].Add(o + 3);
+            };
+            for (int k = 0; k < rd.count; k++)
+            {
+                if (rdWayS1[k] < c0 - 8f || rdWayS0[k] > c1 + 8f) continue;
+                int a = rd.start[k], b = rd.start[k + 1], cls = rd.cls[k];
+                float hw = rd.w[k] * 0.5f, wk = rd.walk[k];
+                float dy = 0.11f - cls * 0.006f;           // 交差する道が重なってちらつかないよう、太い道を少し上に
+                int mat = cls == 7 ? 1 : 0;                // 歩行者用の道は歩道の色
+                for (int i = a; i < b - 1; i++)
+                {
+                    if (!rdOk[i] || !rdOk[i + 1]) continue;
+                    float sm = (rdS[i] + rdS[i + 1]) * 0.5f;
+                    if (sm < c0 || sm >= c1) continue;
+                    if (roadSkip != null && (roadSkip(rdS[i], rdO[i], hw) || roadSkip(rdS[i + 1], rdO[i + 1], hw))) continue;
+                    Vector2 n0 = N(i, a, b), n1 = N(i + 1, a, b);
+                    strip(mat, i, i + 1, n0, n1, -hw, hw, dy);
+                    bool nearJ = rd.j[i] != 0 || rd.j[i + 1] != 0;
+                    if (wk > 0f && !nearJ)
+                    {
+                        strip(1, i, i + 1, n0, n1, -hw - wk, -hw, dy + 0.13f);
+                        strip(1, i, i + 1, n0, n1, hw, hw + wk, dy + 0.13f);
+                    }
+                    if (rd.line[k] == 1 && !nearJ && ((i - a) & 1) == 0)
+                        strip(2, i, i + 1, n0, n1, -0.08f, 0.08f, dy + 0.012f);
+                }
+            }
+            string[] names = { "StreetAsphalt", "StreetWalk", "StreetLine" };
+            Material[] mats = { stAsphalt, stWalk, stLineMat };
+            for (int m = 0; m < 3; m++)
+            {
+                if (vs[m].Count == 0) continue;
+                Mesh mesh = new Mesh();
+                mesh.name = names[m];
+                if (vs[m].Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+                mesh.SetVertices(vs[m]);
+                mesh.SetTriangles(ts[m], 0);
+                mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                GameObject go = new GameObject(names[m]);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                MeshRenderer mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mats[m];
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
         readonly List<Fill> fills = new List<Fill>();
         RoadPath path;
 
@@ -5531,6 +5886,8 @@ namespace DekotoraLegend
                     for (int j = Mathf.Max(0, LI(l0) - 1); j <= Mathf.Min(nl - 1, LI(l1) + 1); j++)
                         occ[i * nl + j] = 1;
             }
+            // 実際の一般道（OpenStreetMap）の所には、すき間の建物を置かない
+            if (hasRoads) MarkRoads(occ, ns, nl, sMin, C, LatMax);
             // 道路・ランプ・ジャンクションのまわり
             for (int i = 0; i < ns; i++)
             {
@@ -5663,7 +6020,7 @@ namespace DekotoraLegend
                 }
             }
             fills.Sort((p, q) => p.s.CompareTo(q.s));
-            ClassifyStreets(occ, ns, nl, sMin, C, LatMax);
+            if (!hasRoads) ClassifyStreets(occ, ns, nl, sMin, C, LatMax);   // 実際の道のデータが無いときだけ、建物のすき間から道を割り出す
             if (wrapped > 0) Debug.Log("[PLATEAU] カーブの内側で道路の上に重なるので、すき間の建物を " + wrapped + " 棟置かなかった");
 
             // ---- 電柱の列：建物に沿った路地を、前後方向・左右方向に探して 30m おきに立てる ----
