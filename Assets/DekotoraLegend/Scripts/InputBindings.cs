@@ -306,6 +306,57 @@ namespace DekotoraLegend
             return g != null ? g.TryGetChildControl<ButtonControl>(control) : null;
         }
 
+        /// <summary>
+        /// つながっているすべてのゲームパッドをまとめた、ボタン 1 つの状態（押している・押した・離した）。
+        /// Gamepad.current だけを見ると、1 台のパッドが 2 台の機器に見えるとき（Switch の Pro コントローラーを
+        /// Steam などと一緒に使うとき）、それぞれが別のフレームで「押した」を出し、1 回押しただけで 2 回効いていた
+        /// （視点の切り替えが一瞬で元に戻る）。どれかのパッドで押していれば「押している」とし、押した・離したは
+        /// そのまとめた状態の変わり目から作る。離してすぐ（Debounce 秒以内）の「押した」は、同じ押下の重なりとして捨てる。
+        /// </summary>
+        struct PadState { public bool held, down, up; }
+        const float Debounce = 0.08f;
+        static readonly Dictionary<string, bool> prevHeld = new Dictionary<string, bool>();
+        static readonly Dictionary<string, float> releasedAt = new Dictionary<string, float>();
+        static readonly Dictionary<string, PadState> padState = new Dictionary<string, PadState>();
+        static bool anyPad;
+
+        static void ReadPads(float now)
+        {
+            anyPad = Gamepad.all.Count > 0;
+            foreach (string c in PadControls)
+            {
+                bool held = false, exists = false;
+                foreach (Gamepad g in Gamepad.all)
+                {
+                    ButtonControl b = PadButton(g, c);
+                    if (b == null) continue;
+                    exists = true;
+                    if (b.isPressed) { held = true; break; }
+                }
+                bool was;
+                prevHeld.TryGetValue(c, out was);
+                PadState s = new PadState { held = held };
+                if (held && !was)
+                {
+                    float r;
+                    if (releasedAt.TryGetValue(c, out r) && now - r < Debounce) { s.held = false; held = false; }   // 重なりの押下は捨てる
+                    else s.down = true;
+                }
+                else if (!held && was) { s.up = true; releasedAt[c] = now; }
+                prevHeld[c] = held;
+                if (exists) padState[c] = s; else padState.Remove(c);
+            }
+        }
+
+        static bool Has(string c, out PadState s) { return padState.TryGetValue(c, out s); }
+
+        /// <summary>すべてのパッドをまとめて、このボタン（"buttonEast"・"dpad/up" など）をこのフレームで押したか。</summary>
+        public static bool ControlDown(string c) { Tick(); PadState s; return Has(c, out s) && s.down; }
+        /// <summary>すべてのパッドをまとめて、このボタンを押しているか。</summary>
+        public static bool ControlHeld(string c) { Tick(); PadState s; return Has(c, out s) && s.held; }
+        /// <summary>PadControls にあるボタンか（まとめた状態で読めるか）。</summary>
+        public static bool Tracked(string c) { return Array.IndexOf(PadControls, c) >= 0; }
+
         static void Tick()
         {
             if (frame == Time.frameCount && padDown != null) return;
@@ -315,9 +366,9 @@ namespace DekotoraLegend
             if (padDown == null || padDown.Length != n) { padDown = new bool[n]; padHeld = new bool[n]; chordOn = new bool[n]; }
             Array.Clear(padDown, 0, n);
             Array.Clear(padHeld, 0, n);
-            Gamepad g = Gamepad.current;
-            if (g == null) return;
             float now = Time.unscaledTime;
+            ReadPads(now);
+            if (!anyPad) return;
 
             // 同時押しに使われているボタン
             HashSet<string> chordCtl = new HashSet<string>();
@@ -325,10 +376,10 @@ namespace DekotoraLegend
 
             foreach (string c in PadControls)
             {
-                ButtonControl b = PadButton(g, c);
-                if (b == null) continue;
-                if (b.wasPressedThisFrame) { pressedAt[c] = now; fired.Remove(c); }
-                if (!b.isPressed && !b.wasReleasedThisFrame) consumed.Remove(c);
+                PadState b;
+                if (!Has(c, out b)) continue;
+                if (b.down) { pressedAt[c] = now; fired.Remove(c); }
+                if (!b.held && !b.up) consumed.Remove(c);
             }
 
             // 同時押し：全部押されていて、押した時刻の差が ChordWindow 以内
@@ -340,8 +391,8 @@ namespace DekotoraLegend
                 float first = float.MaxValue, last = float.MinValue;
                 foreach (string c in p)
                 {
-                    ButtonControl b = PadButton(g, c);
-                    if (b == null || !b.isPressed) { all = false; break; }
+                    PadState b;
+                    if (!Has(c, out b) || !b.held) { all = false; break; }
                     float t;
                     if (!pressedAt.TryGetValue(c, out t)) t = -999f;
                     first = Mathf.Min(first, t); last = Mathf.Max(last, t);
@@ -367,19 +418,19 @@ namespace DekotoraLegend
                 string[] p = pads[i];
                 if (p.Length != 1) continue;
                 string c = p[0];
-                ButtonControl b = PadButton(g, c);
-                if (b == null) continue;
-                if (!chordCtl.Contains(c)) { padDown[i] = b.wasPressedThisFrame; padHeld[i] = b.isPressed; continue; }
+                PadState b;
+                if (!Has(c, out b)) continue;
+                if (!chordCtl.Contains(c)) { padDown[i] = b.down; padHeld[i] = b.held; continue; }
                 // 同時押しにも使うボタン：同時押しでないと分かってから効かせる
                 if (consumed.Contains(c)) continue;
-                if (b.isPressed)
+                if (b.held)
                 {
                     float t;
                     if (!pressedAt.TryGetValue(c, out t)) t = now;
                     if (!fired.Contains(c) && now - t >= ChordWindow) { fired.Add(c); padDown[i] = true; }
                     padHeld[i] = fired.Contains(c);
                 }
-                else if (b.wasReleasedThisFrame && !fired.Contains(c))
+                else if (b.up && !fired.Contains(c))
                 {
                     fired.Add(c);
                     padDown[i] = true;   // 待っている間に離した（短く押した）

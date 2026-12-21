@@ -31,16 +31,30 @@ namespace DekotoraLegend
         /// <summary>メニュー表示中は十字キーなどを運転の操作に使わない（GameManager が切り替える）。</summary>
         public static bool MenuMode;
 
+        // パッドのボタンは、つながっているすべてのパッドをまとめた状態で読む（InputBindings.ControlDown）。
+        // 1 台のパッドが 2 台の機器に見えるとき、1 回押しただけで 2 回効かないように。
         static bool PadHeld(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b)
         {
             Gamepad g = Pad;
-            return g != null && b(g).isPressed;
+            if (g == null) return false;
+            string c = ControlName(b(g));
+            return InputBindings.Tracked(c) ? InputBindings.ControlHeld(c) : b(g).isPressed;
         }
 
         static bool PadDown(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b)
         {
             Gamepad g = Pad;
-            return g != null && b(g).wasPressedThisFrame;
+            if (g == null) return false;
+            string c = ControlName(b(g));
+            return InputBindings.Tracked(c) ? InputBindings.ControlDown(c) : b(g).wasPressedThisFrame;
+        }
+
+        /// <summary>パッドの中でのボタンの名前（"/SwitchProControllerHID/dpad/up" → "dpad/up"）。</summary>
+        static string ControlName(InputControl c)
+        {
+            string p = c.path;
+            int i = p.IndexOf('/', 1);
+            return i >= 0 ? p.Substring(i + 1) : p;
         }
 
         static bool DriveDown(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b) { return !MenuMode && PadDown(b); }
@@ -176,7 +190,8 @@ namespace DekotoraLegend
             }
         }
         public static bool MenuOkPressed { get { return PadDown(p => p.buttonEast); } }       // A
-        public static bool MenuBackPressed { get { return PadDown(p => p.buttonSouth); } }    // B
+        /// <summary>メニューの戻る（B）。MenuBackAssist が戻るボタンを選ぶ・押すのに使ったフレームは false。</summary>
+        public static bool MenuBackPressed { get { return PadDown(p => p.buttonSouth) && MenuBackAssist.HandledFrame != Time.frameCount; } }    // B
         /// <summary>メニューのタブを左へ（Q・L ボタン）。</summary>
         public static bool MenuPrevTabPressed { get { return Down(Key.Q) || PadDown(p => p.leftShoulder); } }
         /// <summary>メニューのタブを右へ（E・R ボタン）。</summary>
@@ -261,11 +276,10 @@ namespace DekotoraLegend
             get
             {
                 Vector2Int d = Vector2Int.zero;
-                Gamepad g = Pad;
-                if (Down(Key.LeftArrow) || (g != null && g.dpad.left.wasPressedThisFrame)) d.x -= 1;
-                if (Down(Key.RightArrow) || (g != null && g.dpad.right.wasPressedThisFrame)) d.x += 1;
-                if (Down(Key.UpArrow) || (g != null && g.dpad.up.wasPressedThisFrame)) d.y += 1;
-                if (Down(Key.DownArrow) || (g != null && g.dpad.down.wasPressedThisFrame)) d.y -= 1;
+                if (Down(Key.LeftArrow) || PadDown(p => p.dpad.left)) d.x -= 1;
+                if (Down(Key.RightArrow) || PadDown(p => p.dpad.right)) d.x += 1;
+                if (Down(Key.UpArrow) || PadDown(p => p.dpad.up)) d.y += 1;
+                if (Down(Key.DownArrow) || PadDown(p => p.dpad.down)) d.y -= 1;
                 return d;
             }
         }

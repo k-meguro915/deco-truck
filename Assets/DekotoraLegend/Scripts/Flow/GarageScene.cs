@@ -195,6 +195,8 @@ namespace DekotoraLegend
                 if (GameInput.MenuPrevTabPressed) ShowArea(AreaCatalog.Step(currentArea, -1), true);
                 else if (GameInput.MenuNextTabPressed) ShowArea(AreaCatalog.Step(currentArea, 1), true);
             }
+            // キーボードの Esc（ゲームパッドの B は MenuBackAssist が受け、「受ける」のときだけ JobsBackOverride に来る）
+            if (step == Step.Jobs && !SettingsPanel.BlocksBack && GameInput.EscapePressed) JobsCancel();
             if (step == Step.Customize && view != null)
             {
                 // カメラを回す・寄るは ShowroomViewControl。ここは UI を隠す・戻すと、選んでいる行
@@ -395,10 +397,13 @@ namespace DekotoraLegend
                 JobRowView r = Instantiate(jobRowPrefab, jobList);
                 r.Show(j, state, locked);
                 r.onPicked = PickJob;
+                // 決定（A・Enter・クリック）で、詳細の「受ける」へ移る
+                if (r.button != null) r.button.onClick.AddListener(() => FocusAccept(r));
                 jobRows.Add(r);
                 if (first == null && !locked) first = r;
             }
             if (first == null && jobRows.Count > 0) first = jobRows[0];
+            LinkJobRowNavigation();
             if (jobDetail.acceptButton != null)
             {
                 jobDetail.acceptButton.onClick.RemoveAllListeners();
@@ -409,6 +414,86 @@ namespace DekotoraLegend
             }
             if (first != null) PickJob(first);
             else jobDetail.Show(null, state, false);
+        }
+
+        /// <summary>
+        /// 依頼の行の上下の移動を、一覧の中の隣の行にする。
+        /// 自動の移動のままだと、一覧の外（隠れている）の行より、下の「ハブに戻る」のほうが近いと判断されて、
+        /// パッドで下へ動かすと先に「ハブに戻る」が選ばれていた。いちばん下の行からだけ、下で「ハブに戻る」へ出る。
+        /// 右は詳細の「受ける」ボタン。
+        /// </summary>
+        void LinkJobRowNavigation()
+        {
+            Button back = JobsBackButton();
+            Button accept = jobDetail != null ? jobDetail.acceptButton : null;
+            for (int i = 0; i < jobRows.Count; i++)
+            {
+                Button b = jobRows[i].button;
+                if (b == null) continue;
+                UnityEngine.UI.Navigation n = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Explicit };
+                n.selectOnUp = i > 0 ? jobRows[i - 1].button : null;
+                n.selectOnDown = i + 1 < jobRows.Count ? jobRows[i + 1].button : back;
+                n.selectOnRight = accept;
+                b.navigation = n;
+            }
+            if (back != null && jobRows.Count > 0 && jobRows[jobRows.Count - 1].button != null)
+            {
+                UnityEngine.UI.Navigation n = back.navigation;
+                n.mode = UnityEngine.UI.Navigation.Mode.Explicit;
+                n.selectOnUp = jobRows[jobRows.Count - 1].button;
+                n.selectOnRight = accept;
+                back.navigation = n;
+            }
+        }
+
+        Button JobsBackButton()
+        {
+            if (jobsPanel != null)
+                foreach (Button b in jobsPanel.GetComponentsInChildren<Button>(true))
+                    if (b.name == "BackToHubButton") return b;
+            return null;
+        }
+
+        /// <summary>依頼を決定したら、詳細の「受ける」を選ぶ（受けられない依頼のときは行のまま）。</summary>
+        void FocusAccept(JobRowView r)
+        {
+            PickJob(r);
+            Button accept = jobDetail != null ? jobDetail.acceptButton : null;
+            if (r.Locked || accept == null || !accept.gameObject.activeInHierarchy || !accept.interactable || EventSystem.current == null) return;
+            EventSystem.current.SetSelectedGameObject(accept.gameObject);
+        }
+
+        /// <summary>
+        /// 依頼一覧のキャンセル（B・Esc）：依頼の行なら「ハブに戻る」へ、「受ける」なら選んでいた依頼の行へ移る。
+        /// </summary>
+        void OnEnable() { MenuBackAssist.Override += JobsBackOverride; }
+        void OnDisable() { MenuBackAssist.Override -= JobsBackOverride; }
+
+        /// <summary>依頼一覧で「受ける」を選んでいるときの B は、戻るボタンではなく、選んでいた依頼の行へ戻す。</summary>
+        bool JobsBackOverride(GameObject sel)
+        {
+            if (step != Step.Jobs || jobDetail == null || jobDetail.acceptButton == null || sel != jobDetail.acceptButton.gameObject) return false;
+            if (pickedRow == null || pickedRow.button == null) return false;
+            EventSystem.current.SetSelectedGameObject(pickedRow.button.gameObject);
+            return true;
+        }
+
+        void JobsCancel()
+        {
+            if (EventSystem.current == null || jobDetail == null) return;
+            GameObject sel = EventSystem.current.currentSelectedGameObject;
+            if (sel == null) return;
+            Button accept = jobDetail.acceptButton;
+            if (accept != null && sel == accept.gameObject)
+            {
+                if (pickedRow != null && pickedRow.button != null) EventSystem.current.SetSelectedGameObject(pickedRow.button.gameObject);
+                return;
+            }
+            if (sel.GetComponentInParent<JobRowView>() != null)
+            {
+                Button back = JobsBackButton();
+                if (back != null && back.gameObject.activeInHierarchy) EventSystem.current.SetSelectedGameObject(back.gameObject);
+            }
         }
 
         void PickJob(JobRowView r)

@@ -28,6 +28,26 @@ namespace DekotoraLegend
         /// <summary>カセットを替えたとき（曲名。止めたときは空）。</summary>
         public static System.Action<string> NowPlaying;
 
+        // ---- 今かけているもの（デジタコの下のカセットの行 CassetteLine が見る）----
+        /// <summary>曲の番号（1 から。止めているとき・曲が無いときは 0）。</summary>
+        public static int NowNumber { get; private set; }
+        /// <summary>曲名（止めているとき・曲が無いときは空）。</summary>
+        public static string NowTitle { get; private set; }
+        /// <summary>ランダムで流しているか（false なら、選んだ曲のくり返し）。</summary>
+        public static bool NowShuffle { get; private set; }
+        /// <summary>カセットの曲があるか。</summary>
+        public static bool HasTapes { get; private set; }
+        /// <summary>上のどれかが変わるたびに増える（見る側が変わったかを知るため）。</summary>
+        public static int NowVersion { get; private set; }
+
+        static void SetNow(int number, string title, bool shuffle)
+        {
+            NowNumber = number;
+            NowTitle = title ?? "";
+            NowShuffle = shuffle;
+            NowVersion++;
+        }
+
         public bool HasBgm { get { return bgm != null && bgm.clip != null; } }
 
         void Start()
@@ -44,6 +64,8 @@ namespace DekotoraLegend
             AudioClip[] more = Resources.LoadAll<AudioClip>("Cassette");
             System.Array.Sort(more, (a, b) => string.CompareOrdinal(a.name, b.name));
             tapes.AddRange(more);
+            HasTapes = tapes.Count > 0;
+            SetNow(0, "", false);
             if (tapes.Count == 0) return;
 
             bgm = gameObject.AddComponent<AudioSource>();
@@ -90,6 +112,7 @@ namespace DekotoraLegend
             if (mode >= tapes.Count)
             {
                 bgm.Stop();
+                SetNow(0, "", false);
                 if (NowPlaying != null) NowPlaying("");
                 return;
             }
@@ -97,6 +120,7 @@ namespace DekotoraLegend
             bgm.clip = tapes[mode];
             bgm.loop = true;
             bgm.Play();
+            SetNow(mode + 1, TapeName(tapes[mode]), false);
             if (NowPlaying != null) NowPlaying(TapeName(tapes[mode]) + "（くり返し）");
         }
 
@@ -113,6 +137,7 @@ namespace DekotoraLegend
             bgm.loop = false;
             bgm.Play();
             waitingNext = true;
+            SetNow(pick + 1, TapeName(tapes[pick]), true);
             if (NowPlaying != null) NowPlaying("ランダム ─ " + TapeName(tapes[pick]));
         }
 

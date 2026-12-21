@@ -194,7 +194,9 @@ namespace DekotoraLegend
             NightVisuals.Setup(sceneCamera, truck.transform, transform, CourseBuilder.RoadMaterials);
             EngineAudio audio = gameObject.AddComponent<EngineAudio>();
             audio.truck = truck;
-            EngineAudio.NowPlaying = n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
+            // 曲はデジタコの下のカセットの行（CassetteLine）に出す。その行が無い前の版の画面だけ、お知らせで知らせる
+            bool cassetteLine = digitaco != null && digitaco.GetComponentInChildren<CassetteLine>(true) != null;
+            EngineAudio.NowPlaying = cassetteLine ? (System.Action<string>)null : n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
 
             // 時間帯の環境プリセット（空・光・霧・映り込み・画面の仕上げ）・雨・街の明かり（雨はプリセットに重ねるので順番は自由）
             bt.Mark("ナビ・夜の見た目・音");

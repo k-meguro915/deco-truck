@@ -346,7 +346,7 @@ namespace DekotoraLegend
             EnsureStyles();
             float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1760f);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-            Rect r = new Rect(30f, 250f, 380f, 104f);
+            Rect r = new Rect(30f, 300f, 380f, 104f);   // 左上のデジタコ（その下のカセットの行は y≈282 まで）の下
             GUI.DrawTexture(r, panelTex);
             GUI.color = new Color(0.95f, 0.25f, 0.2f);
             GUI.DrawTexture(new Rect(r.x, r.y, 8f, r.height), Texture2D.whiteTexture);

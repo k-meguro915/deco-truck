@@ -84,6 +84,17 @@ namespace DekotoraLegend
                 if (scars.Count < 20) scars.Add(message);
         }
 
+        void OnEnable() { MenuBackAssist.Override += BackOverride; }
+        void OnDisable() { MenuBackAssist.Override -= BackOverride; }
+
+        /// <summary>振り返りの再生中・ショーケース中の B は、戻るボタンを選ぶのではなく、再生を止める。</summary>
+        bool BackOverride(GameObject sel)
+        {
+            if (mode == Mode.Playing) { StopPlay(); return true; }
+            if (mode == Mode.Showcase) { StopShowcase(); return true; }
+            return false;
+        }
+
         void LateUpdate()
         {
             if (recording && truck != null && Time.time - t0 >= nextSample)

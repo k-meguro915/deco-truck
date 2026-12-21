@@ -176,19 +176,14 @@ namespace DekotoraLegend
         void CapturePad(float now)
         {
             if (KeyEscape()) { EndCapture(); Status("取り消した。"); return; }
-            Gamepad g = Gamepad.current;
-            if (g == null) return;
-            bool any = false;
+            if (Gamepad.all.Count == 0) return;
+            bool any = false;   // すべてのパッドをまとめて読む
             foreach (string c in InputBindings.PadControls)
-            {
-                ButtonControl b = InputBindings.PadButton(g, c);
-                if (b != null && b.isPressed) any = true;
-            }
+                if (InputBindings.ControlHeld(c)) any = true;
             if (!capArmed) { capArmed = !any; return; }   // 決定に使った A を離すまで待つ
             foreach (string c in InputBindings.PadControls)
             {
-                ButtonControl b = InputBindings.PadButton(g, c);
-                if (b == null || !b.wasPressedThisFrame || padPressed.Contains(c)) continue;
+                if (!InputBindings.ControlDown(c) || padPressed.Contains(c)) continue;
                 if (padFirstAt < 0f) padFirstAt = now;
                 if (padPressed.Count < 2) padPressed.Add(c);
             }

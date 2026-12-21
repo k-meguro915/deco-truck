@@ -74,6 +74,7 @@ public static class DriveSceneBuilder
             bool added = EnsureMeters(canvasGo, controller);
             added |= EnsureDigitaco(canvasGo, controller);
             added |= EnsureDigitacoFresh(controller);
+            added |= EnsureCassetteLine(controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
@@ -609,6 +610,7 @@ public static class DriveSceneBuilder
         Text driveText = LcdText(root, "DriveTimeText", "0:00", 234f, 158f, 76f, 34f, 24, value);
         driveText.fontStyle = FontStyle.Bold;
         Text freshText = BuildFreshText(root);
+        BuildCassetteLine(root);
 
         // ---- 右：警告と「休憩しませんか」（枠の色が変わる）----
         UnityEngine.UI.Image warnBox = Box(root, "WarnBox", 314f, 60f, 134f, 44f, panel.dim, true);
@@ -663,6 +665,53 @@ public static class DriveSceneBuilder
         pso.ApplyModifiedPropertiesWithoutUndo();
         Debug.Log("[DriveSceneBuilder] デジタコに「鮮度」の段を足しました。");
         return true;
+    }
+
+    /// <summary>前の版のデジタコに、下のカセットの行が無ければ足す。足したら true。</summary>
+    static bool EnsureCassetteLine(DriveScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("digitaco");
+        DigitacoPanel panel = refProp != null ? refProp.objectReferenceValue as DigitacoPanel : null;
+        if (panel == null || panel.transform.Find("Cassette") != null) return false;
+        BuildCassetteLine(panel.transform);
+        Debug.Log("[DriveSceneBuilder] デジタコの下に、カセット（BGM）の行を足しました。");
+        return true;
+    }
+
+    /// <summary>
+    /// デジタコの下の、カセットの1行（「♪ 02 高速ブルース　RND」）。デジタコの子なので、縮尺もデジタコと同じ
+    /// （数はデジタコの中の座標。デジタコの本体は 480×250）。中身は CassetteLine が入れる。
+    /// </summary>
+    static CassetteLine BuildCassetteLine(Transform digitaco)
+    {
+        RectTransform root = UiFactory.Child("Cassette", digitaco);
+        Place(root, 0f, 262f, 480f, 60f);
+        CassetteLine line = root.gameObject.AddComponent<CassetteLine>();
+        Color lcd = new Color(0.62f, 0.91f, 0.71f, 1f);
+
+        // ---- 本体（デジタコと同じメッキの縁・黒い本体・液晶）----
+        RectTransform body = UiFactory.Child("Body", root);
+        UiFactory.Stretch(body);
+        UiFactory.Fill(body, new Color(0.72f, 0.74f, 0.8f, 0.95f), true);
+        Box(body, "Inner", 5f, 5f, 470f, 50f, new Color(0.047f, 0.055f, 0.078f, 0.95f), true);
+        Box(body, "Lcd", 9f, 9f, 462f, 42f, new Color(0.06f, 0.1f, 0.08f, 1f), true);
+
+        Text note = LcdText(body, "NoteMark", "♪", 22f, 9f, 28f, 42f, 24, lcd);
+        note.fontStyle = FontStyle.Bold;
+        Text title = LcdText(body, "TitleText", "02 高速ブルース", 52f, 9f, 330f, 42f, 22, new Color(0.91f, 1f, 0.91f));
+        title.horizontalOverflow = HorizontalWrapMode.Wrap;   // 長い曲名は切る
+        title.verticalOverflow = VerticalWrapMode.Truncate;
+        Box(body, "ModeFrame", 396f, 16f, 62f, 28f, lcd, true);
+        Box(body, "ModeInner", 398f, 18f, 58f, 24f, new Color(0.06f, 0.1f, 0.08f, 1f), true);
+        Text mode = LcdText(body, "ModeText", "RND", 396f, 16f, 62f, 28f, 16, lcd);
+        mode.alignment = TextAnchor.MiddleCenter;
+
+        line.titleText = title;
+        line.modeText = mode;
+        line.body = body.gameObject;
+        EditorUtility.SetDirty(line);
+        return line;
     }
 
     static readonly Vector2 TopLeft = new Vector2(0f, 1f);
