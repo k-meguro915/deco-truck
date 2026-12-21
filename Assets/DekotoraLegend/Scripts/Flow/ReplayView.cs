@@ -22,7 +22,7 @@ namespace DekotoraLegend
 
         public event Action<float> Seeked;
 
-        const string PadHelp = "A：再生・一時停止　十字←/→：5秒戻す・進める　十字↑/↓：速さ　X：視点　＋：撮影モード　B：終わる\n右スティック：回す　ZR/ZL：画角";
+        const string PadHelp = "A：再生・一時停止　十字←/→：5秒戻す・進める　十字↑/↓：速さ　X：視点　−：撮影モード　B：終わる\n右スティック：回す　ZR/ZL：画角";
 
         void Awake()
         {

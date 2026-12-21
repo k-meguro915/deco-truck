@@ -76,6 +76,14 @@ namespace DekotoraLegend
             ApplyMode();
         }
 
+        void PrevTape()
+        {
+            mode--;
+            if (mode < Shuffle) mode = tapes.Count;   // ランダム → 止める
+            SaveMode();
+            ApplyMode();
+        }
+
         void ApplyMode()
         {
             waitingNext = false;
@@ -142,6 +150,7 @@ namespace DekotoraLegend
         {
             if (bgm != null) GameSettings.UseBgmVolume(bgm, BgmVolume);   // 設定画面で変えたらすぐ効くように
             if (GameInput.MusicPressed && bgm != null) NextTape();
+            else if (GameInput.MusicPrevPressed && bgm != null) PrevTape();
             // ランダムのとき、曲が最後まで流れたら次の曲へ（一時停止中は位置が 0 に戻らないので進まない）
             if (waitingNext && bgm != null && !bgm.isPlaying && bgm.timeSamples == 0) PlayRandom();
 

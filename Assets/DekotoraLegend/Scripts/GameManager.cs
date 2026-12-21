@@ -1873,12 +1873,12 @@ namespace DekotoraLegend
             string help;
             if (GameInput.PadConnected)
             {
-                help = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
+                help = DriveScene.DriveHelp(true);
                 if (cabin) help += "\n右スティック：見回す";
             }
             else
             {
-                help = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念";
+                help = DriveScene.DriveHelp(false);
                 if (cabin) help += "\nマウス：見回す　Q/E：左右を見る　ホイール：ズーム";
             }
             // 運転席の視点では、前が見えるよう操作説明は切り替えてから数秒だけ出す

@@ -174,7 +174,7 @@ namespace DekotoraLegend
             GUI.Label(new Rect(r.x + 24f, r.y + 42f, r.width - 48f, 80f), current.text, sText);
             if (current.Ask && current.yesLabel != null)
             {
-                string ka = GameInput.PadConnected ? "A" : "Y", kb = GameInput.PadConnected ? "B" : "N";
+                string ka = InputBindings.Describe(BindAction.RadioYes, GameInput.PadConnected), kb = InputBindings.Describe(BindAction.RadioNo, GameInput.PadConnected);
                 GUI.Label(new Rect(r.x + 24f, r.y + r.height - 40f, r.width - 48f, 32f),
                     "<color=#9fe8ff>" + ka + "：" + current.yesLabel + "</color>　　<color=#9fe8ff>" + kb + "：" + current.noLabel + "</color>", sKey);
                 if (hold && !string.IsNullOrEmpty(current.holdNote))
@@ -182,9 +182,8 @@ namespace DekotoraLegend
             }
             else if (current.Ask)
                 GUI.Label(new Rect(r.x + 24f, r.y + r.height - 40f, r.width - 48f, 32f),
-                    GameInput.PadConnected
-                        ? "<color=#66ff99>A：受ける</color>　　<color=#ff8877>B：断る</color>"
-                        : "<color=#66ff99>Y：受ける</color>　　<color=#ff8877>N：断る</color>", sKey);
+                    "<color=#66ff99>" + InputBindings.Describe(BindAction.RadioYes, GameInput.PadConnected) + "：受ける</color>　　<color=#ff8877>"
+                        + InputBindings.Describe(BindAction.RadioNo, GameInput.PadConnected) + "：断る</color>", sKey);
         }
 
         /// <summary>無線の「ザッ」という音と、短い2回のピッ。</summary>

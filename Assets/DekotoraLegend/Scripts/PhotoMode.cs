@@ -97,7 +97,7 @@ namespace DekotoraLegend
 
             // 移動：W/S 前後、A/D 左右、Q/E 下上、Shift で速く
             float speed = GameInput.FastHeld ? 12f : 3.5f;
-            Vector3 move = rot * new Vector3(GameInput.Horizontal, 0f, GameInput.Vertical);
+            Vector3 move = rot * new Vector3(GameInput.PhotoSide, 0f, GameInput.PhotoForward);
             if (GameInput.LookRight || GameInput.PadUpHeld) move += Vector3.up;
             if (GameInput.LookLeft || GameInput.PadDownHeld) move -= Vector3.up;
             Vector3 pos = cam.transform.position + move * speed * dt;
@@ -168,10 +168,10 @@ namespace DekotoraLegend
             {
                 if (GameInput.PadConnected)
                     text += "\n右スティック：向き　左スティック・ZL/ZR：移動　R/L：上・下　左スティック押し込み：速く"
-                          + "\n右スティック押し込み＋上下：ズーム　十字上：電飾パターン　A：撮影　X：説明を隠す　＋ / B：戻る";
+                          + "\n右スティック押し込み＋上下：ズーム　" + InputBindings.Help(BindAction.LightPattern, true) + "　A：撮影　X：説明を隠す　" + InputBindings.Describe(BindAction.Photo, true) + " / B：戻る";
                 else
                     text += "\nマウスのボタンを押しながら動かす：向き　W/A/S/D：移動　Q/E：下・上　Shift：速く"
-                          + "\nホイール：ズーム　L：電飾パターン　Space / Enter：撮影　Tab：説明を隠す　F / Esc：戻る";
+                          + "\nホイール：ズーム　" + InputBindings.Help(BindAction.LightPattern, false) + "　Space / Enter：撮影　Tab：説明を隠す　" + InputBindings.Describe(BindAction.Photo, false) + " / Esc：戻る";
             }
             float ph = showHelp ? 118f : 46f;
             Rect r = new Rect(24f, h - ph - 24f, 980f, ph);

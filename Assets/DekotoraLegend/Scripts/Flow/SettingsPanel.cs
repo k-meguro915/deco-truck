@@ -47,6 +47,8 @@ namespace DekotoraLegend
         public void Close()
         {
             if (!gameObject.activeSelf) return;
+            KeyConfigPanel kc = GetComponentInChildren<KeyConfigPanel>(true);
+            if (kc != null && kc.gameObject.activeSelf) kc.Close();
             GameSettings.Save();
             gameObject.SetActive(false);
             closedFrame = Time.frameCount;
@@ -64,6 +66,7 @@ namespace DekotoraLegend
 
         void Update()
         {
+            if (KeyConfigPanel.IsOpen || Time.frameCount == KeyConfigPanel.ClosedFrame) return;   // 操作の割り当ての画面が、戻る・取り消しを受ける
             if (GameInput.PausePressed || GameInput.MenuBackPressed) Close();
         }
 

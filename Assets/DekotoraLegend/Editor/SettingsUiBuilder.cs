@@ -39,6 +39,7 @@ public static class SettingsUiBuilder
         if (existing != null)
         {
             AddMissingRows();
+            AddMissingKeyConfig();
             return AssetDatabase.LoadAssetAtPath<SettingsPanel>(PrefabPath);
         }
         UiFactory.EnsureFolder(PrefabFolder);
@@ -51,7 +52,7 @@ public static class SettingsUiBuilder
 
         // ---- 窓 ----
         RectTransform window = UiFactory.Panel("Window", cover);
-        UiFactory.Anchor(window, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 640f));
+        UiFactory.Anchor(window, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, WindowHeight));
         window.GetComponent<UnityEngine.UI.Image>().color = new Color(0.02f, 0.02f, 0.04f, 0.97f);
         UnityEngine.UI.VerticalLayoutGroup v = window.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
         v.spacing = 14f;
@@ -65,6 +66,7 @@ public static class SettingsUiBuilder
         foreach (KeyValuePair<SettingKey, string> it in Items) BuildRow(items, it.Key, it.Value);
 
         UiFactory.Spacer(window, 12f);
+        BuildKeyConfig(cover, window);
         UnityEngine.UI.Button reset = UiFactory.Button("ResetButton", window, "はじめの値に戻す", 52f, 24);
         UnityEngine.UI.Button close = UiFactory.Button("CloseButton", window, "閉じる", 64f, 30);
         UnityEventTools.AddPersistentListener(reset.onClick, panel.ResetToDefaults);
@@ -79,6 +81,130 @@ public static class SettingsUiBuilder
         Object.DestroyImmediate(cover.gameObject);
         Debug.Log("[SettingsUiBuilder] 設定画面のプレハブを " + PrefabPath + " に作りました。");
         return saved.GetComponent<SettingsPanel>();
+    }
+
+    const float WindowHeight = 720f;
+    const string KeyConfigName = "KeyConfigPanel";
+    const string KeyConfigButtonName = "KeyConfigButton";
+
+    /// <summary>
+    /// 操作の割り当て（キーコンフィグ）：設定画面の窓に開くボタンを置き、幕（cover）の上に画面を作る。
+    /// 行は KeyConfigPanel が開くときに InputBindings.Defs から並べるので、ここではひな形の行を 1 つだけ作る。
+    /// </summary>
+    static void BuildKeyConfig(Transform cover, Transform window)
+    {
+        UnityEngine.UI.Button open = UiFactory.Button(KeyConfigButtonName, window, "操作の割り当て（キーコンフィグ）", 60f, 26);
+
+        RectTransform root = UiFactory.Child(KeyConfigName, cover);
+        UiFactory.Stretch(root);
+        UiFactory.Fill(root, new Color(0f, 0f, 0f, 0.6f)).raycastTarget = true;
+        KeyConfigPanel kc = root.gameObject.AddComponent<KeyConfigPanel>();
+
+        RectTransform win = UiFactory.Panel("Window", root);
+        UiFactory.Anchor(win, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1240f, 900f));
+        win.GetComponent<UnityEngine.UI.Image>().color = new Color(0.02f, 0.02f, 0.04f, 0.98f);
+        UnityEngine.UI.VerticalLayoutGroup v = win.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
+        v.spacing = 10f;
+        v.padding = new RectOffset(40, 40, 28, 28);
+        v.childControlHeight = true;
+        v.childForceExpandHeight = false;
+        UiFactory.Para("HeaderText", win, "操作の割り当て", UiFactory.HeadSize, Color.white, true);
+        UiFactory.Para("NoteText", win,
+            "変えたい所を選んで決定し、割り当てるキー・ボタンを押す。ゲームパッドは 2 つをほぼ同時に押すと同時押しになる。"
+            + "\nメニューの決定（A）・戻る（B）、ハンドル（左スティック）、見回し（右スティック）は変えられない。", UiFactory.SmallSize, UiFactory.SmallColor);
+
+        // 見出しの行
+        RectTransform head = UiFactory.Child("ColumnHeader", win);
+        UiFactory.Height(head, 34f);
+        RowLayout(head, 0f);
+        UiFactory.Label("Action", head, "操作", UiFactory.SmallSize, FontStyle.Bold, UiFactory.SmallColor, TextAnchor.MiddleLeft)
+            .gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 380f;
+        UiFactory.Label("Key", head, "キーボード", UiFactory.SmallSize, FontStyle.Bold, UiFactory.SmallColor)
+            .gameObject.AddComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        UiFactory.Label("Pad", head, "ゲームパッド", UiFactory.SmallSize, FontStyle.Bold, UiFactory.SmallColor)
+            .gameObject.AddComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+
+        UnityEngine.UI.ScrollRect scroll;
+        RectTransform content = UiFactory.ScrollList("List", win, out scroll);
+        content.GetComponent<UnityEngine.UI.VerticalLayoutGroup>().spacing = 6f;
+
+        // ひな形の行（開いたときに操作の数だけ複製する）
+        RectTransform row = UiFactory.Child("RowTemplate", content);
+        UiFactory.Height(row, 56f);
+        UiFactory.Fill(row, UiFactory.ItemColor, true);
+        RowLayout(row, 8f);
+        Text label = UiFactory.Label("Label", row, "操作", UiFactory.BodySize - 2, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft);
+        label.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredWidth = 372f;
+        UnityEngine.UI.Button keyB = UiFactory.Button("KeyButton", row, "―", 44f, 24);
+        keyB.GetComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        UnityEngine.UI.Button padB = UiFactory.Button("PadButton", row, "―", 44f, 24);
+        padB.GetComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        KeyBindRow rowView = row.gameObject.AddComponent<KeyBindRow>();
+        SerializedObject rso = new SerializedObject(rowView);
+        UiFactory.SetRef(rso, "label", label);
+        UiFactory.SetRef(rso, "keyButton", keyB);
+        UiFactory.SetRef(rso, "padButton", padB);
+        rso.ApplyModifiedPropertiesWithoutUndo();
+        row.gameObject.SetActive(false);
+
+        Text status = UiFactory.Para("StatusText", win, "選んで決定すると、割り当てを変えられる。", UiFactory.SmallSize, new Color(1f, 0.88f, 0.55f));
+        UiFactory.Height(status, 56f);
+
+        RectTransform buttons = UiFactory.Child("Buttons", win);
+        UiFactory.Height(buttons, 60f);
+        RowLayout(buttons, 0f).spacing = 20f;
+        UnityEngine.UI.Button reset = UiFactory.Button("ResetButton", buttons, "はじめの割り当てに戻す", 56f, 24);
+        reset.GetComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        UnityEngine.UI.Button back = UiFactory.Button("BackButton", buttons, "戻る", 56f, 26);
+        back.GetComponent<UnityEngine.UI.LayoutElement>().flexibleWidth = 1f;
+        UnityEventTools.AddPersistentListener(reset.onClick, kc.ResetToDefaults);
+        UnityEventTools.AddPersistentListener(back.onClick, kc.Close);
+        UnityEventTools.AddPersistentListener(open.onClick, kc.Open);
+
+        SerializedObject so = new SerializedObject(kc);
+        UiFactory.SetRef(so, "rows", content);
+        UiFactory.SetRef(so, "rowTemplate", rowView);
+        UiFactory.SetRef(so, "scroll", scroll);
+        UiFactory.SetRef(so, "statusText", status);
+        UiFactory.SetRef(so, "resetButton", reset);
+        UiFactory.SetRef(so, "backButton", back);
+        UiFactory.SetRef(so, "returnTo", open);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        root.gameObject.SetActive(false);
+    }
+
+    static UnityEngine.UI.HorizontalLayoutGroup RowLayout(RectTransform rt, float pad)
+    {
+        UnityEngine.UI.HorizontalLayoutGroup h = rt.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+        h.padding = new RectOffset((int)(pad * 2f), (int)(pad * 2f), (int)pad, (int)pad);
+        h.spacing = 16f;
+        h.childAlignment = TextAnchor.MiddleLeft;
+        h.childControlWidth = true;
+        h.childControlHeight = true;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = true;
+        return h;
+    }
+
+    /// <summary>前に作った設定画面のプレハブに、操作の割り当て（キーコンフィグ）が無ければ足す（ほかの所はそのまま）。</summary>
+    static void AddMissingKeyConfig()
+    {
+        GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
+        try
+        {
+            if (root.GetComponentInChildren<KeyConfigPanel>(true) != null) return;
+            Transform window = root.transform.Find("Window");
+            if (window == null) return;
+            BuildKeyConfig(root.transform, window);
+            // 開くボタンは「はじめの値に戻す」の上に
+            Transform btn = window.Find(KeyConfigButtonName), reset = window.Find("ResetButton");
+            if (btn != null && reset != null) btn.SetSiblingIndex(reset.GetSiblingIndex());
+            RectTransform wr = (RectTransform)window;
+            wr.sizeDelta = new Vector2(wr.sizeDelta.x, Mathf.Max(wr.sizeDelta.y, WindowHeight));
+            PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+            Debug.Log("[SettingsUiBuilder] 設定画面のプレハブに、操作の割り当て（キーコンフィグ）を足しました。");
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     /// <summary>名前・スライダー・値の 1 行。</summary>
@@ -151,6 +277,7 @@ public static class SettingsUiBuilder
     public static SettingsPanel EnsureIn(Transform canvas, out bool added)
     {
         added = false;
+        Prefab();   // 前に作ったプレハブに、足りない項目・操作の割り当てを足す
         Transform found = canvas.Find(PanelName);
         SettingsPanel panel = found != null ? found.GetComponent<SettingsPanel>() : null;
         if (panel != null) return panel;

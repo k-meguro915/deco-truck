@@ -118,8 +118,22 @@ namespace DekotoraLegend
         int serviceYen;
         JobSettlement result;
 
-        const string PadHelp = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
-        const string KeyHelp = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念　Esc：一時停止";
+        /// <summary>操作の説明（今の割り当てから作る。キーコンフィグで変えたらそれに合わせて変わる）。</summary>
+        public static string DriveHelp(bool pad)
+        {
+            if (pad)
+                return InputBindings.Join(InputBindings.Help(BindAction.Accel, true), InputBindings.Help(BindAction.Brake, true), "左スティック：ハンドル", InputBindings.Help(BindAction.Handbrake, true)) + "\n"
+                     + InputBindings.Join(InputBindings.Help(BindAction.Horn, true), InputBindings.Help2(BindAction.BlinkerLeft, BindAction.BlinkerRight, true, "左右ウインカー"),
+                         InputBindings.Help(BindAction.Hazard, true), InputBindings.Help(BindAction.LightPattern, true)) + "\n"
+                     + InputBindings.Join(InputBindings.Help(BindAction.Camera, true), InputBindings.Help(BindAction.Mirror, true), InputBindings.Help2(BindAction.MusicPrev, BindAction.MusicNext, true, "カセット"),
+                         InputBindings.Help(BindAction.Photo, true), InputBindings.Help(BindAction.Pause, true, "一時停止（設定・配送の断念もここから）"));
+            return InputBindings.Join(InputBindings.Help2(BindAction.Accel, BindAction.Brake, false, "アクセル・ブレーキ"), InputBindings.Help2(BindAction.SteerLeft, BindAction.SteerRight, false, "ハンドル"),
+                       InputBindings.Help(BindAction.Handbrake, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Horn, false), InputBindings.Help2(BindAction.BlinkerLeft, BindAction.BlinkerRight, false, "左右ウインカー"), InputBindings.Help(BindAction.Hazard, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Camera, false), InputBindings.Help(BindAction.Mirror, false), InputBindings.Help(BindAction.MusicNext, false, "カセット"),
+                       InputBindings.Help(BindAction.LightPattern, false), InputBindings.Help(BindAction.Photo, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Auto, false), InputBindings.Help(BindAction.GiveUp, false, "断念"), InputBindings.Help(BindAction.Pause, false));
+        }
 
         // =====================================================================
         // 組み立て
@@ -685,7 +699,8 @@ namespace DekotoraLegend
             UpdateCue(driving);
 
             // 操作説明：運転席の視点では、前が見えるよう切り替えてから数秒だけ出す
-            string help = GameInput.PadConnected ? PadHelp + (cabin ? "\n右スティック：見回す" : "") : KeyHelp + (cabin ? "\nマウス：見回す　Q/E：左右を見る　ホイール：ズーム" : "");
+            string help = GameInput.PadConnected ? DriveHelp(true) + (cabin ? "\n右スティック：見回す" : "")
+                : DriveHelp(false) + (cabin ? "\n" + InputBindings.Join("マウス：見回す", InputBindings.Help2(BindAction.LookLeft, BindAction.LookRight, false, "左右を見る"), "ホイール：ズーム") : "");
             bool recent = Time.time - cabinSince < 6f;
             SetActive(helpText != null ? helpText.gameObject : null, driving && !cabin);
             SetActive(cabinHelpText != null ? cabinHelpText.gameObject : null, driving && cabin && recent);
