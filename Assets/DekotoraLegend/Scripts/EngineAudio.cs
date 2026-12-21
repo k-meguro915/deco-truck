@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DekotoraLegend
 {
@@ -23,6 +23,7 @@ namespace DekotoraLegend
         int lastTape = -1;              // ランダムで最後に流した曲（続けて同じ曲にしない）
         bool waitingNext;               // ランダムで、今の曲が終わるのを待っている
         const string PrefKey = "DekotoraLegend.Cassette";
+        const float BgmVolume = 0.45f;  // 設定の音量を掛ける前の、BGM の大きさ
 
         /// <summary>カセットを替えたとき（曲名。止めたときは空）。</summary>
         public static System.Action<string> NowPlaying;
@@ -46,7 +47,7 @@ namespace DekotoraLegend
             if (tapes.Count == 0) return;
 
             bgm = gameObject.AddComponent<AudioSource>();
-            bgm.volume = 0.45f;
+            GameSettings.UseBgmVolume(bgm, BgmVolume);   // 設定画面の BGM の音量を掛ける（効果音の音量は受けない）
             bgm.spatialBlend = 0f;
             mode = LoadMode();
             ApplyMode();
@@ -139,6 +140,7 @@ namespace DekotoraLegend
 
         void Update()
         {
+            if (bgm != null) GameSettings.UseBgmVolume(bgm, BgmVolume);   // 設定画面で変えたらすぐ効くように
             if (GameInput.MusicPressed && bgm != null) NextTape();
             // ランダムのとき、曲が最後まで流れたら次の曲へ（一時停止中は位置が 0 に戻らないので進まない）
             if (waitingNext && bgm != null && !bgm.isPlaying && bgm.timeSamples == 0) PlayRandom();

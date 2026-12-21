@@ -302,7 +302,7 @@ namespace DekotoraLegend
 
             if (phase == Phase.Paused)
             {
-                if (GameInput.PausePressed) Resume();
+                if (GameInput.PausePressed && !SettingsPanel.BlocksBack) Resume();   // 設定画面を開いているあいだの Esc は、設定を閉じる
                 return;
             }
             if (phase != Phase.Driving) return;

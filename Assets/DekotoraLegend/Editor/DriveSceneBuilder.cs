@@ -79,6 +79,7 @@ public static class DriveSceneBuilder
             added |= EnsureReplay(canvasGo, controller);
             added |= EnsureDigestButtons(canvasGo, controller);
             added |= EnsureCabinHud(canvasGo, controller);
+            added |= EnsureSettings(canvasGo);
             if (added) changed = true;
             else Debug.Log("[DriveSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。");
             Selection.activeGameObject = canvasGo;
@@ -89,6 +90,7 @@ public static class DriveSceneBuilder
             EnsureReplay(UiFactory.FindRoot(scene, CanvasName), controller);
             EnsureDigestButtons(UiFactory.FindRoot(scene, CanvasName), controller);
             EnsureCabinHud(UiFactory.FindRoot(scene, CanvasName), controller);
+            EnsureSettings(UiFactory.FindRoot(scene, CanvasName));
             changed = true;
         }
 
@@ -774,6 +776,24 @@ public static class DriveSceneBuilder
     // リプレイ（結果の画面の「リプレイを見る」と、再生中の下の帯）
     // =====================================================================
     /// <summary>結果の画面の「リプレイを見る」ボタンと、リプレイの下の帯（ReplayPanel）が無ければ作る。作ったら true。</summary>
+    /// <summary>
+    /// 設定画面（プレハブ）と、一時停止の「設定」ボタン（「走行に戻る」の下）が無ければ置く。置いたら true。
+    /// </summary>
+    static bool EnsureSettings(GameObject canvasGo)
+    {
+        if (canvasGo == null) return false;
+        bool added;
+        SettingsPanel panel = SettingsUiBuilder.EnsureIn(canvasGo.transform, out added);
+        RectTransform box = canvasGo.transform.Find("PausePanel/PauseBox") as RectTransform;
+        if (box == null || box.Find(SettingsUiBuilder.ButtonName) != null) return added;
+        UnityEngine.UI.Button b = SettingsUiBuilder.MakeOpenButton(box, panel, 52f, 26);
+        Transform resume = box.Find("ResumeButton");
+        if (resume != null) b.transform.SetSiblingIndex(resume.GetSiblingIndex() + 1);
+        // ボタンが 1 つ増えた分、枠を伸ばす
+        if (box.sizeDelta.y < 470f) box.sizeDelta = new Vector2(box.sizeDelta.x, 470f);
+        return true;
+    }
+
     static bool EnsureReplay(GameObject canvasGo, DriveScene controller)
     {
         if (canvasGo == null) return false;
