@@ -89,6 +89,8 @@ namespace DekotoraLegend
         [SerializeField] Text resultJobText;
         [SerializeField] Text resultLinesText;
         [SerializeField] Text resultMoneyText;
+        [Tooltip("結果画面（運送伝票・運転日報のタブ）。無い前の版の画面では、上の文字だけで出す")]
+        [SerializeField] ResultSheetView resultSheet;
         [SerializeField] Button resultBackButton;
 
         MainGameManager gm;
@@ -749,6 +751,12 @@ namespace DekotoraLegend
         {
             SetActive(pausePanel, false);
             SetActive(resultPanel, true);
+            if (resultSheet != null)
+            {
+                resultSheet.Show(result, job, state);
+                Select(resultBackButton);
+                return;
+            }
             SetText(resultTitleText, result.delivered ? "<color=#66ff99>" + result.title + "</color>" : "<color=#ff6655>" + result.title + "</color>");
             SetText(resultJobText, job.name);
             SetText(resultLinesText, string.Join("\n", result.Lines));

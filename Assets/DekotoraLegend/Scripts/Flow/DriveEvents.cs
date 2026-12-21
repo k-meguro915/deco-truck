@@ -32,6 +32,33 @@ namespace DekotoraLegend
         public Action<string, string> Moment;
         /// <summary>true の間は画面に出さない（撮影モードなど）。</summary>
         public Func<bool> Hidden;
+        /// <summary>
+        /// 揺れゲージを OnGUI で描くか。デジタコの下の液晶（RamenLine）があるときは false にして、そちらに出す。
+        /// </summary>
+        public bool drawGui = true;
+
+        // ---- 出前ラーメンの表示（RamenLine が見る）----
+        public enum RamenView { None, Carrying, Done, Spilled }
+        /// <summary>今出すもの。運び終えた・こぼしたあとは、しばらく（RamenResultSeconds）その結果を出す。</summary>
+        public RamenView RamenShown
+        {
+            get
+            {
+                if (Running == null || !Running() || (Hidden != null && Hidden())) return RamenView.None;
+                if (ramen == Ramen.Carrying) return RamenView.Carrying;
+                if ((ramen == Ramen.Done || ramen == Ramen.Spilled) && Time.time - ramenEndedAt < RamenResultSeconds)
+                    return ramen == Ramen.Done ? RamenView.Done : RamenView.Spilled;
+                return RamenView.None;
+            }
+        }
+        public const float RamenResultSeconds = 4f;
+        /// <summary>こぼさずに運ぶ先（「海老名SA」「届け先」）。</summary>
+        public string RamenStop { get { return stopName ?? ""; } }
+        /// <summary>運ぶ先までの残り（km）。</summary>
+        public float RamenKm { get { return StopDistance() / 1000f; } }
+        /// <summary>揺れゲージ（0〜1。1 でこぼれる）。</summary>
+        public float RamenShake { get { return shake / 100f; } }
+        float ramenEndedAt = -100f;
 
         PlayerState state;
         JobDef job;
@@ -145,6 +172,7 @@ namespace DekotoraLegend
             if (InService != null && InService() && truck.SpeedKmh < 2f)
             {
                 ramen = Ramen.Done;
+                ramenEndedAt = Time.time;
                 if (radio != null) radio.Say(RadioChatter.Buddy, "よっしゃ、汁一滴こぼれてへん！ ええ運転するなあ。いただきます！");
                 if (Toast != null) Toast("出前ラーメンを、こぼさず運びきった！");
                 if (Moment != null) Moment("出前", "ラーメンを運びきった");
@@ -183,6 +211,7 @@ namespace DekotoraLegend
         {
             if (ramen != Ramen.Carrying) return;
             ramen = Ramen.Spilled;
+            ramenEndedAt = Time.time;
             shake = 100f;
             Debug.Log("[走行イベント] 出前ラーメンがこぼれた（前後 " + longAcc.ToString("F1") + "・横 " + latAcc.ToString("F1") + " m/s²）");
             if (state != null) state.fatigue = Mathf.Min(100f, state.fatigue + 8f);   // 晩飯抜きでくたびれる
@@ -314,12 +343,29 @@ namespace DekotoraLegend
             {
                 int t = job != null ? state.AddTrust(job.areaId, 1) : 0;
                 add.Add("出前ラーメン　汁一滴こぼさず運んだ（滑らかな運転：信頼 " + FlowUI.Signed(t) + "）");
+                r.trustTotal += t;
+                r.AddNote("麺", "出前ラーメンを、汁一滴こぼさず運んだ", "信頼 " + FlowUI.Signed(t), JobSettlement.Good);
             }
             else if (ramen == Ramen.Spilled)
+            {
                 add.Add("<color=#ff8877>出前ラーメン　こぼしてしまった（晩飯台無し：疲労 +8%）</color>");
-            if (guide == Guide.Right) add.Add("新人の道案内　正しい道へ導いた（新人との関係 " + Bond(state) + "）");
-            else if (guide == Guide.Wrong) add.Add("<color=#ff8877>新人の道案内　逆の道を教えてしまった</color>");
-            else if (guide == Guide.NoAnswer) add.Add("新人の道案内　返事をしなかった");
+                r.AddNote("麺", "出前ラーメンを、こぼしてしまった", "疲労 +8%", JobSettlement.Bad);
+            }
+            if (guide == Guide.Right)
+            {
+                add.Add("新人の道案内　正しい道へ導いた（新人との関係 " + Bond(state) + "）");
+                r.AddNote("案", "新人の道案内で、正しい道へ導いた", "関係 " + Bond(state), JobSettlement.Good);
+            }
+            else if (guide == Guide.Wrong)
+            {
+                add.Add("<color=#ff8877>新人の道案内　逆の道を教えてしまった</color>");
+                r.AddNote("案", "新人の道案内で、逆の道を教えてしまった", "", JobSettlement.Bad);
+            }
+            else if (guide == Guide.NoAnswer)
+            {
+                add.Add("新人の道案内　返事をしなかった");
+                r.AddNote("案", "新人の道案内に、返事をしなかった", "", JobSettlement.Plain);
+            }
             if (add.Count == 0) return;
             r.Lines.InsertRange(Mathf.Max(0, r.Lines.Count - 1), add);
         }
@@ -342,7 +388,7 @@ namespace DekotoraLegend
 
         void OnGUI()
         {
-            if (ramen != Ramen.Carrying || Running == null || !Running() || (Hidden != null && Hidden())) return;
+            if (!drawGui || ramen != Ramen.Carrying || Running == null || !Running() || (Hidden != null && Hidden())) return;
             EnsureStyles();
             float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1760f);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));

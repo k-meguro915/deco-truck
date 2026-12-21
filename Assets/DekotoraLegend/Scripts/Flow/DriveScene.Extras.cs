@@ -60,6 +60,13 @@ namespace DekotoraLegend
             events.Toast = ShowToast;
             events.Moment = Mark;
             events.Hidden = () => photo.Active || phase != Phase.Driving;
+            // 揺れゲージはデジタコの下の液晶（RamenLine）に出す。無い前の版の画面だけ、OnGUI で描く
+            RamenLine ramenLine = digitaco != null ? digitaco.GetComponentInChildren<RamenLine>(true) : null;
+            if (ramenLine != null)
+            {
+                ramenLine.events = events;
+                events.drawGui = false;
+            }
         }
 
         void ExtrasOnStart()

@@ -75,6 +75,8 @@ public static class DriveSceneBuilder
             added |= EnsureDigitaco(canvasGo, controller);
             added |= EnsureDigitacoFresh(controller);
             added |= EnsureCassetteLine(controller);
+            added |= EnsureRamenLine(controller);
+            added |= EnsureResultSheet(controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
@@ -278,22 +280,8 @@ public static class DriveSceneBuilder
         RectTransform result = UiFactory.Child("ResultPanel", canvas);
         UiFactory.Stretch(result);
         UiFactory.Fill(result, new Color(0f, 0f, 0f, 0.35f)).raycastTarget = true;
-        RectTransform box = UiFactory.Panel("ResultBox", result);
-        UiFactory.Anchor(box, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1040f, 800f));
-        Text rTitle = UiFactory.Para("TitleText", box, "納品完了", UiFactory.TitleSize, Color.white, true);
-        Text rJob = UiFactory.Para("JobText", box, "案件名", UiFactory.SmallSize, UiFactory.SmallColor);
-        UiFactory.Spacer(box, 8f).GetComponent<UnityEngine.UI.LayoutElement>().flexibleHeight = 0f;
-        Text rLines = UiFactory.Para("LinesText", box, "所要時間　0:00 ／ 納期 0:00\n荷物の状態　100%\n\n報酬　+¥0", UiFactory.BodySize, Color.white);
-        UiFactory.Spacer(box, 8f);
-        Text rMoney = UiFactory.Para("MoneyText", box, "所持金　¥0　／　信頼　0　／　人気　0", UiFactory.BodySize, Color.white);
-        UnityEngine.UI.Button back = UiFactory.Button("BackButton", box, "車庫へ戻る", 64f, 32);
-        UnityEventTools.AddPersistentListener(back.onClick, controller.BackToGarage);
         UiFactory.SetRef(so, "resultPanel", result.gameObject);
-        UiFactory.SetRef(so, "resultTitleText", rTitle);
-        UiFactory.SetRef(so, "resultJobText", rJob);
-        UiFactory.SetRef(so, "resultLinesText", rLines);
-        UiFactory.SetRef(so, "resultMoneyText", rMoney);
-        UiFactory.SetRef(so, "resultBackButton", back);
+        BuildResultSheet(so, result, controller);
 
         so.ApplyModifiedPropertiesWithoutUndo();
 
@@ -611,6 +599,7 @@ public static class DriveSceneBuilder
         driveText.fontStyle = FontStyle.Bold;
         Text freshText = BuildFreshText(root);
         BuildCassetteLine(root);
+        BuildRamenLine(root);
 
         // ---- 右：警告と「休憩しませんか」（枠の色が変わる）----
         UnityEngine.UI.Image warnBox = Box(root, "WarnBox", 314f, 60f, 134f, 44f, panel.dim, true);
@@ -710,6 +699,263 @@ public static class DriveSceneBuilder
         line.titleText = title;
         line.modeText = mode;
         line.body = body.gameObject;
+        EditorUtility.SetDirty(line);
+        return line;
+    }
+
+    // =====================================================================
+    // 結果画面（運送伝票・運転日報のタブ）
+    // =====================================================================
+
+    /// <summary>前の版の結果画面（文章を並べた箱）を、運送伝票・運転日報のタブの画面に替える。替えたら true。</summary>
+    static bool EnsureResultSheet(DriveScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty panelProp = so.FindProperty("resultPanel");
+        GameObject panel = panelProp != null ? panelProp.objectReferenceValue as GameObject : null;
+        if (panel == null || panel.transform.Find("ResultSheet") != null) return false;
+        Transform old = panel.transform.Find("ResultBox");
+        if (old != null) Object.DestroyImmediate(old.gameObject);
+        BuildResultSheet(so, (RectTransform)panel.transform, controller);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[DriveSceneBuilder] 結果画面を、運送伝票・運転日報のタブの画面に替えました。");
+        return true;
+    }
+
+    static Color Hex(string hex)
+    {
+        Color c;
+        ColorUtility.TryParseHtmlString(hex, out c);
+        return c;
+    }
+
+    /// <summary>文字（x・y は親の左上から）。</summary>
+    static Text SheetText(Transform parent, string name, string text, float x, float y, float w, float h, int size, Color c,
+        TextAnchor align = TextAnchor.MiddleLeft, bool bold = false, bool fit = false)
+    {
+        Text t = UiFactory.Label(name, parent, text, size, bold ? FontStyle.Bold : FontStyle.Normal, c, align);
+        Place(t.rectTransform, x, y, w, h);
+        if (fit)
+        {
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Truncate;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMinSize = Mathf.Max(12, size - 8);
+            t.resizeTextMaxSize = size;
+        }
+        return t;
+    }
+
+    static UnityEngine.UI.Image Circle(Transform parent, string name, float x, float y, float size, Color c)
+    {
+        RectTransform rt = UiFactory.Child(name, parent);
+        Place(rt, x, y, size, size);
+        UnityEngine.UI.Image img = rt.gameObject.AddComponent<UnityEngine.UI.Image>();
+        img.sprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+        img.color = c;
+        img.raycastTarget = false;
+        return img;
+    }
+
+    /// <summary>
+    /// 結果画面：上にタブ（運送伝票・運転日報）、その下に 1200×840 の紙、いちばん下に「車庫へ戻る」。
+    /// 画面の真ん中に置く。数は 1920×1080 の画面での大きさ。
+    /// </summary>
+    static ResultSheetView BuildResultSheet(SerializedObject so, RectTransform panel, DriveScene controller)
+    {
+        RectTransform root = UiFactory.Child("ResultSheet", panel);
+        UiFactory.Anchor(root, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200f, 1000f));
+        ResultSheetView view = root.gameObject.AddComponent<ResultSheetView>();
+
+        // ---- タブ ----
+        UnityEngine.UI.Button slipTab = UiFactory.Button("SlipTab", root, "運送伝票", 60f, 28);
+        Place((RectTransform)slipTab.transform, 0f, 0f, 260f, 60f);
+        view.slipTabOn = Box(slipTab.transform, "On", 24f, 50f, 212f, 6f, UiFactory.Accent).gameObject;
+        UnityEngine.UI.Button logTab = UiFactory.Button("LogTab", root, "運転日報", 60f, 28);
+        Place((RectTransform)logTab.transform, 272f, 0f, 260f, 60f);
+        view.logTabOn = Box(logTab.transform, "On", 24f, 50f, 212f, 6f, UiFactory.Accent).gameObject;
+        view.logTabOn.SetActive(false);
+        UnityEventTools.AddPersistentListener(slipTab.onClick, view.ShowSlip);
+        UnityEventTools.AddPersistentListener(logTab.onClick, view.ShowLog);
+
+        BuildSlip(root, view);
+        BuildLog(root, view);
+
+        UnityEngine.UI.Button back = UiFactory.Button("BackButton", root, "車庫へ戻る", 72f, 32);
+        Place((RectTransform)back.transform, 450f, 924f, 300f, 72f);
+        UnityEventTools.AddPersistentListener(back.onClick, controller.BackToGarage);
+
+        UiFactory.SetRef(so, "resultSheet", view);
+        UiFactory.SetRef(so, "resultBackButton", back);
+        UiFactory.SetRef(so, "resultTitleText", null);
+        UiFactory.SetRef(so, "resultJobText", null);
+        UiFactory.SetRef(so, "resultLinesText", null);
+        UiFactory.SetRef(so, "resultMoneyText", null);
+        EditorUtility.SetDirty(view);
+        return view;
+    }
+
+    /// <summary>運送伝票：クリーム色の紙。左に運賃の内訳と収益、右に運行の記録と特記事項、右下にハンコ。</summary>
+    static void BuildSlip(Transform root, ResultSheetView view)
+    {
+        Color paper = Hex("#f3ecd9"), ink = Hex("#2a2520"), brown = Hex("#6b5c48"), dots = Hex("#a89a82");
+        RectTransform slip = UiFactory.Child("Slip", root);
+        Place(slip, 0f, 60f, 1200f, 840f);
+        UiFactory.Fill(slip, paper, true).raycastTarget = true;
+        view.slip = slip.gameObject;
+
+        view.slipHead = SheetText(slip, "HeadText", "運送伝票　No.0012　東京エリア", 40f, 24f, 700f, 30f, 21, brown);
+        view.slipJob = SheetText(slip, "JobText", "商店街へ野菜配送", 40f, 56f, 760f, 52f, 38, ink, TextAnchor.MiddleLeft, true, true);
+        view.slipDest = SheetText(slip, "DestText", "届け先：中野商店街", 700f, 70f, 460f, 38f, 23, brown, TextAnchor.MiddleRight, false, true);
+        Box(slip, "Rule1", 40f, 122f, 1120f, 2f, brown);
+        Box(slip, "Rule2", 40f, 128f, 1120f, 2f, brown);
+
+        // ---- 左：運賃の内訳 ----
+        SheetText(slip, "FeeCaption", "運賃の内訳", 40f, 150f, 400f, 30f, 20, brown);
+        const int feeCount = 8;
+        view.feeRows = new ResultSheetView.PairRow[feeCount];
+        for (int i = 0; i < feeCount; i++)
+        {
+            RectTransform row = UiFactory.Child("Fee" + (i + 1), slip);
+            Place(row, 40f, 186f + i * 46f, 530f, 46f);
+            ResultSheetView.PairRow r = new ResultSheetView.PairRow { root = row.gameObject };
+            r.left = SheetText(row, "Label", "報酬", 0f, 0f, 380f, 42f, 23, ink, TextAnchor.MiddleLeft, false, true);
+            r.right = SheetText(row, "Yen", "¥48,000", 300f, 0f, 230f, 42f, 24, ink, TextAnchor.MiddleRight);
+            Box(row, "Dots", 0f, 42f, 530f, 1f, dots);
+            view.feeRows[i] = r;
+        }
+        SheetText(slip, "TotalLabel", "収益", 40f, 566f, 200f, 70f, 28, ink, TextAnchor.MiddleLeft, true);
+        view.slipTotal = SheetText(slip, "TotalText", "+¥47,640", 220f, 562f, 350f, 76f, 52, ink, TextAnchor.MiddleRight, true);
+        Box(slip, "TotalRule1", 40f, 640f, 530f, 3f, ink);
+        Box(slip, "TotalRule2", 40f, 647f, 530f, 3f, ink);
+        view.slipMoney = SheetText(slip, "MoneyText", "所持金　¥312,400", 40f, 664f, 530f, 34f, 22, brown);
+
+        // ---- 右：運行の記録・特記事項 ----
+        SheetText(slip, "RecordCaption", "運行の記録", 630f, 150f, 400f, 30f, 20, brown);
+        view.recordRows = new ResultSheetView.PairRow[3];
+        for (int i = 0; i < 3; i++)
+        {
+            RectTransform row = UiFactory.Child("Record" + (i + 1), slip);
+            Place(row, 630f, 186f + i * 46f, 530f, 46f);
+            ResultSheetView.PairRow r = new ResultSheetView.PairRow { root = row.gameObject };
+            r.left = SheetText(row, "Label", "所要時間 7:42 ／ 納期 9:00", 0f, 0f, 380f, 42f, 22, ink, TextAnchor.MiddleLeft, false, true);
+            r.right = SheetText(row, "Value", "間に合った", 330f, 0f, 200f, 42f, 23, ink, TextAnchor.MiddleRight, true);
+            view.recordRows[i] = r;
+        }
+        SheetText(slip, "NoteCaption", "特記事項", 630f, 336f, 400f, 30f, 20, brown);
+        const int noteCount = 6;
+        view.noteTexts = new Text[noteCount];
+        for (int i = 0; i < noteCount; i++)
+            view.noteTexts[i] = SheetText(slip, "Note" + (i + 1), "・運転マナー 良好（信頼 +2・評判 +1）", 630f, 372f + i * 40f, 530f, 38f, 21, ink, TextAnchor.MiddleLeft, false, true);
+        view.slipVehicle = SheetText(slip, "VehicleText", "車両　損傷 14%・燃料 22.4L・疲労 38%", 630f, 626f, 320f, 34f, 20, brown, TextAnchor.MiddleLeft, false, true);
+
+        // ---- ハンコ（朱の丸に、紙の色の丸を重ねて輪にする）----
+        RectTransform stamp = UiFactory.Child("Stamp", slip);
+        Place(stamp, 955f, 650f, 170f, 170f);
+        stamp.localEulerAngles = new Vector3(0f, 0f, 14f);
+        Color shu = new Color(0.78f, 0.2f, 0.12f, 0.85f);
+        Circle(stamp, "Ring", 0f, 0f, 170f, shu);
+        Circle(stamp, "Inner", 9f, 9f, 152f, paper);
+        view.stampText = SheetText(stamp, "StampText", "納品", 0f, 0f, 170f, 170f, 54, shu, TextAnchor.MiddleCenter, true);
+        view.stamp = stamp.gameObject;
+    }
+
+    /// <summary>運転日報：その便であったことを 1 行ずつ（丸い印・出来事・結果）。下に収益と信頼・車両。</summary>
+    static void BuildLog(Transform root, ResultSheetView view)
+    {
+        Color gray = Hex("#c7ccd8"), dim = Hex("#a9aec0"), card = Hex("#161b2b");
+        RectTransform log = UiFactory.Child("Log", root);
+        Place(log, 0f, 60f, 1200f, 840f);
+        UiFactory.Fill(log, new Color(0.04f, 0.055f, 0.11f, 0.96f), true).raycastTarget = true;
+        view.log = log.gameObject;
+
+        view.logTitle = SheetText(log, "TitleText", "納品完了", 36f, 18f, 300f, 60f, 40, Hex("#66ff99"), TextAnchor.MiddleLeft, true);
+        view.logJob = SheetText(log, "JobText", "商店街へ野菜配送　／　東京", 300f, 28f, 860f, 44f, 24, gray, TextAnchor.MiddleLeft, false, true);
+
+        const int rowCount = 10;
+        view.logRows = new ResultSheetView.LogRow[rowCount];
+        for (int i = 0; i < rowCount; i++)
+        {
+            RectTransform row = UiFactory.Child("Row" + (i + 1), log);
+            Place(row, 36f, 90f + i * 57f, 1128f, 57f);
+            ResultSheetView.LogRow r = new ResultSheetView.LogRow { root = row.gameObject };
+            r.markBack = Circle(row, "MarkBack", 0f, 8f, 42f, Hex("#1f3a2a"));
+            r.mark = SheetText(row, "Mark", "時", 0f, 8f, 42f, 42f, 22, Hex("#66ff99"), TextAnchor.MiddleCenter, true);
+            r.text = SheetText(row, "Text", "7:42 で着いた（納期 9:00）", 60f, 0f, 760f, 56f, 25, Color.white, TextAnchor.MiddleLeft, false, true);
+            r.result = SheetText(row, "Result", "間に合った", 830f, 0f, 298f, 56f, 23, Hex("#66ff99"), TextAnchor.MiddleRight, true, true);
+            Box(row, "Line", 0f, 56f, 1128f, 1f, Hex("#222838"));
+            view.logRows[i] = r;
+        }
+
+        Box(log, "MoneyCard", 36f, 674f, 700f, 140f, card, true);
+        view.logFormula = SheetText(log, "FormulaText", "報酬 ¥48,000 ＋ 看板車両ボーナス ¥4,800 − 引かれた分 ¥5,160", 56f, 686f, 660f, 32f, 19, dim, TextAnchor.MiddleLeft, false, true);
+        SheetText(log, "TotalLabel", "収益", 56f, 724f, 80f, 74f, 24, Color.white);
+        view.logTotal = SheetText(log, "TotalText", "+¥47,640", 130f, 720f, 340f, 80f, 50, Hex("#ffd75a"), TextAnchor.MiddleLeft, true);
+        view.logMoney = SheetText(log, "MoneyText", "所持金　¥312,400", 470f, 736f, 250f, 50f, 20, gray, TextAnchor.MiddleRight, false, true);
+        Box(log, "TrustCard", 756f, 674f, 408f, 140f, card, true);
+        view.logTrust = SheetText(log, "TrustText", "東京の信頼 +8　評判 +2", 776f, 694f, 370f, 44f, 23, Color.white, TextAnchor.MiddleLeft, false, true);
+        view.logVehicle = SheetText(log, "VehicleText", "損傷 14%・燃料 22.4L・疲労 38%", 776f, 748f, 370f, 40f, 20, dim, TextAnchor.MiddleLeft, false, true);
+        log.gameObject.SetActive(false);
+    }
+
+    /// <summary>前の版のデジタコに、出前ラーメンの液晶が無ければ足す。足したら true。</summary>
+    static bool EnsureRamenLine(DriveScene controller)
+    {
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty refProp = so.FindProperty("digitaco");
+        DigitacoPanel panel = refProp != null ? refProp.objectReferenceValue as DigitacoPanel : null;
+        if (panel == null || panel.transform.Find("Ramen") != null) return false;
+        BuildRamenLine(panel.transform);
+        Debug.Log("[DriveSceneBuilder] カセットの行の下に、出前ラーメンの揺れゲージ（液晶）を足しました。");
+        return true;
+    }
+
+    /// <summary>
+    /// カセットの行の下の、出前ラーメンの液晶（「出前 → 海老名SA　3.2km」と、揺れの目盛り 10 個）。
+    /// 数はデジタコの中の座標。運んでいないときは中身（Body）を隠す。中身は RamenLine が入れる。
+    /// </summary>
+    static RamenLine BuildRamenLine(Transform digitaco)
+    {
+        RectTransform root = UiFactory.Child("Ramen", digitaco);
+        Place(root, 0f, 330f, 480f, 100f);
+        RamenLine line = root.gameObject.AddComponent<RamenLine>();
+        Color lcd = new Color(0.62f, 0.91f, 0.71f, 1f);
+        Color lcdBack = new Color(0.06f, 0.1f, 0.08f, 1f);
+
+        // ---- 本体（カセットの行と同じメッキの縁・黒い本体・液晶）----
+        RectTransform body = UiFactory.Child("Body", root);
+        UiFactory.Stretch(body);
+        UiFactory.Fill(body, new Color(0.72f, 0.74f, 0.8f, 0.95f), true);
+        Box(body, "Inner", 5f, 5f, 470f, 90f, new Color(0.047f, 0.055f, 0.078f, 0.95f), true);
+        Box(body, "Lcd", 9f, 9f, 462f, 82f, lcdBack, true);
+
+        // ---- 1段目：どんぶり・「出前」・運ぶ先・残り ----
+        Box(body, "BowlRim", 20f, 24f, 34f, 4f, lcd);
+        Box(body, "Bowl", 23f, 26f, 28f, 16f, lcd, true);
+        Box(body, "BowlFoot", 31f, 41f, 12f, 4f, lcd);
+        Text name = LcdText(body, "NameText", "出前", 62f, 14f, 56f, 34f, 22, lcd);
+        name.fontStyle = FontStyle.Bold;
+        Text route = LcdText(body, "RouteText", "→ 海老名SA", 118f, 14f, 250f, 34f, 22, lcd);
+        route.horizontalOverflow = HorizontalWrapMode.Wrap;   // 長い名前は切る
+        route.verticalOverflow = VerticalWrapMode.Truncate;
+        Text km = LcdText(body, "KmText", "3.2km", 360f, 14f, 100f, 34f, 24, new Color(0.91f, 1f, 0.91f));
+        km.alignment = TextAnchor.MiddleRight;
+        km.fontStyle = FontStyle.Bold;
+
+        // ---- 2段目：「揺れ」と目盛り 10 個 ----
+        LcdText(body, "ShakeName", "揺れ", 22f, 52f, 52f, 30f, 18, lcd);
+        const int count = 10;
+        const float x0 = 76f, x1 = 458f, gap = 4f;
+        float w = (x1 - x0 - gap * (count - 1)) / count;
+        UnityEngine.UI.Graphic[] segs = new UnityEngine.UI.Graphic[count];
+        for (int i = 0; i < count; i++)
+            segs[i] = Box(body, "Seg" + (i + 1), x0 + i * (w + gap), 57f, w, 20f, line.off);
+
+        line.body = body.gameObject;
+        line.routeText = route;
+        line.kmText = km;
+        line.segments = segs;
+        body.gameObject.SetActive(false);
         EditorUtility.SetDirty(line);
         return line;
     }
