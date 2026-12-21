@@ -39,5 +39,5 @@ MonoBehaviour:
   cityLights: 1
   streetLightColor: {r: 0.88, g: 0.94, b: 1, a: 1}
   streetLightTint: 0
-  post: {fileID: 11400000, guid: 407bc5695c875364ca7d5b2cc6b95839, type: 2}
+  post: {fileID: 11400000, guid: 2dfa90a0bee34820a5d70b7a6e60a938, type: 2}
   dataVersion: 2

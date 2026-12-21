@@ -2089,7 +2089,7 @@ namespace DekotoraLegend
                 // いちばん右の車線は速め。大型が遅いのは車種カテゴリの補正で
                 laneSpeed = twoLanes ? new[] { 24.5f * speedScale, 24.5f * speedScale } : new[] { 24.5f, 24.5f, 27f },
                 speedJitter = 1.2f * speedScale,
-                count = twoLanes ? 11 : 16,
+                count = TrafficSpawner.HighwayCount(twoLanes ? 11 : 16),
             });
 
             // 反対車線：本線の車線を鏡に映した位置。車線ごとに 1 本の道

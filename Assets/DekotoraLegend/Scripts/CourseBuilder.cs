@@ -487,6 +487,9 @@ namespace DekotoraLegend
             info.Select(0);
 
             bt.Mark("届け先ごとの道順");
+            // 動かない物（町の建物・道・看板・柵など）を、まとめて描けるようにする（描画の回数を減らす）
+            int merged = StaticMerge.Combine(root);
+            bt.Mark("まとめて描く準備（" + merged + " 個）");
             bt.Log(root);
             return info;
         }
@@ -855,7 +858,7 @@ namespace DekotoraLegend
                 lanes = new[] { 0, 1, 2 },
                 laneSpeed = new[] { 25f, 25f, 25f },   // 高速道路の制限速度（時速100km）まで。大型が遅いのは車種カテゴリの補正で
                 speedJitter = 2.7f,
-                count = 20,
+                count = TrafficSpawner.HighwayCount(20),
             });
 
             // 対向車線（見た目だけ。分離帯の向こうなので接触しない）。車線ごとに 1 本の道

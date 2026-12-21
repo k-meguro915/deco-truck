@@ -42,19 +42,20 @@ namespace DekotoraLegend
             internal int Target;
         }
 
+        // 範囲が広いと同じ台数でも見える所の車がまばらになる（2.2km → 1.4km に狭めた）。前方の最小は visibleMinDistance より先に
         [Header("出す所（高速：プレイヤーからの道のりの距離 m）")]
         [Tooltip("前方に出す：この距離より先")]
         public float spawnAheadMin = 380f;
         [Tooltip("前方に出す：この距離まで")]
-        public float spawnAheadMax = 1400f;
+        public float spawnAheadMax = 900f;
         [Tooltip("後ろに出す：この距離より後ろ")]
         public float spawnBehindMin = 140f;
         [Tooltip("後ろに出す：この距離まで")]
         public float spawnBehindMax = 380f;
         [Tooltip("前方へこれより離れたら片付ける")]
-        public float despawnAhead = 1700f;
+        public float despawnAhead = 1000f;
         [Tooltip("後ろへこれより離れたら片付ける")]
-        public float despawnBehind = 480f;
+        public float despawnBehind = 400f;
 
         [Header("見えるか")]
         [Tooltip("カメラに映らない所でも、これより近くには出さない（m）")]
@@ -65,6 +66,12 @@ namespace DekotoraLegend
         [Header("車どうし")]
         [Tooltip("出すとき、同じ車線の前後の車からこれ以上（m）離す")]
         public float spawnSpacing = 40f;
+
+        /// <summary>高速の同じ向きの道に保つ台数の倍率（RealHighway・CourseBuilder が使う。対向車線と町には効かない）。</summary>
+        public static float HighwayDensity = 1.5f;
+
+        /// <summary>高速の同じ向きの道の台数（倍率をかけたもの）。</summary>
+        public static int HighwayCount(int baseCount) { return Mathf.Max(0, Mathf.RoundToInt(baseCount * HighwayDensity)); }
 
         public TrafficProfile profile;
 

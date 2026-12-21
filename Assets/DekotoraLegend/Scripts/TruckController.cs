@@ -485,6 +485,8 @@ namespace DekotoraLegend
 			AddGlow(decoLights.transform, new Vector3(0f, 0.5f, -1f), new Color(0.5f, 0.3f, 1f), 6f, 12f);
 			AddGlow(decoLights.transform, new Vector3(0f, 2f, -6.2f), new Color(1f, 0.15f, 0.1f), 7f, 10f);
 			decoLights.SetActive(value: false);
+			// 電飾の光の色を、路面にも落とす（点光源の色・強さを毎フレーム読む）
+			GroundGlow.Attach(this, decoLights);
 			for (int l = 0; l < partRoots.Length; l++)
 			{
 				partRoots[l].SetActive(value: false);
