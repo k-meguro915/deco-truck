@@ -45,7 +45,7 @@ namespace DekotoraLegend
         /// <summary>0〜1 に直した値（画面のバー用）。</summary>
         public float SpeedBar { get { return Mathf.InverseLerp(90f, 160f, topSpeedKmh); } }
         public float MassBar { get { return Mathf.InverseLerp(6000f, 18000f, massKg); } }
-        public float LooksBar { get { return Mathf.Clamp01(looks / 130f); } }
+        public float LooksBar { get { return Mathf.Clamp01(looks / 210f); } }
         public float TankBar { get { return Mathf.InverseLerp(0f, 80f, tankLiters); } }
     }
 

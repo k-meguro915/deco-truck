@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Side_Small
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u30b5\u30a4\u30c9\uff08\u63a7\u3048\u3081\uff09"
+  category: 3
+  price: 35000
+  sortOrder: 0
+  merit: "\u3072\u304b\u3048\u3081\u306b\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u5c11\u3057\u4e0a\u304c\u308b"
+  demerit: "\u8eca\u5e45\u304c\u5c11\u3057\u5e83\u304c\u308b"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -4
+    massKg: 120
+    looks: 10
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0.15
+    safetyCostPerJob: 0

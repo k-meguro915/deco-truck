@@ -1600,7 +1600,9 @@ namespace DekotoraLegend
 			bool flag = false;
 			if (Clearance < component.requiredClearance && speedKmh > component.lowCarSafeKmh)
 			{
-				float num = Mathf.Clamp((speedKmh - component.lowCarSafeKmh) * 0.25f, 1f, 20f);
+				// 低いほど大きく傷む（15cm 足りないときを 1 とする）
+				float depth = Mathf.Clamp((component.requiredClearance - Clearance) / 0.15f, 0.2f, 1.4f);
+				float num = Mathf.Clamp((speedKmh - component.lowCarSafeKmh) * 0.25f * depth, 1f, 20f);
 				State.damage = Mathf.Min(100f, State.damage + num);
 				Body.linearVelocity *= 0.8f;
 				Raise(component.label + "で底を擦った！ 車両損傷 +" + num.ToString("F0") + "%（車高が低い車は徐行）");

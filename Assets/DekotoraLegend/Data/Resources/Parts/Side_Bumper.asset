@@ -12,20 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
   m_Name: Side_Bumper
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
-  displayName: "\u30B5\u30A4\u30C9\u30D1\u30FC\u30C4"
+  displayName: "\u30b5\u30a4\u30c9\uff08\u672c\u683c\uff09"
   category: 3
   price: 70000
-  sortOrder: 0
-  merit: "\u5916\u89B3\u8A55\u4FA1\u304C\u4E0A\u304C\u308B"
-  demerit: "\u8ECA\u5E45\u304C\u5E83\u304C\u308A\u3001\u5DE5\u4E8B\u306E\u72ED\u8DEF\u3067\u63A5\u89E6\u3057\u3084\u3059\u3044\u3002\u5C0F\u56DE\u308A\u304C\u5229\u304B\u306A\u3044"
+  sortOrder: 1
+  merit: "\u3057\u3063\u304b\u308a\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u4e0a\u304c\u308b"
+  demerit: "\u8eca\u5e45\u304c\u5e83\u304c\u308a\u3001\u72ed\u3044\u6240\u3067\u63a5\u89e6\u3057\u3084\u3059\u3044\u3002\u5c0f\u56de\u308a\u3082\u5229\u304b\u306a\u3044"
   stats:
     speedKmh: 0
     powerPercent: 0
-    handling: -8
+    handling: -9
     massKg: 250
     looks: 20
     tankLiters: 0
     fuelEconomyPercent: 0
     clearanceM: 0
-    widthM: 0.4
+    widthM: 0.35
     safetyCostPerJob: 0

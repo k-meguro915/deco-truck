@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7a42ff4cb358f84381e63cd399e4761, type: 3}
+  m_Name: Light_Max
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.LightPart
+  displayName: "\u96fb\u98fe\uff08\u5168\u76db\u308a\uff09"
+  category: 2
+  price: 120000
+  sortOrder: 2
+  merit: "\u3068\u306b\u304b\u304f\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u5927\u304d\u304f\u4e0a\u304c\u308b"
+  demerit: "\u71c3\u8cbb\u304c\u5927\u304d\u304f\u843d\u3061\u308b\u3002\u9577\u8ddd\u96e2\u3067\u306f\u7d66\u6cb9\u304c\u8981\u308a\u3001\u4fdd\u5b89\u30b3\u30b9\u30c8\u3082\u9ad8\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 250
+    looks: 40
+    tankLiters: 0
+    fuelEconomyPercent: -22
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 9000
+  headlightIntensity: 90
+  headlightRange: 110
+  bulbGlow: 1
+  glowLight: 1

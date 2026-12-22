@@ -12,12 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7a42ff4cb358f84381e63cd399e4761, type: 3}
   m_Name: Light_Large
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.LightPart
-  displayName: "\u5927\u578B\u30E9\u30A4\u30C8\u30FB\u96FB\u98FE"
+  displayName: "\u96fb\u98fe\uff08\u672c\u683c\uff09"
   category: 2
   price: 50000
-  sortOrder: 0
-  merit: "\u591C\u9053\u3067\u6620\u3048\u308B\u3002\u524D\u65B9\u3082\u5C11\u3057\u660E\u308B\u304F\u306A\u308B"
-  demerit: "1\u4EF6\u3054\u3068\u306B\u4FDD\u5B89\u30B3\u30B9\u30C8\u304C\u304B\u304B\u308B\u3002\u96FB\u6C17\u3092\u98DF\u3046\u306E\u3067\u71C3\u8CBB\u304C\u5C11\u3057\u60AA\u3044"
+  sortOrder: 1
+  merit: "\u3057\u3063\u304b\u308a\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u4e0a\u304c\u308b"
+  demerit: "\u96fb\u6c17\u3092\u98df\u3046\u306e\u3067\u71c3\u8cbb\u304c\u843d\u3061\u30011\u4ef6\u3054\u3068\u306b\u4fdd\u5b89\u30b3\u30b9\u30c8\u304c\u304b\u304b\u308b"
   stats:
     speedKmh: 0
     powerPercent: 0
@@ -25,10 +25,10 @@ MonoBehaviour:
     massKg: 100
     looks: 20
     tankLiters: 0
-    fuelEconomyPercent: -5
+    fuelEconomyPercent: -12
     clearanceM: 0
     widthM: 0
-    safetyCostPerJob: 3000
+    safetyCostPerJob: 4000
   headlightIntensity: 90
   headlightRange: 110
   bulbGlow: 1

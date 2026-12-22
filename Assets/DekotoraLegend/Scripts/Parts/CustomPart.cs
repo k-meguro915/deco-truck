@@ -74,6 +74,9 @@ namespace DekotoraLegend
                 if (s0.massKg != 0f) Add("重量" + s0.massKg.ToString("+0;-0") + "kg");
                 if (s0.tankLiters != 0f) Add("燃料" + s0.tankLiters.ToString("+0;-0") + "L");
                 if (s0.fuelEconomyPercent != 0f) Add("燃費" + s0.fuelEconomyPercent.ToString("+0;-0") + "%");
+                if (s0.clearanceM != 0f) Add("車高" + (s0.clearanceM * 100f).ToString("+0;-0") + "cm");
+                if (s0.widthM != 0f) Add("車幅" + (s0.widthM * 100f).ToString("+0;-0") + "cm");
+                if (s0.safetyCostPerJob != 0) Add("保安コスト" + FlowUI.Yen(s0.safetyCostPerJob) + "/件");
                 if (s0.looks != 0) Add("かっこよさ" + s0.looks.ToString("+0;-0"));
                 return sb.ToString();
             }

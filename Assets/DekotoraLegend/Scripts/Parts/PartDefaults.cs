@@ -13,24 +13,48 @@ namespace DekotoraLegend
         {
             List<CustomPart> l = new List<CustomPart>();
 
-            // ---- 車体の装飾 ----
-            CustomPart aero = Make<CustomPart>(l, "Aero_Large", "大型エアロ", PartCategory.Aero, 80000,
-                "人気・注目度が上がる。風を切って少し速く、燃費も少し良くなる",
-                "車高が下がり、段差や坂の入口で底を擦りやすい");
-            aero.stats.looks = 25; aero.stats.massKg = 150f; aero.stats.clearanceM = -0.2f;
-            aero.stats.speedKmh = 5f; aero.stats.fuelEconomyPercent = 3f;
+            // ---- 車体の装飾（3段階。見た目は同じで、段階が上がるほど人気を取りやすく、性能は落ちる）----
+            // 弱点はカテゴリで変える：エアロ＝車高と最高速度、メッキ＝重さ、電飾＝燃費と保安コスト、サイド＝車幅と小回り。
+            // 段階が1つ上がると人気は約2倍になり、弱点も同じくらいか、それ以上に重くなる。真ん中の ID は前の版のまま（セーブ・リプレイが使う）。
+            Tier<CustomPart>(l, "Aero_Small", "エアロ", PartCategory.Aero, 0, 40000,
+                "車高は少し下がるが、段差で擦るほどではない",
+                new PartStatModifiers { looks = 10, massKg = 80f, clearanceM = -0.04f });
+            Tier<CustomPart>(l, "Aero_Large", "エアロ", PartCategory.Aero, 1, 80000,
+                "車高が下がり、段差や坂の入口で底を擦る。風の抵抗で最高速度も少し落ちる",
+                new PartStatModifiers { looks = 25, massKg = 150f, clearanceM = -0.12f, speedKmh = -4f, fuelEconomyPercent = -3f });
+            Tier<CustomPart>(l, "Aero_Max", "エアロ", PartCategory.Aero, 2, 160000,
+                "地面すれすれ。段差で大きく傷み、風の抵抗で最高速度と燃費も落ちる",
+                new PartStatModifiers { looks = 45, massKg = 300f, clearanceM = -0.22f, speedKmh = -12f, fuelEconomyPercent = -8f });
 
-            CustomPart chrome = Make<CustomPart>(l, "Chrome_Plating", "メッキパーツ", PartCategory.Chrome, 60000,
-                "見栄えが上がる", "重くなり、加速・燃費・ハンドリングが悪くなる");
-            chrome.stats.looks = 20; chrome.stats.massKg = 600f; chrome.stats.handling = -5;
+            Tier<CustomPart>(l, "Chrome_Light", "メッキ", PartCategory.Chrome, 0, 30000,
+                "少し重くなる",
+                new PartStatModifiers { looks = 10, massKg = 400f, handling = -2 });
+            Tier<CustomPart>(l, "Chrome_Plating", "メッキ", PartCategory.Chrome, 1, 60000,
+                "重くなり、加速と止まりが鈍る。ハンドリングも落ちる",
+                new PartStatModifiers { looks = 20, massKg = 1000f, handling = -5 });
+            Tier<CustomPart>(l, "Chrome_Max", "メッキ", PartCategory.Chrome, 2, 130000,
+                "とても重い。加速も止まりもはっきり鈍り、早めのブレーキが要る",
+                new PartStatModifiers { looks = 40, massKg = 2200f, handling = -9 });
 
-            LightPart light = Make<LightPart>(l, "Light_Large", "大型ライト・電飾", PartCategory.DecoLights, 50000,
-                "夜道で映える。前方も少し明るくなる", "1件ごとに保安コストがかかる。電気を食うので燃費が少し悪い");
-            light.stats.looks = 20; light.stats.massKg = 100f; light.stats.safetyCostPerJob = 3000; light.stats.fuelEconomyPercent = -5f;
+            Tier<LightPart>(l, "Light_Small", "電飾", PartCategory.DecoLights, 0, 25000,
+                "燃費が少し落ち、1件ごとに保安コストがかかる",
+                new PartStatModifiers { looks = 10, massKg = 50f, fuelEconomyPercent = -5f, safetyCostPerJob = 1500 });
+            Tier<LightPart>(l, "Light_Large", "電飾", PartCategory.DecoLights, 1, 50000,
+                "電気を食うので燃費が落ち、1件ごとに保安コストがかかる",
+                new PartStatModifiers { looks = 20, massKg = 100f, fuelEconomyPercent = -12f, safetyCostPerJob = 4000 });
+            Tier<LightPart>(l, "Light_Max", "電飾", PartCategory.DecoLights, 2, 120000,
+                "燃費が大きく落ちる。長距離では給油が要り、保安コストも高い",
+                new PartStatModifiers { looks = 40, massKg = 250f, fuelEconomyPercent = -22f, safetyCostPerJob = 9000 });
 
-            CustomPart side = Make<CustomPart>(l, "Side_Bumper", "サイドパーツ", PartCategory.Side, 70000,
-                "外観評価が上がる", "車幅が広がり、工事の狭路で接触しやすい。小回りが利かない");
-            side.stats.looks = 20; side.stats.massKg = 250f; side.stats.widthM = 0.4f; side.stats.handling = -8;
+            Tier<CustomPart>(l, "Side_Small", "サイド", PartCategory.Side, 0, 35000,
+                "車幅が少し広がる",
+                new PartStatModifiers { looks = 10, massKg = 120f, widthM = 0.15f, handling = -4 });
+            Tier<CustomPart>(l, "Side_Bumper", "サイド", PartCategory.Side, 1, 70000,
+                "車幅が広がり、狭い所で接触しやすい。小回りも利かない",
+                new PartStatModifiers { looks = 20, massKg = 250f, widthM = 0.35f, handling = -9 });
+            Tier<CustomPart>(l, "Side_Max", "サイド", PartCategory.Side, 2, 150000,
+                "車幅がとても広い。車線の中でも余裕が少なく、小回りも大きく落ちる",
+                new PartStatModifiers { looks = 40, massKg = 500f, widthM = 0.55f, handling = -18 });
 
             // ---- 性能 ----
             EnginePart tune = Make<EnginePart>(l, "Engine_Tune", "エンジンチューン", PartCategory.Engine, 120000,
@@ -88,6 +112,18 @@ namespace DekotoraLegend
             f3.sortOrder = 2; f3.kinkazan = true; f3.stats.looks = 2;
 
             return l;
+        }
+
+        static readonly string[] TierNames = { "控えめ", "本格", "全盛り" };
+        static readonly string[] TierMerits = { "ひかえめに目立つ。人気が少し上がる", "しっかり目立つ。人気が上がる", "とにかく目立つ。人気が大きく上がる" };
+
+        /// <summary>3段階の装飾パーツを1つ作る（tier 0〜2）。</summary>
+        static void Tier<T>(List<CustomPart> list, string id, string kind, PartCategory c, int tier, int price, string demerit, PartStatModifiers stats)
+            where T : CustomPart
+        {
+            T p = Make<T>(list, id, kind + "（" + TierNames[tier] + "）", c, price, TierMerits[tier], demerit);
+            p.sortOrder = tier;
+            p.stats = stats;
         }
 
         static T Make<T>(List<CustomPart> list, string id, string displayName, PartCategory c, int price, string merit, string demerit)

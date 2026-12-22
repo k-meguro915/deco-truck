@@ -12,17 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
   m_Name: Chrome_Plating
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
-  displayName: "\u30E1\u30C3\u30AD\u30D1\u30FC\u30C4"
+  displayName: "\u30e1\u30c3\u30ad\uff08\u672c\u683c\uff09"
   category: 1
   price: 60000
-  sortOrder: 0
-  merit: "\u898B\u6804\u3048\u304C\u4E0A\u304C\u308B"
-  demerit: "\u91CD\u304F\u306A\u308A\u3001\u52A0\u901F\u30FB\u71C3\u8CBB\u30FB\u30CF\u30F3\u30C9\u30EA\u30F3\u30B0\u304C\u60AA\u304F\u306A\u308B"
+  sortOrder: 1
+  merit: "\u3057\u3063\u304b\u308a\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u4e0a\u304c\u308b"
+  demerit: "\u91cd\u304f\u306a\u308a\u3001\u52a0\u901f\u3068\u6b62\u307e\u308a\u304c\u920d\u308b\u3002\u30cf\u30f3\u30c9\u30ea\u30f3\u30b0\u3082\u843d\u3061\u308b"
   stats:
     speedKmh: 0
     powerPercent: 0
     handling: -5
-    massKg: 600
+    massKg: 1000
     looks: 20
     tankLiters: 0
     fuelEconomyPercent: 0

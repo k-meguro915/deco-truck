@@ -12,20 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
   m_Name: Aero_Large
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
-  displayName: "\u5927\u578B\u30A8\u30A2\u30ED"
+  displayName: "\u30a8\u30a2\u30ed\uff08\u672c\u683c\uff09"
   category: 0
   price: 80000
-  sortOrder: 0
-  merit: "\u4EBA\u6C17\u30FB\u6CE8\u76EE\u5EA6\u304C\u4E0A\u304C\u308B\u3002\u98A8\u3092\u5207\u3063\u3066\u5C11\u3057\u901F\u304F\u3001\u71C3\u8CBB\u3082\u5C11\u3057\u826F\u304F\u306A\u308B"
-  demerit: "\u8ECA\u9AD8\u304C\u4E0B\u304C\u308A\u3001\u6BB5\u5DEE\u3084\u5742\u306E\u5165\u53E3\u3067\u5E95\u3092\u64E6\u308A\u3084\u3059\u3044"
+  sortOrder: 1
+  merit: "\u3057\u3063\u304b\u308a\u76ee\u7acb\u3064\u3002\u4eba\u6c17\u304c\u4e0a\u304c\u308b"
+  demerit: "\u8eca\u9ad8\u304c\u4e0b\u304c\u308a\u3001\u6bb5\u5dee\u3084\u5742\u306e\u5165\u53e3\u3067\u5e95\u3092\u64e6\u308b\u3002\u98a8\u306e\u62b5\u6297\u3067\u6700\u9ad8\u901f\u5ea6\u3082\u5c11\u3057\u843d\u3061\u308b"
   stats:
-    speedKmh: 5
+    speedKmh: -4
     powerPercent: 0
     handling: 0
     massKg: 150
     looks: 25
     tankLiters: 0
-    fuelEconomyPercent: 3
-    clearanceM: -0.2
+    fuelEconomyPercent: -3
+    clearanceM: -0.12
     widthM: 0
     safetyCostPerJob: 0
