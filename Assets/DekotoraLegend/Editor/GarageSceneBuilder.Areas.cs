@@ -132,7 +132,7 @@ public static partial class GarageSceneBuilder
             detail.sizeDelta = new Vector2(detail.sizeDelta.x, JobsDetailHeight);
             changed = true;
         }
-        if (map != null && map.offsetMin.y != JobsDetailHeight + 14f)
+        if (detail != null && map != null && map.offsetMin.y != JobsDetailHeight + 14f)   // 詳細を地図の上の枠にした版では、地図は下まで
         {
             map.offsetMin = new Vector2(map.offsetMin.x, JobsDetailHeight + 14f);
             changed = true;

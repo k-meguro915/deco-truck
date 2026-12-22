@@ -111,6 +111,9 @@ public static partial class GarageSceneBuilder
         if (RemoveStatusBar(canvasGo.transform, controller)) changed = true;
         if (TidyJobsLayout(canvasGo.transform)) changed = true;
         if (RelayoutJobDetail(canvasGo.transform)) changed = true;
+        EnlargeJobRows();   // プレハブ（シーンではない）
+        if (EnsureJobPanel(canvasGo.transform, controller)) changed = true;
+        if (RemoveJobPanelBridge(canvasGo.transform)) changed = true;
         if (EnsureHubGauges(canvasGo.transform, controller)) changed = true;
 
         SerializedObject so = new SerializedObject(controller);
