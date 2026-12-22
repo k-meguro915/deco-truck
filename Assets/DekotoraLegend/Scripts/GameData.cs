@@ -249,6 +249,9 @@ namespace DekotoraLegend
         readonly HashSet<string> owned = new HashSet<string>();
         readonly Dictionary<PartCategory, CustomPart> equipped = new Dictionary<PartCategory, CustomPart>();
 
+        /// <summary>これまでに届けた便の、いちばん高い注目度の段階（Attention.level）。上がったとき、結果画面で祝う。</summary>
+        public int bestAttention;
+
         /// <summary>内装の小物（シャンデリア・コサージュ）のかっこよさ。TruckLook.Coolness を GameManager が入れる。</summary>
         public int lookPopularity = 0;
 
@@ -286,6 +289,7 @@ namespace DekotoraLegend
                 money = money, fuel = fuel, damage = damage, fatigue = fatigue,
                 deliveries = deliveries, day = day,
                 rivalWins = rivalWins, rivalLosses = rivalLosses, rivalStreak = rivalStreak,
+                bestAttention = bestAttention,
             };
             foreach (AreaProgress p in areaProgress) d.areas.Add(new AreaProgress { areaId = p.areaId, trust = p.trust, fame = p.fame });
             d.clearedJobs.AddRange(clearedJobs);
@@ -308,6 +312,7 @@ namespace DekotoraLegend
             s.deliveries = d.deliveries;
             s.day = d.day;
             s.rivalWins = d.rivalWins; s.rivalLosses = d.rivalLosses; s.rivalStreak = d.rivalStreak;
+            s.bestAttention = Mathf.Clamp(d.bestAttention, 0, Attention.MaxLevel);
             if (d.areas != null)
                 foreach (AreaProgress p in d.areas)
                     if (p != null && !string.IsNullOrEmpty(p.areaId)) s.areaProgress.Add(new AreaProgress { areaId = p.areaId, trust = Mathf.Max(0, p.trust), fame = Mathf.Max(0, p.fame) });

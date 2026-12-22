@@ -6,6 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 走行シーンの追加分（企画資料 第2版）。SampleScene の GameManager に入れたものを、本番の流れにも入れる。
     ///   ・LaneEtiquette：合図と車間で一般車が譲る・割り込み・サンキューハザード・出口の先読み・難所 JCT の案内
+    ///   ・AttentionReactions：派手さ（注目度）に合わせて、周りの車がパッシング・ハザード・並走で反応する
     ///   ・走行ダイジェスト：見せ場（追い抜き・譲ってもらった合流・サンキューハザード・JCT）に印を付け、
     ///     納品後にリプレイの仕組みで 3 カット（車内／追走／空撮）だけをつないで見せる
     ///   ・ショーケース：RunDigest の回転台で愛車を見せる（前・後・左・右・撮影・走行で残った傷）
@@ -16,6 +17,7 @@ namespace DekotoraLegend
     public partial class DriveScene
     {
         LaneEtiquette manners;
+        AttentionReactions attention;
         RunDigest showcase;
         ServiceZone talkedZone;
 
@@ -39,6 +41,12 @@ namespace DekotoraLegend
             manners.Toast = ShowToast;
             manners.Moment = Mark;
 
+            attention = truck.gameObject.AddComponent<AttentionReactions>();
+            attention.truck = truck;
+            attention.signals = signals;
+            attention.Course = () => course;
+            attention.Running = manners.Running;
+
             showcase = gameObject.AddComponent<RunDigest>();
             showcase.truck = truck;
             showcase.chase = cam;
@@ -49,6 +57,8 @@ namespace DekotoraLegend
         void ExtrasOnStart()
         {
             manners.ResetRun();
+            attention.BeginRun(state.Looks);
+            manners.YieldBonus = attention.Level.yieldBonus;
             moments.Clear();
             showcase.BeginRun();
             talkedZone = null;
@@ -59,6 +69,7 @@ namespace DekotoraLegend
         {
             showcase.EndRun();
             if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, manners);
+            if (result != null) result.AddAttention(state, job, attention.Count);
         }
 
         void Mark(string kind, string label)

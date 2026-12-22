@@ -44,6 +44,19 @@ namespace DekotoraLegend
         /// <summary>この便で、依頼のエリアに入った信頼・評判の合計（運転マナー・出前ラーメンの分も入れる）。</summary>
         public int trustTotal, fameTotal;
 
+        // ---- 注目度（今の見た目の派手さで得した分）----
+        public Attention attention;
+        /// <summary>看板車両ボーナスのうち、今の見た目の分・積み上げた評判の分。</summary>
+        public int lookBonus, fameBonus;
+        /// <summary>遅れ・荷物の傷みで取り逃した、見た目の分のボーナス。</summary>
+        public int missedLookBonus;
+        /// <summary>見た目で増えた評判。</summary>
+        public int lookFame;
+        /// <summary>反応した周りの車の数。</summary>
+        public int reactions;
+        /// <summary>初めてこの段階で届けたか。</summary>
+        public bool attentionUp;
+
         public void AddFee(string kind, string label, int yen, string note = null)
         {
             Fees.Add(new Fee { kind = kind, label = label, yen = yen, note = note });
@@ -77,6 +90,11 @@ namespace DekotoraLegend
             else if (late <= 30f) trustDelta = -5;
             else trustDelta = -10;
             int fameDelta = showcase ? Mathf.RoundToInt(state.Looks / 10f) : 0;
+
+            r.lookBonus = showcase ? Mathf.Min(popBonus, Mathf.RoundToInt(job.reward * state.Looks / 200f)) : 0;
+            r.fameBonus = popBonus - r.lookBonus;
+            r.missedLookBonus = showcase ? 0 : Mathf.RoundToInt(job.reward * state.Looks / 200f);
+            r.lookFame = fameDelta;
 
             state.money += r.income;
             r.income -= toll;
@@ -202,6 +220,24 @@ namespace DekotoraLegend
             int at = Mathf.Max(0, r.Lines.Count - 1);
             r.Lines.InsertRange(at, add);
         }
+
+        /// <summary>注目度の段階・反応した車の数を入れる。Delivered・Failed のあとに呼ぶ。お金は変えない（ボーナスは Delivered で入れてある）。</summary>
+        public void AddAttention(PlayerState state, JobDef job, int reactionCount)
+        {
+            attention = Attention.Of(state.Looks);
+            reactions = reactionCount;
+            if (delivered && attention.level > state.bestAttention)
+            {
+                attentionUp = true;
+                state.bestAttention = attention.level;
+            }
+            string text = "注目度「" + attention.name + "」" + (reactions > 0 ? "　周りの車 " + reactions + " 台が反応した" : "");
+            string gain = lookBonus > 0 ? "見た目で +" + FlowUI.Yen(lookBonus) : "";
+            AddNote(AttentionMark, text, gain, Info);
+            Lines.Insert(Mathf.Max(0, Lines.Count - 1), "<color=" + attention.color + ">" + text + (gain.Length > 0 ? "　" + gain : "") + "</color>");
+        }
+        /// <summary>注目度の行の印。</summary>
+        public const string AttentionMark = "注";
 
         void Finish(PlayerState state)
         {

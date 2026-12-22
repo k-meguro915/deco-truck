@@ -67,6 +67,14 @@ namespace DekotoraLegend
         [Tooltip("失敗のときに紙を暗くする")]
         public Image failShade;
 
+        [Header("注目度（伝票の下の帯。無ければ特記事項の 1 行で出す）")]
+        public GameObject attentionPanel;
+        public Text attentionCaption;
+        public Text attentionStars;
+        public Text attentionName;
+        public Text attentionGain;
+        public Text attentionDetail;
+
         [Header("運転日報")]
         public Text logTitle;
         public Text logJob;
@@ -118,6 +126,9 @@ namespace DekotoraLegend
         AudioSource audioSource;
         Vector2 slipHome, logBottomHome;
         bool homesKnown;
+        int lookBonus;
+        bool attentionUp;
+        RectTransform confettiFrom;   // 紙吹雪が飛び出す所
         readonly List<RectTransform> confetti = new List<RectTransform>();
 
         public bool Playing { get { return playing != null; } }
@@ -180,12 +191,16 @@ namespace DekotoraLegend
             for (int i = 0; i < Len(recordRows); i++)
                 SetRow(recordRows[i], i < rec.Count ? rec[i][0] : null, i < rec.Count ? rec[i][1] : null);
 
+            SetAttention(r);
+            List<JobSettlement.Note> slipNotes = new List<JobSettlement.Note>();
+            foreach (JobSettlement.Note n in r.Notes)
+                if (attentionPanel == null || n.mark != JobSettlement.AttentionMark) slipNotes.Add(n);
             for (int i = 0; i < Len(noteTexts); i++)
             {
                 string line = null;
-                if (i < r.Notes.Count)
+                if (i < slipNotes.Count)
                 {
-                    JobSettlement.Note n = r.Notes[i];
+                    JobSettlement.Note n = slipNotes[i];
                     line = "・" + n.text + (n.result.Length > 0 ? "（" + n.result + "）" : "");
                     if (n.tone == JobSettlement.Bad) line = Paint(line, Red);
                 }
@@ -239,6 +254,56 @@ namespace DekotoraLegend
             slipPlayed = logPlayed = false;
             SetTab(lastLog);
             PlayCurrent();
+        }
+
+        /// <summary>注目度の帯：段階と、見た目で得した分（評判の分とは分けて出す）。</summary>
+        void SetAttention(JobSettlement r)
+        {
+            lookBonus = r.lookBonus;
+            attentionUp = r.attentionUp;
+            if (attentionPanel == null) return;
+            Attention a = r.attention;
+            attentionPanel.SetActive(a != null);
+            if (a == null) return;
+            Set(attentionCaption, a.level > 0 && r.attentionUp ? Paint("注目度アップ！", LGold) : "注目度");
+            Set(attentionStars, Paint(a.Stars, a.color));
+            Set(attentionName, Paint(a.name, a.color));
+            Set(attentionGain, r.lookBonus > 0 ? GainText(r.lookBonus)
+                : r.missedLookBonus > 0 && r.delivered ? "取り逃した分　" + Paint(FlowUI.Yen(r.missedLookBonus), LRed)
+                : "見た目のボーナス　なし");
+            List<string> parts = new List<string>();
+            if (r.lookFame > 0) parts.Add("評判 +" + r.lookFame);
+            if (r.fameBonus > 0) parts.Add("これまでの評判の分 +" + FlowUI.Yen(r.fameBonus));
+            if (r.reactions > 0) parts.Add("周りの車 " + r.reactions + " 台が反応");
+            if (a.level == 0) parts.Add("見た目パーツで注目とボーナスが増える");
+            else if (r.missedLookBonus > 0 && r.delivered) parts.Add("納期を守り、荷物80%以上でもらえる");
+            Set(attentionDetail, string.Join("　／　", parts.ToArray()));
+        }
+
+        static string GainText(int yen) { return "見た目で得した分　" + Paint("+" + FlowUI.Yen(yen), LGold); }
+
+        IEnumerator PlayAttention()
+        {
+            if (attentionPanel == null || !attentionPanel.activeSelf) yield break;
+            CanvasGroup g = Group(attentionPanel);
+            Play(lineSe);
+            yield return Tween(0.2f, t => g.alpha = t);
+            if (attentionUp)
+            {
+                Play(goldSe);
+                confettiFrom = attentionName != null ? attentionName.rectTransform : null;
+                SpawnConfetti();
+                StartCoroutine(Pop(attentionStars != null ? attentionStars.rectTransform : null, 1.4f, 0.5f));
+                StartCoroutine(Pop(attentionName != null ? attentionName.rectTransform : null, 1.35f, 0.5f));
+                yield return Tween(1.1f, AnimateConfetti);
+                confettiFrom = null;
+            }
+            else yield return Pop(attentionName != null ? attentionName.rectTransform : null, 1.15f, 0.25f);
+            if (lookBonus > 0)
+            {
+                yield return Count(0.6f, attentionGain, lookBonus, GainText);
+                Play(cashSe);
+            }
         }
 
         // =====================================================================
@@ -316,6 +381,8 @@ namespace DekotoraLegend
             SetAlpha(slipVehicle, 0f);
             SetTrustBar(0f);
             if (trustBack != null) Group(trustBack.gameObject).alpha = 0f;
+            if (attentionPanel != null) Group(attentionPanel).alpha = 0f;
+            confettiFrom = null;
             if (totalFlash != null) totalFlash.color = WithAlpha(totalFlash.color, 0f);
             if (stampGroup != null) stampGroup.alpha = 0f;
             if (inkDots != null) inkDots.SetActive(false);
@@ -367,6 +434,9 @@ namespace DekotoraLegend
             SetAlpha(slipMoney, 1f);
             yield return Count(0.6f, slipMoney, moneyAfter, v => "所持金　" + FlowUI.Yen(v), moneyBefore);
             Set(slipMoney, moneyFinal);
+
+            // 注目度：段階が出て、見た目で得した分が回る
+            yield return PlayAttention();
 
             // ⑤ 運行の記録・信頼の棒
             for (int i = 0; i < Len(recordRows); i++)
@@ -569,7 +639,7 @@ namespace DekotoraLegend
             if (stamp == null) return;
             Color[] colors = { new Color(1f, 0.84f, 0.35f), new Color(1f, 0.42f, 0.55f), new Color(0.35f, 0.85f, 1f), new Color(0.62f, 0.94f, 0.72f) };
             Transform parent = stamp.transform.parent;
-            Vector2 center = ((RectTransform)stamp.transform).anchoredPosition;   // ハンコの真ん中（軸は真ん中）
+            Vector2 center = ConfettiCenter();
             for (int i = 0; i < 18; i++)
             {
                 GameObject go = new GameObject("Confetti", typeof(RectTransform), typeof(Image));
@@ -593,13 +663,20 @@ namespace DekotoraLegend
                 if (rt == null) continue;
                 float a = i * 2.39996f;   // 黄金角で散らす
                 float r = 60f + (i % 5) * 28f;
-                Vector2 center = ((RectTransform)stamp.transform).anchoredPosition;   // ハンコの真ん中（軸は真ん中）
+                Vector2 center = ConfettiCenter();
                 rt.anchoredPosition = center + new Vector2(Mathf.Cos(a) * r * EaseOut(t), Mathf.Sin(a) * r * EaseOut(t) - 140f * t * t);
                 rt.localEulerAngles = new Vector3(0f, 0f, 400f * t + i * 30f);
                 Image img = rt.GetComponent<Image>();
                 img.color = WithAlpha(img.color, 1f - t);
             }
             if (t >= 1f) ClearConfetti();
+        }
+
+        /// <summary>紙吹雪の真ん中：ふだんはハンコ（軸は真ん中）、注目度が上がったときは段階の名前。</summary>
+        Vector2 ConfettiCenter()
+        {
+            if (confettiFrom == null || attentionPanel == null) return ((RectTransform)stamp.transform).anchoredPosition;
+            return ((RectTransform)attentionPanel.transform).anchoredPosition + confettiFrom.anchoredPosition + new Vector2(confettiFrom.rect.width * 0.3f, 0f);
         }
 
         void ClearConfetti()

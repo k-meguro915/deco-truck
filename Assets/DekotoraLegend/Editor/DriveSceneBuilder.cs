@@ -76,6 +76,7 @@ public static class DriveSceneBuilder
             added |= EnsureDigitacoFresh(controller);
             added |= EnsureCassetteLine(controller);
             added |= EnsureResultSheet(controller);
+            added |= EnsureAttentionPanel(controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
@@ -878,6 +879,8 @@ public static class DriveSceneBuilder
             view.noteTexts[i] = SheetText(slip, "Note" + (i + 1), "・運転マナー 良好（信頼 +2・評判 +1）", 630f, 378f + i * 39f, 530f, 37f, 21, ink, TextAnchor.MiddleLeft, false, true);
         view.slipVehicle = SheetText(slip, "VehicleText", "車両　損傷 14%・燃料 22.4L・疲労 38%", 630f, 626f, 320f, 34f, 20, brown, TextAnchor.MiddleLeft, false, true);
 
+        BuildAttentionPanel(slip, view);
+
         // ---- ハンコ（朱の丸に、紙の色の丸を重ねて輪にする）----
         // 朱の点（ハンコを押したときに飛ぶ）
         RectTransform inkDots = UiFactory.Child("InkDots", slip);
@@ -905,6 +908,36 @@ public static class DriveSceneBuilder
         UiFactory.Stretch(shade);
         view.failShade = UiFactory.Fill(shade, new Color(0f, 0f, 0f, 0f), true);
         shade.SetSiblingIndex(stamp.GetSiblingIndex());   // ハンコの下
+    }
+
+    /// <summary>注目度の帯が無い結果画面に足す。足したら true。</summary>
+    static bool EnsureAttentionPanel(DriveScene controller)
+    {
+        SerializedProperty p = new SerializedObject(controller).FindProperty("resultSheet");
+        ResultSheetView view = p != null ? p.objectReferenceValue as ResultSheetView : null;
+        if (view == null || view.slip == null || view.attentionPanel != null) return false;
+        BuildAttentionPanel((RectTransform)view.slip.transform, view);
+        Transform shade = view.slip.transform.Find("FailShade");
+        if (shade != null) view.attentionPanel.transform.SetSiblingIndex(shade.GetSiblingIndex());   // 失敗の暗幕・ハンコの下
+        EditorUtility.SetDirty(view);
+        Debug.Log("[DriveSceneBuilder] 結果画面に、注目度の帯を足しました。");
+        return true;
+    }
+
+    /// <summary>注目度の帯：伝票の左下（ハンコの左）。左に段階、右に見た目で得した分。</summary>
+    static void BuildAttentionPanel(RectTransform slip, ResultSheetView view)
+    {
+        Color gray = Hex("#c7ccd8");
+        RectTransform panel = Box(slip, "Attention", 34f, 710f, 890f, 112f, Hex("#1b2033"), true).rectTransform;
+        view.attentionPanel = panel.gameObject;
+        view.attentionCaption = SheetText(panel, "Caption", "注目度", 24f, 10f, 180f, 30f, 19, gray);
+        view.attentionStars = SheetText(panel, "Stars", "★★★", 204f, 10f, 130f, 30f, 24, Hex("#ffd75a"), TextAnchor.MiddleRight);
+        Pivot(view.attentionStars.rectTransform, 1f, 0.5f);
+        view.attentionName = SheetText(panel, "Name", "街の主役", 24f, 44f, 320f, 56f, 38, Hex("#ffd75a"), TextAnchor.MiddleLeft, true, true);
+        Pivot(view.attentionName.rectTransform, 0f, 0.5f);
+        Box(panel, "Line", 362f, 18f, 2f, 76f, Hex("#3a4258"));
+        view.attentionGain = SheetText(panel, "GainText", "見た目で得した分　+¥39,600", 386f, 12f, 484f, 48f, 29, Color.white, TextAnchor.MiddleLeft, true, true);
+        view.attentionDetail = SheetText(panel, "DetailText", "評判 +17　／　周りの車 12 台が反応", 386f, 62f, 484f, 38f, 20, gray, TextAnchor.MiddleLeft, false, true);
     }
 
     /// <summary>運転日報：その便であったことを 1 行ずつ（丸い印・出来事・結果）。下に収益と信頼・車両。</summary>
