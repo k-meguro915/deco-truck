@@ -42,6 +42,33 @@ namespace DekotoraLegend
 
         public bool Busy { get { return current != null || queue.Count > 0; } }
 
+        /// <summary>OnGUI で描くか。走行画面に無線機（RadioPanel）があるときは false にして、そちらに出す。</summary>
+        public bool drawGui = true;
+
+        // ---- 今の無線（RadioPanel が見る）----
+        /// <summary>画面に出すものがあるか（流れていて、隠していない）。</summary>
+        public bool Showing { get { return current != null && (Hidden == null || !Hidden()); } }
+        public string NowSpeaker { get { return current != null ? current.speaker : ""; } }
+        public string NowText { get { return current != null ? current.text : ""; } }
+        public Color NowColor { get { return current != null ? current.color : Color.white; } }
+        /// <summary>答える無線か。</summary>
+        public bool NowAsk { get { return current != null && current.Ask; } }
+        public string NowYesLabel { get { return current != null && current.yesLabel != null ? current.yesLabel : "受ける"; } }
+        public string NowNoLabel { get { return current != null && current.noLabel != null ? current.noLabel : "断る"; } }
+        /// <summary>保留中（分岐の直前など）なら、その注意。そうでなければ空。</summary>
+        public string NowHoldNote { get { return current != null && current.Ask && current.Holding && current.holdNote != null ? current.holdNote : ""; } }
+        /// <summary>答えの締め切りまでの残り（1→0）。締め切りが時間で決まらない無線（Choose）は -1。</summary>
+        public float NowTimeLeft
+        {
+            get
+            {
+                if (current == null || !current.Ask || current.expired != null) return -1f;
+                return Mathf.Clamp01((shownUntil - Time.unscaledTime) / 12f);
+            }
+        }
+        /// <summary>新しい無線が出るたびに増える（RadioPanel が出し直す合図）。</summary>
+        public int NowVersion { get; private set; }
+
         public static RadioChatter Attach(GameObject host, TruckController truck)
         {
             RadioChatter r = host.AddComponent<RadioChatter>();
@@ -104,7 +131,6 @@ namespace DekotoraLegend
             if (speaker == RivalTruck.RivalName) return new Color(0.45f, 0.7f, 1f);
             if (speaker == Dispatcher) return new Color(1f, 0.82f, 0.35f);
             if (speaker == Buddy) return new Color(0.5f, 1f, 0.6f);
-            if (speaker == DriveEvents.Rookie) return new Color(0.55f, 0.95f, 1f);
             return new Color(1f, 0.6f, 0.75f);
         }
 
@@ -114,6 +140,7 @@ namespace DekotoraLegend
             if (current == null && queue.Count > 0 && t >= nextAt)
             {
                 current = queue.Dequeue();
+                NowVersion++;
                 shownUntil = t + (current.Ask ? 12f : Mathf.Clamp(2.5f + current.text.Length * 0.09f, 4f, 8f));
                 if (src != null && squelch != null) src.PlayOneShot(squelch, 0.55f);
             }
@@ -158,7 +185,7 @@ namespace DekotoraLegend
 
         void OnGUI()
         {
-            if (current == null || (Hidden != null && Hidden())) return;
+            if (!drawGui || current == null || (Hidden != null && Hidden())) return;
             EnsureStyles();
             float scale = Mathf.Min(Screen.height / 1080f, Screen.width / 1760f);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));

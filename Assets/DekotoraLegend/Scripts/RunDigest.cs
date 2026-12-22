@@ -126,7 +126,7 @@ namespace DekotoraLegend
             float end = samples[samples.Count - 1].t;
             // カット1：車内。速く走っている所
             float fast = FastestTime(0.15f, 0.85f);
-            cuts.Add(new Cut { from = Mathf.Max(0f, fast - 3f), to = Mathf.Min(end, fast + 3f), cam = 0, title = "カット1：車内　夜道・無線・電飾" });
+            cuts.Add(new Cut { from = Mathf.Max(0f, fast - 3f), to = Mathf.Min(end, fast + 3f), cam = 0, title = "カット1：車内　夜道・電飾" });
             // カット2：追い抜き・合流
             float t2 = MomentTime(new[] { "追い抜き", "合流", "サンキュー" }, -1f);
             if (t2 < 0f) t2 = FastestTime(0.45f, 0.95f);

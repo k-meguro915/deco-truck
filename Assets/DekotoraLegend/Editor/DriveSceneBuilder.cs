@@ -75,7 +75,6 @@ public static class DriveSceneBuilder
             added |= EnsureDigitaco(canvasGo, controller);
             added |= EnsureDigitacoFresh(controller);
             added |= EnsureCassetteLine(controller);
-            added |= EnsureRamenLine(controller);
             added |= EnsureResultSheet(controller);
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
@@ -599,7 +598,6 @@ public static class DriveSceneBuilder
         driveText.fontStyle = FontStyle.Bold;
         Text freshText = BuildFreshText(root);
         BuildCassetteLine(root);
-        BuildRamenLine(root);
 
         // ---- 右：警告と「休憩しませんか」（枠の色が変わる）----
         UnityEngine.UI.Image warnBox = Box(root, "WarnBox", 314f, 60f, 134f, 44f, panel.dim, true);
@@ -958,68 +956,6 @@ public static class DriveSceneBuilder
         view.logTrust = SheetText(bottom, "TrustText", "東京の信頼 +8　評判 +2", 776f, 694f, 370f, 44f, 23, Color.white, TextAnchor.MiddleLeft, false, true);
         view.logVehicle = SheetText(bottom, "VehicleText", "損傷 14%・燃料 22.4L・疲労 38%", 776f, 748f, 370f, 40f, 20, dim, TextAnchor.MiddleLeft, false, true);
         log.gameObject.SetActive(false);
-    }
-
-    /// <summary>前の版のデジタコに、出前ラーメンの液晶が無ければ足す。足したら true。</summary>
-    static bool EnsureRamenLine(DriveScene controller)
-    {
-        SerializedObject so = new SerializedObject(controller);
-        SerializedProperty refProp = so.FindProperty("digitaco");
-        DigitacoPanel panel = refProp != null ? refProp.objectReferenceValue as DigitacoPanel : null;
-        if (panel == null || panel.transform.Find("Ramen") != null) return false;
-        BuildRamenLine(panel.transform);
-        Debug.Log("[DriveSceneBuilder] カセットの行の下に、出前ラーメンの揺れゲージ（液晶）を足しました。");
-        return true;
-    }
-
-    /// <summary>
-    /// カセットの行の下の、出前ラーメンの液晶（「出前 → 海老名SA　3.2km」と、揺れの目盛り 10 個）。
-    /// 数はデジタコの中の座標。運んでいないときは中身（Body）を隠す。中身は RamenLine が入れる。
-    /// </summary>
-    static RamenLine BuildRamenLine(Transform digitaco)
-    {
-        RectTransform root = UiFactory.Child("Ramen", digitaco);
-        Place(root, 0f, 330f, 480f, 100f);
-        RamenLine line = root.gameObject.AddComponent<RamenLine>();
-        Color lcd = new Color(0.62f, 0.91f, 0.71f, 1f);
-        Color lcdBack = new Color(0.06f, 0.1f, 0.08f, 1f);
-
-        // ---- 本体（カセットの行と同じメッキの縁・黒い本体・液晶）----
-        RectTransform body = UiFactory.Child("Body", root);
-        UiFactory.Stretch(body);
-        UiFactory.Fill(body, new Color(0.72f, 0.74f, 0.8f, 0.95f), true);
-        Box(body, "Inner", 5f, 5f, 470f, 90f, new Color(0.047f, 0.055f, 0.078f, 0.95f), true);
-        Box(body, "Lcd", 9f, 9f, 462f, 82f, lcdBack, true);
-
-        // ---- 1段目：どんぶり・「出前」・運ぶ先・残り ----
-        Box(body, "BowlRim", 20f, 24f, 34f, 4f, lcd);
-        Box(body, "Bowl", 23f, 26f, 28f, 16f, lcd, true);
-        Box(body, "BowlFoot", 31f, 41f, 12f, 4f, lcd);
-        Text name = LcdText(body, "NameText", "出前", 62f, 14f, 56f, 34f, 22, lcd);
-        name.fontStyle = FontStyle.Bold;
-        Text route = LcdText(body, "RouteText", "→ 海老名SA", 118f, 14f, 250f, 34f, 22, lcd);
-        route.horizontalOverflow = HorizontalWrapMode.Wrap;   // 長い名前は切る
-        route.verticalOverflow = VerticalWrapMode.Truncate;
-        Text km = LcdText(body, "KmText", "3.2km", 360f, 14f, 100f, 34f, 24, new Color(0.91f, 1f, 0.91f));
-        km.alignment = TextAnchor.MiddleRight;
-        km.fontStyle = FontStyle.Bold;
-
-        // ---- 2段目：「揺れ」と目盛り 10 個 ----
-        LcdText(body, "ShakeName", "揺れ", 22f, 52f, 52f, 30f, 18, lcd);
-        const int count = 10;
-        const float x0 = 76f, x1 = 458f, gap = 4f;
-        float w = (x1 - x0 - gap * (count - 1)) / count;
-        UnityEngine.UI.Graphic[] segs = new UnityEngine.UI.Graphic[count];
-        for (int i = 0; i < count; i++)
-            segs[i] = Box(body, "Seg" + (i + 1), x0 + i * (w + gap), 57f, w, 20f, line.off);
-
-        line.body = body.gameObject;
-        line.routeText = route;
-        line.kmText = km;
-        line.segments = segs;
-        body.gameObject.SetActive(false);
-        EditorUtility.SetDirty(line);
-        return line;
     }
 
     static readonly Vector2 TopLeft = new Vector2(0f, 1f);

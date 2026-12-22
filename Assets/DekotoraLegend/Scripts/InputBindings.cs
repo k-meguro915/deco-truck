@@ -71,8 +71,9 @@ namespace DekotoraLegend
             D(BindAction.LightPattern, "電飾の光り方",         K("L"),                  K("dpad/down")),
             D(BindAction.Photo,        "撮影モード",           K("F"),                  K("select")),
             D(BindAction.Pause,        "一時停止",             K("Escape"),             K("start")),
-            D(BindAction.RadioYes,     "無線に答える（受ける）", K("Y"),                K("buttonEast")),
-            D(BindAction.RadioNo,      "無線に答える（断る）", K("N"),                  K("dpad/up")),
+            // 無線は本編では使わない（動作確認用の SampleScene だけ）ので、設定画面には出さない
+            D(BindAction.RadioYes,     "無線に答える（受ける）", K("Y"),                K("buttonEast"), hidden: true),
+            D(BindAction.RadioNo,      "無線に答える（断る）", K("N"),                  K("dpad/up"), hidden: true),
             D(BindAction.GiveUp,       "配送を断念",           K("Backspace"),          null, padAllowed: false),
             D(BindAction.Handbrake,    "サイドブレーキ",       K("Space"),              null),
             D(BindAction.Mirror,       "サイドミラー",         K("V"),                  null),
