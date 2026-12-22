@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Chrome_RearBumper
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u5927\u578B\u30EA\u30A2\u30D0\u30F3\u30D1\u30FC"
+  category: 1
+  price: 100000
+  sortOrder: 15
+  merit: "\u5F8C\u308D\u306B\u592A\u3044\u30E1\u30C3\u30AD\u306E\u30D0\u30F3\u30D1\u30FC\u3068\u8D64\u3044\u96FB\u7403"
+  demerit: "\u91CD\u304F\u306A\u308A\u3001\u66F2\u304C\u308A\u306B\u304F\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -6
+    massKg: 750
+    looks: 28
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 34

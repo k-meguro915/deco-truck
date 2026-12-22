@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Side_BulbBar
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u96FB\u7403\u4ED8\u304D\u30B5\u30A4\u30C9\u30D0\u30F3\u30D1\u30FC"
+  category: 3
+  price: 130000
+  sortOrder: 15
+  merit: "\u592A\u3044\u30E1\u30C3\u30AD\u306E\u30D0\u30FC\u306B\u96FB\u7403\u304C\u305A\u3089\u308A"
+  demerit: "\u8ECA\u5E45\u304C\u5E83\u304C\u308B\u30021\u4EF6\u3054\u3068\u306B\u4FDD\u5B89\u30B3\u30B9\u30C8\u304C\u5C11\u3057\u304B\u304B\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -9
+    massKg: 300
+    looks: 32
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0.45
+    safetyCostPerJob: 1500
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 74

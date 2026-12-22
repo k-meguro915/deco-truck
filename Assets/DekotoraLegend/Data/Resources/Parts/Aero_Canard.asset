@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Aero_Canard
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u30AB\u30CA\u30FC\u30C9\u30A8\u30A2\u30ED"
+  category: 0
+  price: 85000
+  sortOrder: 15
+  merit: "\u30D0\u30F3\u30D1\u30FC\u306E\u6A2A\u306B\u30AB\u30CA\u30FC\u30C9\u3002\u66F2\u304C\u308A\u3084\u3059\u304F\u306A\u308B"
+  demerit: "\u8ECA\u9AD8\u304C\u4E0B\u304C\u308B"
+  stats:
+    speedKmh: 4
+    powerPercent: 0
+    handling: 4
+    massKg: 100
+    looks: 22
+    tankLiters: 0
+    fuelEconomyPercent: 3
+    clearanceM: -0.18
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 14

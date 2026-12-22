@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Aero_Gold
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u91D1\u30A8\u30A2\u30ED"
+  category: 0
+  price: 150000
+  sortOrder: 9
+  merit: "\u91D1\u8272\u3067\u3068\u306B\u304B\u304F\u76EE\u7ACB\u3064"
+  demerit: "\u91CD\u3044\u3002\u8ECA\u9AD8\u304C\u4E0B\u304C\u308B"
+  stats:
+    speedKmh: 4
+    powerPercent: 0
+    handling: 0
+    massKg: 180
+    looks: 32
+    tankLiters: 0
+    fuelEconomyPercent: 2
+    clearanceM: -0.2
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 1
+  bodyTint: {r: 1, g: 0.76, b: 0.3, a: 1}

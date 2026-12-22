@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38f8782d650974d48860075f59081a94, type: 3}
+  m_Name: Tires_Comfort
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.TirePart
+  displayName: "\u30B3\u30F3\u30D5\u30A9\u30FC\u30C8\u30BF\u30A4\u30E4"
+  category: 5
+  price: 45000
+  sortOrder: 4
+  merit: "\u5C11\u3057\u66F2\u304C\u308A\u3084\u3059\u304F\u3001\u71C3\u8CBB\u3082\u5C11\u3057\u826F\u3044"
+  demerit: "\u5927\u304D\u304F\u306F\u5909\u308F\u3089\u306A\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 3
+    massKg: 10
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: 3
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  grip: 1.03

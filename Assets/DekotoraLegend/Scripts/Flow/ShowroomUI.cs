@@ -18,27 +18,54 @@ namespace DekotoraLegend
         /// <summary>今の装備と見た目でトラックを組み立て、spot に止める。</summary>
         public static TruckController BuildParkedTruck(Transform parent, Transform spot, MainGameManager gm)
         {
-            TruckController truck = TruckController.Create(parent);
+            return BuildParkedTruck(parent, spot != null ? spot.position : Vector3.zero, spot != null ? spot.rotation : Quaternion.identity, gm, gm.State);
+        }
+
+        static TruckController BuildParkedTruck(Transform parent, Vector3 pos, Quaternion rot, MainGameManager gm, PlayerState state)
+        {
+            TruckController truck = TruckController.Create(parent, state.Equipped<TruckTypePart>(PartCategory.Chassis));
             truck.SetParked(true);
-            if (spot != null) truck.Place(spot.position, spot.rotation);
-            else truck.Place(Vector3.zero, Quaternion.identity);
+            truck.Place(pos, rot);
             SignPainter painter = SignPainter.Create(parent);
             painter.Custom = CustomDesign.Load();
             TruckStyler styler = TruckStyler.Attach(truck, painter);
             styler.Apply(gm.Look);
             DecoLightShow.Attach(truck, styler);
-            TruckSignals.Attach(truck).SetHorn(gm.State.Equipped<HornPart>(PartCategory.Horn));
-            truck.ApplyLoadout(gm.State, null, LoadBalance.Center, false);
+            TruckSignals.Attach(truck).SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+            truck.ApplyLoadout(state, null, LoadBalance.Center, false);
             return truck;
         }
 
         /// <summary>装備を変えたあと、トラックの見た目（パーツ・重さ・ホーン）を合わせる。</summary>
-        public static void RefreshTruck(TruckController truck, PlayerState state)
+        /// <remarks>
+        /// 車種（荷台の長さ）を替えたときは、トラックを作り直して新しいトラックを返す。
+        /// 呼ぶ側は返ってきたトラックに持ち替え、カメラなどの向け先も直すこと（作り直さなければ同じトラックが返る）。
+        /// </remarks>
+        public static TruckController RefreshTruck(TruckController truck, PlayerState state)
         {
-            if (truck == null) return;
+            if (truck == null) return null;
+            TruckTypePart want = state.Equipped<TruckTypePart>(PartCategory.Chassis);
+            if (!truck.IsType(want))
+            {
+                Transform t = truck.transform;
+                TruckController rebuilt = BuildParkedTruck(t.parent, t.position, t.rotation, MainGameManager.Instance, state);
+                TruckStyler oldStyler = truck.GetComponent<TruckStyler>();
+                if (oldStyler != null && oldStyler.Painter != null) Object.Destroy(oldStyler.Painter.gameObject);
+                Object.Destroy(truck.gameObject);
+                return rebuilt;
+            }
             truck.ApplyLoadout(state, null, LoadBalance.Center, false);
             TruckSignals signals = truck.GetComponent<TruckSignals>();
             if (signals != null) signals.SetHorn(state.Equipped<HornPart>(PartCategory.Horn));
+            return truck;
+        }
+
+        /// <summary>作り直したトラックに、ショールームのカメラを向け直す。</summary>
+        public static void Retarget(ChaseCamera cam, TruckController truck)
+        {
+            if (cam == null || truck == null) return;
+            cam.target = truck.transform;
+            cam.targetBody = truck.Body;
         }
 
         /// <summary>トラックのまわりを回って見せるカメラ（右ドラッグで回る）。</summary>

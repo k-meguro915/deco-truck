@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 38f8782d650974d48860075f59081a94, type: 3}
+  m_Name: Tires_Budget
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.TirePart
+  displayName: "\u683C\u5B89\u30BF\u30A4\u30E4"
+  category: 5
+  price: 15000
+  sortOrder: 1
+  merit: "\u3068\u306B\u304B\u304F\u5B89\u3044"
+  demerit: "\u5C11\u3057\u6ED1\u308A\u3084\u3059\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -2
+    massKg: 0
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  grip: 0.95

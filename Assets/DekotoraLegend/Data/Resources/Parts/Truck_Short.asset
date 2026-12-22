@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68ee9f8b5d4647d3a893a12fc196c624, type: 3}
+  m_Name: Truck_Short
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.TruckTypePart
+  displayName: "\u5927\u578B\u30B7\u30E7\u30FC\u30C8"
+  category: 100
+  price: 150000
+  sortOrder: 1
+  merit: "\u5168\u9577\u304C1.5m\u77ED\u304F\u3001\u8EFD\u3044\u3002\u5C0F\u56DE\u308A\u304C\u5229\u304D\u3001\u72ED\u3044\u9053\u3084\u99D0\u8ECA\u304C\u697D"
+  demerit: "\u8377\u53F0\u306E\u7D75\u304C\u5C0F\u3055\u304F\u306A\u308A\u3001\u304B\u3063\u3053\u3088\u3055\u304C\u5C11\u3057\u4E0B\u304C\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 8
+    massKg: -900
+    looks: -5
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 0
+  modelName: DekotoraTruck_Short
+  extendM: -1.5

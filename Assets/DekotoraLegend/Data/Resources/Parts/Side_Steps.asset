@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Side_Steps
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u30B9\u30C6\u30C3\u30D7\u4ED8\u304D\u30B5\u30A4\u30C9"
+  category: 3
+  price: 60000
+  sortOrder: 11
+  merit: "\u30AD\u30E3\u30D6\u306E\u6A2A\u306B\u30E1\u30C3\u30AD\u306E2\u6BB5\u30B9\u30C6\u30C3\u30D7"
+  demerit: "\u8ECA\u5E45\u304C\u5C11\u3057\u5E83\u304C\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -5
+    massKg: 200
+    looks: 16
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0.25
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 70

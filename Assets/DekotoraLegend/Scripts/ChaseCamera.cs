@@ -18,6 +18,9 @@ namespace DekotoraLegend
         public Rigidbody targetBody;
         [Tooltip("リプレイの再生中は、この車の記録の速度で引き方・画角を決める（空なら targetBody）")]
         public TruckController targetTruck;
+
+        Transform garageExtendOf;
+        float garageExtend;
         public Camera cam;
         public bool LookingAround { get { return mode == CameraMode.Cabin && (Mathf.Abs(shownYaw) > 5f || Mathf.Abs(shownPitch) > 5f); } }
         public CameraMode mode = CameraMode.Orbit;
@@ -368,13 +371,20 @@ namespace DekotoraLegend
 
             if (mode == CameraMode.Garage)
             {
+                // 荷台の長さ違い（車種）に合わせて、横・後ろから見る位置をずらす
+                if (garageExtendOf != target)
+                {
+                    garageExtendOf = target;
+                    TruckController tcx = target != null ? target.GetComponent<TruckController>() : null;
+                    garageExtend = tcx != null ? tcx.ExtendM : 0f;
+                }
                 // 左に設定画面があるので、車は画面の右寄りに見せる（注視点を左へずらす）
                 Vector3 pos, look;
                 float fovG = 45f;
                 switch (garageView)
                 {
-                    case GarageView.Side: pos = new Vector3(19.5f, 3.6f, -0.6f); look = new Vector3(0f, 2.2f, -0.6f); break;
-                    case GarageView.Rear: pos = new Vector3(-4.5f, 3.4f, -15.5f); look = new Vector3(0f, 2.3f, -4.5f); break;
+                    case GarageView.Side: pos = new Vector3(19.5f + Mathf.Max(0f, garageExtend) * 1.5f, 3.6f, -0.6f - garageExtend * 0.5f); look = new Vector3(0f, 2.2f, -0.6f - garageExtend * 0.5f); break;
+                    case GarageView.Rear: pos = new Vector3(-4.5f, 3.4f, -15.5f - garageExtend); look = new Vector3(0f, 2.3f, -4.5f - garageExtend); break;
                     case GarageView.Interior: pos = new Vector3(-0.1f, 2.72f, 3.45f); look = new Vector3(0.25f, 1.95f, 4.7f); fovG = 82f; break;
                     case GarageView.Top: pos = new Vector3(7.5f, 7.0f, 11.5f); look = new Vector3(0f, 2.8f, 3.0f); break;
                     // 正面：車庫の外の前庭の低い所（膝くらい）から、トラックの顔を斜めに見上げる。上と右に夜空と外の天気が入る

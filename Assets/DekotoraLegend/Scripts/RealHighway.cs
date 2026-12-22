@@ -867,7 +867,10 @@ namespace DekotoraLegend
                 {
                     float sw = shutoA ? 13f : 7.5f;
                     StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -sw, es => sw, es => -0.04f, 20f, streetMat, true);
-                    if (!shutoA) DressStreet(t, E, 0f, eFoot - 10f, sw, walkMat, streamer, sideA);
+                    // 出発地から料金所までは、昭和の路面商店街を抜ける（首都高の出入口は高架の下の大通りなので、ふつうの街並み）
+                    if (!shutoA)
+                        DressShotengai(t, E, 0f, eFoot - 10f, sw, walkMat, streamer, A.Place + "中央商店街", 11 + A.index, sideA, false,
+                            es => { float m = eMain(es); return Mathf.Abs(eLat(eStart) - (sideA < 0 ? leftEdge(m) : rightEdge(m))); });
                 }
                 ExtrudeF("EntryDeck", t, E, eFoot, E.Length, es => 0f, MeshGen.DeckProfile(-3.6f, 3.6f, 1.2f), deck, false, false);
                 // 街の中では地面を持ち上げないので、地面より高い所はランプも橋脚で支える
@@ -897,7 +900,12 @@ namespace DekotoraLegend
                 {
                     float sw = shutoB ? 13f : 7.5f;
                     StripF("ExitStreet", t, X, xFoot - 30f, X.Length, xs => -sw, xs => sw, xs => -0.04f, 20f, streetMat, true);
-                    DressStreet(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer, shutoB ? 0 : sideB);
+                    // 料金所を出てから物流センターまでも、商店街を抜ける（首都高の出入口はふつうの街並み）
+                    if (!shutoB)
+                        DressShotengai(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer, B.Place + "駅前商店街", 23 + B.index, sideB, true,
+                            xs => { float m = xMain(xs); return Mathf.Abs(xRoadLat(m) - (sideB < 0 ? leftEdge(m) : rightEdge(m))); });
+                    else
+                        DressStreet(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer, 0);
                 }
                 Tollgate(t, X, xToll, B.Place + " 料金所", steel, signGreen, true);
                 // 照明柱はランプの上だけ（下りた先の一般道は DressStreet の街灯）
@@ -1598,8 +1606,10 @@ namespace DekotoraLegend
             };
             List<Vector3> route = new List<Vector3>();
             List<float> speed = new List<float>();
-            float eFrom = ePre > 1f ? Mathf.Max(4f, eFoot - 70f) : 8f;   // 料金所の少し手前から
-            AddRoute(route, speed, E, eFrom, E.Length - 2f, es => 0f, es => Mathf.Abs(es - eToll) < 30f ? 8f : 17f);
+            // 料金所の手前から。商店街のある出発地は、商店街の中から走り出す（商店街の中は 30km/h ほど）
+            float eFrom = ePre > 1f ? Mathf.Max(4f, eFoot - (shutoA ? 70f : 150f)) : 8f;
+            Func<float, bool> inShopsE = es => !shutoA && ePre > 1f && es < eFoot - 10f;
+            AddRoute(route, speed, E, eFrom, E.Length - 2f, es => 0f, es => inShopsE(es) ? 8.5f : (Mathf.Abs(es - eToll) < 30f ? 8f : 17f));
             Func<float, float> playerLane = s =>
             {
                 // 右側の出入口では、右の車線から合流・右の車線から出る
@@ -1618,7 +1628,7 @@ namespace DekotoraLegend
             AddRoute(route, speed, M, sA, sB, s => avoidAccident(s, playerLane(s)), s => Mathf.Min(Mathf.Min(s > exitA ? 17f : (s < mergeB ? 20f : 24f), shutoAt(s) ? 16.7f : 99f), jamSpeed(s)));   // 首都高は 60km/h
             int mainTo = route.Count;
             Func<float, int> mainIndexAt = sq => mainFrom + Mathf.Clamp(Mathf.RoundToInt((sq - sA) / Mathf.Max(1f, sB - sA) * (mainTo - mainFrom - 1)), 0, mainTo - mainFrom - 1);
-            AddRoute(route, speed, X, 3f, X.Length, xs => 0f, xs => xs > X.Length - 60f ? 5f : (Mathf.Abs(xs - xToll) < 25f ? 7f : 12f));
+            AddRoute(route, speed, X, 3f, X.Length, xs => 0f, xs => xs > X.Length - 60f ? 5f : (Mathf.Abs(xs - xToll) < 25f ? 7f : (!shutoB && xs > xFoot + 10f ? 8.5f : 12f)));
             // 物流センターの中の納品場所まで
             {
                 Vector3 endPos, endTan, endRight;
@@ -2969,6 +2979,31 @@ namespace DekotoraLegend
         }
 
         /// <summary>一般道の歩道・街灯・並木（東名側の料金所まわりなど）。</summary>
+        /// <summary>
+        /// 一般道の区間を、昭和の路面商店街にする（ShotengaiKit）。歩道・夜の光だまりは DressStreet と同じ。
+        /// 店は両側。本線の側（-outer）は、本線までの横の距離 roomToMain(s) から道と歩道を引いた奥行きまで（足りなければ建てない）。
+        /// gateAtStart：a の側に入口のアーチ（料金所を出た所の商店街）。false なら b の側（出発地の商店街から料金所へ抜ける所）に。
+        /// </summary>
+        static void DressShotengai(Transform t, RoadPath P, float a, float b, float hw, Material walk, HighwayStreamer streamer,
+            string name, int seed, int outer, bool gateAtStart, Func<float, float> roomToMain)
+        {
+            if (b - a < 30f) { DressStreet(t, P, a, b, hw, walk, streamer, outer); return; }
+            const float W = 3.5f;
+            StripF("Walk", t, P, a, b, s => -hw - W, s => -hw, s => 0.14f, 20f, walk, true, 6f);
+            StripF("Walk", t, P, a, b, s => hw, s => hw + W, s => 0.14f, 20f, walk, true, 6f);
+            for (float s = a + 6f; s < b; s += 24f) streamer.AddLamp(P.Point(s, 0f, 6f), new Color(1f, 0.85f, 0.62f));
+            System.Random rng = new System.Random(seed * 31 + 7);
+            NightDress(t, P, a, b, s => -hw - 3.2f, s => hw + 3.2f, s => 0.14f, s => side => side * (hw + 0.6f), rng);
+            ShotengaiKit.Options o = new ShotengaiKit.Options
+            {
+                name = name, roadHalf = hw, walk = W, seed = seed,
+                gateStart = gateAtStart, gateEnd = !gateAtStart, lightEvery = 0,
+                room = (s, side) => side == outer ? 10f : roomToMain(s) - hw - W - 2.5f,
+            };
+            ShotengaiKit.Build(t, s => P.Point(s, 0f, -0.04f), s => { Vector3 pos, tan, rgt; P.Sample(s, out pos, out tan, out rgt); return tan; }, a, b, o);
+            Debug.Log("[商店街] " + name + "（" + (b - a).ToString("F0") + "m）");
+        }
+
         static void DressStreet(Transform t, RoadPath P, float a, float b, float hw, Material walk, HighwayStreamer streamer, int houseSide = 0)
         {
             if (b - a < 10f) return;

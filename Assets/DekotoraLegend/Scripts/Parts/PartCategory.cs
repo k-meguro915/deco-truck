@@ -2,7 +2,8 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// カスタマイズパーツのカテゴリ。1つのカテゴリには1つだけ付けられる（新しく付けると前のものは外れる）。
-    /// 番号は保存データには使っていないので、並べ替えてもかまわない（画面にはこの順で並ぶ）。
+    /// 番号はパーツのアセット（.asset の category）に保存されているので、並べ替えたり途中に足したりしないこと。
+    /// 画面に並ぶ順は PartCategories.All で決める。
     /// </summary>
     public enum PartCategory
     {
@@ -21,6 +22,10 @@ namespace DekotoraLegend
         Marker,
         Spotlight,
         Mudflap,
+
+        // ---- 車両準備の画面で買う（車種。荷台の長さ違い）----
+        // パーツのアセットはカテゴリを番号で覚えているので、あとから足すカテゴリは番号を決めて最後に置く（途中に入れると番号がずれる）
+        Chassis = 100,
     }
 
     /// <summary>カテゴリの表示名と、どの画面で扱うか。</summary>
@@ -30,6 +35,7 @@ namespace DekotoraLegend
         {
             switch (c)
             {
+                case PartCategory.Chassis: return "車種（荷台の長さ）";
                 case PartCategory.Aero: return "エアロ";
                 case PartCategory.Chrome: return "メッキ";
                 case PartCategory.DecoLights: return "ライト・電飾";
@@ -47,7 +53,7 @@ namespace DekotoraLegend
         }
 
         /// <summary>ガレージで選ぶカテゴリか（false なら車両準備の画面で買う）。</summary>
-        public static bool InGarage(PartCategory c) { return c >= PartCategory.Horn; }
+        public static bool InGarage(PartCategory c) { return c >= PartCategory.Horn && c <= PartCategory.Mudflap; }
 
         /// <summary>見た目の変わらない性能パーツか。</summary>
         public static bool IsPerformance(PartCategory c) { return c >= PartCategory.Engine && c <= PartCategory.FuelTank; }
@@ -65,6 +71,13 @@ namespace DekotoraLegend
             return -1;
         }
 
-        public static readonly PartCategory[] All = (PartCategory[])System.Enum.GetValues(typeof(PartCategory));
+        /// <summary>画面に並べる順（車種を先頭に）。</summary>
+        public static readonly PartCategory[] All =
+        {
+            PartCategory.Chassis,
+            PartCategory.Aero, PartCategory.Chrome, PartCategory.DecoLights, PartCategory.Side,
+            PartCategory.Engine, PartCategory.Tires, PartCategory.FuelTank,
+            PartCategory.Horn, PartCategory.Visor, PartCategory.Marker, PartCategory.Spotlight, PartCategory.Mudflap,
+        };
     }
 }

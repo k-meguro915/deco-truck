@@ -96,7 +96,7 @@ namespace DekotoraLegend
                 Renderer[] arr = s == 0 ? leftLamps : rightLamps;
                 arr[0] = Lamp("BlinkFront", new Vector3(sx * 1.14f, 1.04f, 5.135f), new Vector3(0.12f, 0.16f, 0.03f));
                 arr[1] = Lamp("BlinkSide", new Vector3(sx * 1.262f, 1.32f, 3.55f), new Vector3(0.02f, 0.07f, 0.2f));
-                arr[2] = Lamp("BlinkRear", new Vector3(sx * 0.82f, 0.92f, -5.072f), new Vector3(0.17f, 0.15f, 0.02f));
+                arr[2] = Lamp("BlinkRear", new Vector3(sx * 0.82f, 0.92f, truck != null ? truck.MapZ(-5.072f) : -5.072f), new Vector3(0.17f, 0.15f, 0.02f));
             }
             lightL = BlinkLight(-1f);
             lightR = BlinkLight(1f);

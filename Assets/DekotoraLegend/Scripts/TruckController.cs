@@ -269,13 +269,41 @@ namespace DekotoraLegend
 
 		public GameObject DecoLights => decoLights;
 
+		private TruckTypePart truckType;
+
+		/// <summary>組み立てたときの車種（null は標準の大型）。</summary>
+		public TruckTypePart TruckType => truckType;
+
+		/// <summary>標準の大型より荷台が何 m 長いか（マイナスは短い）。</summary>
+		public float ExtendM => truckType != null ? truckType.extendM : 0f;
+
+		/// <summary>標準の大型の z を、この車の z に写す（荷台に付く部品を車種に合わせるとき）。</summary>
+		public float MapZ(float z) => TruckTypePart.Map(z, ExtendM);
+
+		/// <summary>この車が、その車種（null は標準）で組んであるか。</summary>
+		public bool IsType(TruckTypePart type)
+		{
+			string a = truckType != null && !string.IsNullOrEmpty(truckType.modelName) ? truckType.modelName : "DekotoraTruck";
+			string b = type != null && !string.IsNullOrEmpty(type.modelName) ? type.modelName : "DekotoraTruck";
+			return a == b && Mathf.Approximately(ExtendM, type != null ? type.extendM : 0f);
+		}
+
+		private string ModelName => truckType != null && !string.IsNullOrEmpty(truckType.modelName) ? truckType.modelName : "DekotoraTruck";
+
 		public event Action<string> Incident;
 
 		public static TruckController Create(Transform parent)
 		{
+			return Create(parent, null);
+		}
+
+		/// <summary>車種（null は標準の大型）を決めて組み立てる。車種はあとから替えられない（替えるときは作り直す）。</summary>
+		public static TruckController Create(Transform parent, TruckTypePart type)
+		{
 			GameObject obj = new GameObject("Dekotora");
 			obj.transform.SetParent(parent, worldPositionStays: false);
 			TruckController truckController = obj.AddComponent<TruckController>();
+			truckController.truckType = type;
 			truckController.Build();
 			DriveAssistDebugKeys.AttachTo(obj);   // F9・F10 で操作アシストを確かめる（エディタ・開発用ビルドだけ）
 			return truckController;
@@ -295,10 +323,10 @@ namespace DekotoraLegend
 			{
 				{ -1.05f, 3.6f },
 				{ 1.05f, 3.6f },
-				{ -1.05f, -2.4f },
-				{ 1.05f, -2.4f },
-				{ -1.05f, -3.7f },
-				{ 1.05f, -3.7f }
+				{ -1.05f, MapZ(-2.4f) },
+				{ 1.05f, MapZ(-2.4f) },
+				{ -1.05f, MapZ(-3.7f) },
+				{ 1.05f, MapZ(-3.7f) }
 			};
 			Material mat = Prim.Mat(new Color(0.05f, 0.05f, 0.05f), 0f, 0f, 0.2f);
 			Material mat2 = Prim.Mat(new Color(0.75f, 0.75f, 0.78f), 0f, 0.9f, 0.8f);
@@ -330,7 +358,7 @@ namespace DekotoraLegend
 			BuildVisual();
 			BuildHeadlights();
 			ApplySuspension();
-			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f);
+			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f - ExtendM * 0.4f);
 			base.gameObject.AddComponent<TruckRideFx>();   // 接地影・タイヤの回転のぼかし
 		}
 
@@ -406,7 +434,12 @@ namespace DekotoraLegend
 			partRoots[1] = transform3.gameObject;
 			partRoots[2] = transform4.gameObject;
 			partRoots[3] = transform5.gameObject;
-			GameObject gameObject = Resources.Load<GameObject>("DekotoraTruck");
+			GameObject gameObject = Resources.Load<GameObject>(ModelName);
+			if (gameObject == null && ModelName != "DekotoraTruck")
+			{
+				Debug.LogWarning("[TruckController] 車種のモデル Resources/" + ModelName + " がありません。標準の大型で組みます（Tools/make_dekotora_types.py で作れます）。");
+				gameObject = Resources.Load<GameObject>("DekotoraTruck");
+			}
 			if (gameObject != null)
 			{
 				GameObject gameObject2 = UnityEngine.Object.Instantiate(gameObject, visualRoot, worldPositionStays: false);
@@ -483,7 +516,7 @@ namespace DekotoraLegend
 			AddGlow(decoLights.transform, new Vector3(-2.2f, 1.6f, -1f), new Color(1f, 0.6f, 0.2f), 9f, 14f);
 			AddGlow(decoLights.transform, new Vector3(2.2f, 1.6f, -1f), new Color(1f, 0.6f, 0.2f), 9f, 14f);
 			AddGlow(decoLights.transform, new Vector3(0f, 0.5f, -1f), new Color(0.5f, 0.3f, 1f), 6f, 12f);
-			AddGlow(decoLights.transform, new Vector3(0f, 2f, -6.2f), new Color(1f, 0.15f, 0.1f), 7f, 10f);
+			AddGlow(decoLights.transform, new Vector3(0f, 2f, MapZ(-6.2f)), new Color(1f, 0.15f, 0.1f), 7f, 10f);
 			decoLights.SetActive(value: false);
 			for (int l = 0; l < partRoots.Length; l++)
 			{
@@ -1273,14 +1306,147 @@ namespace DekotoraLegend
 				if (i >= 0 && i < partRoots.Length && partRoots[i] != null)
 				{
 					partRoots[i].SetActive(all || (State != null && State.IsEquipped(c)));
+					CustomPart equippedPart = State != null ? State.Equipped(c) : null;
+					UpdateShapeKit(i, equippedPart);
+					TintBodyPart(i, equippedPart);
 				}
 			}
 		}
 
+		private readonly GameObject[] shapeRoots = new GameObject[4];
+
+		private readonly BodyShape[] shapeBuilt = new BodyShape[4];
+
+		/// <summary>
+		/// 付けているパーツの形違い（CustomPart.shape）を、モデルの部品に足して組む。形が変わったときだけ作り直す。
+		/// 作った物は材質の枠（Slots）に入れるので、ガレージの色替え（TruckStyler）や部品の色（tintBody）にも従う。
+		/// </summary>
+		private void UpdateShapeKit(int i, CustomPart p)
+		{
+			BodyShape want = p != null ? p.shape : BodyShape.Standard;
+			if (want != shapeBuilt[i] || (want != BodyShape.Standard && shapeRoots[i] == null))
+			{
+				if (shapeRoots[i] != null)
+				{
+					Transform old = shapeRoots[i].transform;
+					Slots.RemoveAll((MatSlot sl) => sl.renderer == null || sl.renderer.transform.IsChildOf(old));
+					UnityEngine.Object.Destroy(shapeRoots[i]);
+					shapeRoots[i] = null;
+				}
+				shapeBuilt[i] = want;
+				if (want != BodyShape.Standard)
+				{
+					GameObject root = new GameObject("ShapeKit_" + PartObjectNames[i] + "_" + want);
+					root.transform.SetParent(visualRoot, worldPositionStays: false);
+					int layer = base.gameObject.layer;
+					BodyShapeKit.Build(want, root.transform, SlotMaterial, MapZ, delegate(Renderer r, string slot)
+					{
+						r.gameObject.layer = layer;
+						Slots.Add(new MatSlot { renderer = r, index = 0, name = slot, original = r.sharedMaterial });
+					});
+					shapeRoots[i] = root;
+				}
+			}
+			if (shapeRoots[i] != null)
+			{
+				shapeRoots[i].SetActive(partRoots[i] != null && partRoots[i].activeSelf);
+			}
+		}
+
+		private readonly Dictionary<string, Material> slotFallback = new Dictionary<string, Material>();
+
+		/// <summary>車体で今その材質の枠に入っている材質（無ければ代わりの材質）。</summary>
+		private Material SlotMaterial(string slotName)
+		{
+			foreach (MatSlot sl in Slots)
+			{
+				if (sl.renderer == null || !sl.name.StartsWith(slotName))
+				{
+					continue;
+				}
+				Material[] mats = sl.renderer.sharedMaterials;
+				if (sl.index < mats.Length && mats[sl.index] != null)
+				{
+					return mats[sl.index];
+				}
+			}
+			Material m;
+			if (!slotFallback.TryGetValue(slotName, out m))
+			{
+				switch (slotName)
+				{
+				case BodyShapeKit.Chrome: m = Prim.Mat(new Color(0.9f, 0.9f, 0.93f), 0f, 1f, 0.92f); break;
+				case BodyShapeKit.Paint: m = Prim.Mat(new Color(0.55f, 0.04f, 0.05f), 0f, 0.4f, 0.75f); break;
+				case BodyShapeKit.Red: m = Prim.Mat(new Color(1f, 0.1f, 0.08f), 4f); break;
+				case BodyShapeKit.Blue: m = Prim.Mat(new Color(0.2f, 0.4f, 1f), 4f); break;
+				case BodyShapeKit.Neon: m = Prim.Mat(new Color(0.6f, 0.3f, 1f), 6f); break;
+				case BodyShapeKit.Andon: m = Prim.Mat(new Color(1f, 0.95f, 0.8f), 2f); break;
+				default: m = Prim.Mat(new Color(1f, 0.6f, 0.1f), 4f); break;
+				}
+				slotFallback[slotName] = m;
+			}
+			return m;
+		}
+
+		private MaterialPropertyBlock tintBlock;
+
+		private MaterialPropertyBlock emptyBlock;
+
+		/// <summary>
+		/// 車体の部品（エアロ・メッキ・サイド）を、付けているパーツの色（CustomPart.tintBody）に染める。
+		/// 材質はそのままで、色だけを上書きする（電飾・行灯・荷台の絵・ガラスは染めない）。電飾の部品（番号 2）は染めない。
+		/// </summary>
+		private void TintBodyPart(int i, CustomPart p)
+		{
+			if (i == 2 || partRoots[i] == null)
+			{
+				return;
+			}
+			if (tintBlock == null)
+			{
+				tintBlock = new MaterialPropertyBlock();
+				emptyBlock = new MaterialPropertyBlock();
+			}
+			bool on = p != null && p.tintBody;
+			if (on)
+			{
+				tintBlock.Clear();
+				tintBlock.SetColor("_BaseColor", p.bodyTint);
+				tintBlock.SetColor("_Color", p.bodyTint);
+			}
+			Transform root = partRoots[i].transform;
+			Transform kit = shapeRoots[i] != null ? shapeRoots[i].transform : null;
+			foreach (MatSlot sl in Slots)
+			{
+				if (sl.renderer == null || !(sl.renderer.transform.IsChildOf(root) || (kit != null && sl.renderer.transform.IsChildOf(kit))) || !Tintable(sl.name))
+				{
+					continue;
+				}
+				sl.renderer.SetPropertyBlock(on ? tintBlock : emptyBlock, sl.index);
+			}
+		}
+
+		private static bool Tintable(string slotName)
+		{
+			if (string.IsNullOrEmpty(slotName))
+			{
+				return false;
+			}
+			string[] skip = { "Bulb", "Neon", "Andon", "Mural", "Glass", "Lens", "Lamp", "Light", "Rubber", "Tire" };
+			foreach (string k in skip)
+			{
+				if (slotName.IndexOf(k, StringComparison.OrdinalIgnoreCase) >= 0)
+				{
+					return false;
+				}
+			}
+			return true;
+		}
+
 		private void SetBodyWidth(float width)
 		{
-			bodyCollider.center = new Vector3(0f, 2.0249999f, 0f);
-			bodyCollider.size = new Vector3(width, 3.1499999f, 10f);
+			bodyCollider.center = new Vector3(0f, 2.0249999f, -ExtendM * 0.5f);
+			bodyCollider.size = new Vector3(width, 3.1499999f, 10f + ExtendM);
 		}
 
 		private void ApplySuspension()

@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7072c127b4edb439be0ec7fc12410e, type: 3}
+  m_Name: Engine_SuperEco
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.EnginePart
+  displayName: "\u8D85\u7701\u71C3\u8CBB\u30C1\u30E5\u30FC\u30F3"
+  category: 4
+  price: 120000
+  sortOrder: 7
+  merit: "\u71C3\u6599\u306E\u6E1B\u308A\u304C\u5927\u304D\u304F\u6E1B\u308B\u3002\u9577\u8DDD\u96E2\u5411\u304D"
+  demerit: "\u9045\u304F\u306A\u308A\u3001\u52A0\u901F\u3082\u304B\u306A\u308A\u843D\u3061\u308B"
+  stats:
+    speedKmh: -15
+    powerPercent: -18
+    handling: 0
+    massKg: 20
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: 40
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  soundPitch: 0.88
+  soundVolume: 0.75

@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7a42ff4cb358f84381e63cd399e4761, type: 3}
+  m_Name: Light_RoofLamps
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.LightPart
+  displayName: "\u5C4B\u6839\u306E\u706F\u4F53"
+  category: 2
+  price: 110000
+  sortOrder: 11
+  merit: "\u8377\u53F0\u306E\u5C4B\u6839\u306E\u524D\u306B\u3001\u5927\u304D\u306A\u706F\u4F53\u304C6\u3064\u4E26\u3076"
+  demerit: "\u4FDD\u5B89\u30B3\u30B9\u30C8\u304C\u304B\u304B\u308A\u3001\u71C3\u8CBB\u304C\u60AA\u304F\u306A\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 160
+    looks: 30
+    tankLiters: 0
+    fuelEconomyPercent: -6
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 4000
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 50
+  headlightIntensity: 100
+  headlightRange: 120
+  bulbGlow: 1.2
+  glowLight: 1.3

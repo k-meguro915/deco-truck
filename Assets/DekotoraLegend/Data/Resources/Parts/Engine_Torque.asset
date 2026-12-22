@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7072c127b4edb439be0ec7fc12410e, type: 3}
+  m_Name: Engine_Torque
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.EnginePart
+  displayName: "\u30C8\u30EB\u30AF\u91CD\u8996\u30C1\u30E5\u30FC\u30F3"
+  category: 4
+  price: 90000
+  sortOrder: 4
+  merit: "\u91CD\u3044\u8377\u7269\u3067\u3082\u5742\u3084\u767A\u9032\u304C\u697D"
+  demerit: "\u6700\u9AD8\u901F\u5EA6\u306F\u5909\u308F\u3089\u306A\u3044\u3002\u71C3\u6599\u306E\u6E1B\u308A\u304C\u65E9\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 30
+    handling: 0
+    massKg: 50
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: -10
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  soundPitch: 0.95
+  soundVolume: 1.2

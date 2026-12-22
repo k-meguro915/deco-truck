@@ -30,6 +30,9 @@ namespace DekotoraLegend
 
         public TruckLook Current { get { return look; } }
 
+        /// <summary>行灯と荷台の絵を描く SignPainter（トラックを作り直すときに一緒に片付ける）。</summary>
+        public SignPainter Painter { get { return painter; } }
+
         /// <summary>電飾の球の材質（アンバー・赤・青）。DecoLightShow が点灯パターンと故障を渡す。</summary>
         public Material[] BulbMaterials { get { EnsureBase(); return new[] { bulbAmber, bulbRed, bulbBlue }; } }
 
@@ -320,8 +323,10 @@ namespace DekotoraLegend
                 List<Matrix4x4> m = new List<Matrix4x4>();
                 float[] ys = marker.rows <= 1 ? new[] { 1.72f } : new[] { 1.72f, 3.72f };
                 float step = Mathf.Max(0.15f, marker.spacing);
+                // 荷台の長さ違い（車種）に合わせて、後ろの端を動かす
+                float zBack = truck.MapZ(-4.85f);
                 foreach (float y in ys)
-                    for (float z = -4.85f; z <= 2.951f; z += step)
+                    for (float z = zBack; z <= 2.951f; z += step)
                         for (int sx = -1; sx <= 1; sx += 2)
                             m.Add(Matrix4x4.TRS(new Vector3(sx * 1.29f, y, z), Quaternion.identity, Vector3.one * 0.095f));
                 Material bm = marker.color == MarkerPart.BulbColor.Red ? bulbRed : marker.color == MarkerPart.BulbColor.Blue ? bulbBlue : bulbAmber;
@@ -358,8 +363,8 @@ namespace DekotoraLegend
                             : Cached("flap" + ColorUtility.ToHtmlStringRGB(flap.color), () => Prim.Mat(flap.color, 0f, 0f, 0.5f));
                 for (int sx = -1; sx <= 1; sx += 2)
                 {
-                    Prim.Box("Mudflap", partsRoot, new Vector3(sx * 1.03f, 0.6f, -4.452f), new Vector3(0.64f, 0.72f, 0.02f), fm);
-                    Prim.Box("MudflapEdge", partsRoot, new Vector3(sx * 1.03f, 0.25f, -4.46f), new Vector3(0.66f, 0.05f, 0.025f), chrome);
+                    Prim.Box("Mudflap", partsRoot, new Vector3(sx * 1.03f, 0.6f, truck.MapZ(-4.452f)), new Vector3(0.64f, 0.72f, 0.02f), fm);
+                    Prim.Box("MudflapEdge", partsRoot, new Vector3(sx * 1.03f, 0.25f, truck.MapZ(-4.46f)), new Vector3(0.66f, 0.05f, 0.025f), chrome);
                 }
             }
             foreach (Renderer r in partsRoot.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = truck.gameObject.layer;

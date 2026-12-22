@@ -1,5 +1,5 @@
 ﻿// カスタマイズパーツの標準アセットを Resources/Parts に作る（エディタ専用）
-// ・パーツのアセットが1つも無いときは、エディタを開いたときに自動で作る
+// ・標準のパーツ（PartDefaults）のうちアセットが無いものは、エディタを開いたとき（スクリプトを読み直したとき）に自動で作る
 // ・「データツール → 標準アセット → パーツ」で、足りないものだけ作り直せる（既存のアセットは上書きしない）
 using System.IO;
 using DekotoraLegend;
@@ -16,8 +16,21 @@ public static class PartAssetGenerator
         EditorApplication.delayCall += () =>
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
-            if (AssetDatabase.FindAssets("t:" + nameof(CustomPart), new[] { "Assets" }).Length == 0) Generate();
+            // 標準のパーツが増えたら（PartDefaults に足したら）、足りない分だけ自動で作る
+            if (AnyMissing()) Generate();
         };
+    }
+
+    /// <summary>PartDefaults にあって、まだアセットになっていないパーツがあるか。</summary>
+    static bool AnyMissing()
+    {
+        bool missing = false;
+        foreach (CustomPart p in PartDefaults.Create())
+        {
+            if (!File.Exists(Folder + "/" + p.name + ".asset")) missing = true;
+            Object.DestroyImmediate(p);
+        }
+        return missing;
     }
 
     [DekoTool(DekoToolKind.Data, "標準アセット", "パーツ", 10, "足りないパーツのアセットだけ作る（あるものは上書きしない）")]

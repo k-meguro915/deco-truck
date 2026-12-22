@@ -493,7 +493,13 @@ namespace DekotoraLegend
             if (!state.Owns(p)) return;
             if (state.IsEquipped(p)) state.Unequip(p.category);
             else state.Equip(p);
-            ShowroomUI.RefreshTruck(truck, state);
+            TruckController shown = ShowroomUI.RefreshTruck(truck, state);
+            if (shown != truck)
+            {
+                // 車種を替えたので、トラックを作り直した
+                truck = shown;
+                ShowroomUI.Retarget(cam, truck);
+            }
             RefreshPartItems();
             RefreshPrep();
             RefreshStatusBar();

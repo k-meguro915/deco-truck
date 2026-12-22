@@ -48,7 +48,7 @@ namespace DekotoraLegend
                 string lastGroup = null;
                 foreach (PartCategory c in categories)
                 {
-                    string group = PartCategories.IsPerformance(c) ? "性能" : "装飾";
+                    string group = c == PartCategory.Chassis ? "車種" : PartCategories.IsPerformance(c) ? "性能" : "装飾";
                     if (group != lastGroup && groupLabelTemplate != null)
                     {
                         Text g = Instantiate(groupLabelTemplate, transform);
@@ -118,6 +118,7 @@ namespace DekotoraLegend
         {
             switch (c)
             {
+                case PartCategory.Chassis: return "車種";
                 case PartCategory.DecoLights: return "ライト・電飾";
                 case PartCategory.FuelTank: return "燃料タンク";
             }

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Chrome_Blue
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u30D6\u30EB\u30FC\u30E1\u30C3\u30AD"
+  category: 1
+  price: 100000
+  sortOrder: 4
+  merit: "\u9752\u304F\u5149\u3063\u3066\u591C\u306B\u6620\u3048\u308B"
+  demerit: "\u91CD\u304F\u306A\u308A\u3001\u52A0\u901F\u30FB\u71C3\u8CBB\u30FB\u30CF\u30F3\u30C9\u30EA\u30F3\u30B0\u304C\u60AA\u304F\u306A\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -5
+    massKg: 600
+    looks: 24
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 1
+  bodyTint: {r: 0.1, g: 0.25, b: 0.75, a: 1}

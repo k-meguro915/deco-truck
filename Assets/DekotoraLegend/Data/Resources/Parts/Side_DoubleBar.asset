@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cfb5cfe57f86eb54e8ad5db3f5fa2465, type: 3}
+  m_Name: Side_DoubleBar
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.CustomPart
+  displayName: "\u4E8C\u6BB5\u30B5\u30A4\u30C9\u30D0\u30F3\u30D1\u30FC"
+  category: 3
+  price: 120000
+  sortOrder: 12
+  merit: "\u8377\u53F0\u306E\u4E0B\u306B\u30E1\u30C3\u30AD\u306E\u30D0\u30FC\u304C2\u6BB5"
+  demerit: "\u8ECA\u5E45\u304C\u5E83\u304C\u308A\u3001\u72ED\u8DEF\u3067\u63A5\u89E6\u3057\u3084\u3059\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: -10
+    massKg: 380
+    looks: 30
+    tankLiters: 0
+    fuelEconomyPercent: 0
+    clearanceM: 0
+    widthM: 0.45
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 71

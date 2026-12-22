@@ -147,7 +147,7 @@ namespace DekotoraLegend
             bt.Mark("遠景のビル（スカイライン）");
             RememberTown();
             bt.Mark("町の地図を覚える");
-            truck = TruckController.Create(transform);
+            truck = TruckController.Create(transform, gm.State.Equipped<TruckTypePart>(PartCategory.Chassis));
             TrafficCar.Player = truck.Body;   // 一般車が、後ろから迫るトラックに道を譲るため
             truck.Incident += ShowToast;
             mirrors = SideMirrors.Create(truck.transform);

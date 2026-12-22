@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7a42ff4cb358f84381e63cd399e4761, type: 3}
+  m_Name: Light_CabPillars
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.LightPart
+  displayName: "\u30AD\u30E3\u30D6\u306E\u7E26\u96FB\u98FE"
+  category: 2
+  price: 80000
+  sortOrder: 14
+  merit: "\u30AD\u30E3\u30D6\u306E\u524D\u306E\u89D2\u306B\u96FB\u7403\u3092\u7E26\u306B\u4E26\u3079\u308B"
+  demerit: "\u4FDD\u5B89\u30B3\u30B9\u30C8\u304C\u304B\u304B\u308B"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 70
+    looks: 25
+    tankLiters: 0
+    fuelEconomyPercent: -4
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 3000
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 53
+  headlightIntensity: 90
+  headlightRange: 110
+  bulbGlow: 1.1
+  glowLight: 1.1

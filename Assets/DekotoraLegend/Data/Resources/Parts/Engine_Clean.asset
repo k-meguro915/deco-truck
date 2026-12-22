@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f7072c127b4edb439be0ec7fc12410e, type: 3}
+  m_Name: Engine_Clean
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.EnginePart
+  displayName: "\u30AF\u30EA\u30FC\u30F3\u30C7\u30A3\u30FC\u30BC\u30EB"
+  category: 4
+  price: 85000
+  sortOrder: 3
+  merit: "\u71C3\u6599\u306E\u6E1B\u308A\u304C\u5C11\u306A\u304F\u3001\u97F3\u3082\u9759\u304B"
+  demerit: "\u901F\u3055\u306F\u307B\u3068\u3093\u3069\u5909\u308F\u3089\u306A\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 5
+    handling: 0
+    massKg: 30
+    looks: 0
+    tankLiters: 0
+    fuelEconomyPercent: 15
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 0
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  soundPitch: 0.96
+  soundVolume: 0.8

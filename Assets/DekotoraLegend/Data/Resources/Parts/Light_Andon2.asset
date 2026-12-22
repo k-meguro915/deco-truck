@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7a42ff4cb358f84381e63cd399e4761, type: 3}
+  m_Name: Light_Andon2
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.LightPart
+  displayName: "\u4E8C\u6BB5\u884C\u706F"
+  category: 2
+  price: 140000
+  sortOrder: 15
+  merit: "\u8377\u53F0\u306E\u4E0A\u306B\u3082\u30461\u3064\u884C\u706F\u3092\u8F09\u305B\u308B"
+  demerit: "\u91CD\u304F\u3001\u4FDD\u5B89\u30B3\u30B9\u30C8\u304C\u9AD8\u3044"
+  stats:
+    speedKmh: 0
+    powerPercent: 0
+    handling: 0
+    massKg: 180
+    looks: 36
+    tankLiters: 0
+    fuelEconomyPercent: -7
+    clearanceM: 0
+    widthM: 0
+    safetyCostPerJob: 5000
+  tintBody: 0
+  bodyTint: {r: 1, g: 1, b: 1, a: 1}
+  shape: 54
+  headlightIntensity: 95
+  headlightRange: 115
+  bulbGlow: 1.3
+  glowLight: 1.4

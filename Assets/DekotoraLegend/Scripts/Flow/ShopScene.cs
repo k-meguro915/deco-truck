@@ -268,7 +268,15 @@ namespace DekotoraLegend
                     + "\n<color=#8ec9ff>買わずに店を出ると元に戻る</color>";
             }
             RefreshStatusBar();
-            ShowroomUI.RefreshTruck(truck, state);
+            TruckController shown = ShowroomUI.RefreshTruck(truck, state);
+            if (shown != truck)
+            {
+                // 車種を替えたので、トラックを作り直した
+                truck = shown;
+                ShowroomUI.Retarget(cam, truck);
+                NightVisuals.AttachTruckProbe(truck.transform);
+                if (env != null) env.truck = truck;
+            }
         }
 
         /// <summary>

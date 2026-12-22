@@ -110,7 +110,7 @@ namespace DekotoraLegend
     }
 
     /// <summary>
-    /// 高速を降りた先の「下道」と、納品先の商店街。
+    /// 高速を降りた先の「下道」と、納品先の商店街（夜街道商店街は ShotengaiKit の昭和の路面商店街）。
     ///
     ///   出口ランプの下 → 北へ（I1：T字路、信号）→ I2（信号）を左折して西へ
     ///   → I3・I4（信号）→ I5（信号）を右折して北へ → 夜街道商店街のアーチ
@@ -249,6 +249,8 @@ namespace DekotoraLegend
 
             // ---- 道路（交差点と交差点の間）----
             // (始点, 終点) はどちらも道路の中心。左右の建物を並べるかどうかも指定する
+            // 夜街道商店街の通り（I5 から北の I6 まで）。昭和の路面商店街にする
+            Street shopStreet = new Street(new Vector3(XB, 0f, ZW + I5.half), new Vector3(XB, 0f, Z6 - I6.half), true, true, 0f);
             List<Street> streets = new List<Street>
             {
                 new Street(new Vector3(XA, 0f, StartZ), new Vector3(XA, 0f, Z1 - I1.half), true, true, 9f),
@@ -264,7 +266,7 @@ namespace DekotoraLegend
                 new Street(new Vector3(-13.7f, 0f, ZW + I4.half), new Vector3(-13.7f, 0f, 2805f), true, true, 0f),
                 new Street(new Vector3(-13.7f, 0f, ZW - I4.half), new Vector3(-13.7f, 0f, 2635f), true, true, 0f),
                 new Street(new Vector3(XB, 0f, ZW - I5.half), new Vector3(XB, 0f, 2635f), true, true, 0f),
-                new Street(new Vector3(XB, 0f, ZW + I5.half), new Vector3(XB, 0f, Z6 - I6.half), true, true, 0f),
+                shopStreet,
                 new Street(new Vector3(XB + I6.half, 0f, Z6), new Vector3(-10f, 0f, Z6), true, true, 0f),
                 // ご当地の届け先へ：漁港（東）と温泉街（西）。建物はそれぞれの町並みとして別に建てる
                 new Street(new Vector3(XA + I1.half, 0f, Z1), new Vector3(PortEndX, 0f, Z1), false, false, 0f),
@@ -295,13 +297,40 @@ namespace DekotoraLegend
             Vector3 endB = new Vector3(XB - 6f, -0.4f, Z6 + I6.half + Walk + 9f);
             BuildingGen.Build(blocks, endB, 90f, 16f, 40f, 34f, 1, true, rng, pal);
             used.Add(new Rect(endB.x - 20f, endB.z - 8f, 40f, 16f));
+            // 夜街道商店街：通りの両側に店（まるかわ商店と交差点・高架にかかる所は外す）。ほかの通りの建物より先に建てる
+            {
+                Vector3 sd = shopStreet.Dir, sa = shopStreet.a;
+                ShotengaiKit.Options so = new ShotengaiKit.Options
+                {
+                    name = "夜街道商店街", roadHalf = RoadHalf, walk = Walk, seed = 1957,
+                    gateStart = false, gateEnd = false,   // 南の入口のアーチと、吊り提灯は BuildShoppingStreet にある
+                    pennants = false, lightEvery = 2,
+                    canPlace = (face, dir, side, w, d) =>
+                    {
+                        Vector3 rgt = Vector3.Cross(Vector3.up, dir).normalized;
+                        Vector3 bc = face + rgt * side * (d * 0.5f);
+                        Rect foot = new Rect(bc.x - d * 0.5f, bc.z - w * 0.5f, d, w);
+                        if (NearJunction(face, js, w * 0.5f + 2f)) return false;
+                        if (CourseBuilder.HitsHighway(bc, Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, d, w)) return false;
+                        foreach (Rect u in used) if (u.Overlaps(foot)) return false;
+                        return true;
+                    },
+                    placed = (face, dir, side, w, d) =>
+                    {
+                        Vector3 rgt = Vector3.Cross(Vector3.up, dir).normalized;
+                        Vector3 bc = face + rgt * side * (d * 0.5f);
+                        used.Add(new Rect(bc.x - d * 0.5f, bc.z - w * 0.5f, d, w));
+                    },
+                };
+                ShotengaiKit.Build(blocks, s => sa + sd * s, s => sd, 0f, shopStreet.Length, so);
+            }
             foreach (Street st in streets)
-                LineBuildings(blocks, st, js, rng, pal, used);
+                if (st != shopStreet) LineBuildings(blocks, st, js, rng, pal, used);
             foreach (Rect u in used) NaviMap.AddBlock(u);
 
             // ---- 街灯（温泉街の通りは提灯にするので除く）----
             foreach (Street st in streets)
-                if (st.b.x > OnsenEndX + 1f) StreetLamps(root, st, steel);
+                if (st.b.x > OnsenEndX + 1f && st != shopStreet) StreetLamps(root, st, steel);   // 商店街はすずらん灯
 
             // ---- 商店街のアーチと納品先 ----
             BuildShoppingStreet(root, steel, shopCenter, res, info);

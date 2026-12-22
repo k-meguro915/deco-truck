@@ -55,6 +55,16 @@ namespace DekotoraLegend
         [Header("ステータスの変化")]
         public PartStatModifiers stats = new PartStatModifiers();
 
+        [Header("車体の部品の色（エアロ・メッキ・サイドだけ）")]
+        [Tooltip("車体に付く部品（エアロ・メッキ・サイド）の色を下の色に変える。オフなら元の色のまま")]
+        public bool tintBody;
+        [Tooltip("部品の色（メッキは金・黒などのメッキの色になる）")]
+        public Color bodyTint = Color.white;
+
+        [Header("車体の部品の形（エアロ・メッキ・電飾・サイドだけ）")]
+        [Tooltip("モデルの部品に足す形。Standard なら足さない（BodyShapeKit で組む）")]
+        public BodyShape shape = BodyShape.Standard;
+
         /// <summary>パーツの ID（アセットのファイル名）。</summary>
         public string Id { get { return name; } }
 
