@@ -150,6 +150,8 @@ public static class SettingsUiBuilder
         Text status = UiFactory.Para("StatusText", win, "選んで決定すると、割り当てを変えられる。", UiFactory.SmallSize, new Color(1f, 0.88f, 0.55f));
         UiFactory.Height(status, 56f);
 
+        UnityEngine.UI.Button check = BuildPadCheckButton(win, kc);
+
         RectTransform buttons = UiFactory.Child("Buttons", win);
         UiFactory.Height(buttons, 60f);
         RowLayout(buttons, 0f).spacing = 20f;
@@ -166,11 +168,20 @@ public static class SettingsUiBuilder
         UiFactory.SetRef(so, "rowTemplate", rowView);
         UiFactory.SetRef(so, "scroll", scroll);
         UiFactory.SetRef(so, "statusText", status);
+        UiFactory.SetRef(so, "padCheckButton", check);
         UiFactory.SetRef(so, "resetButton", reset);
         UiFactory.SetRef(so, "backButton", back);
         UiFactory.SetRef(so, "returnTo", open);
         so.ApplyModifiedPropertiesWithoutUndo();
         root.gameObject.SetActive(false);
+    }
+
+    /// <summary>「ボタンの位置合わせ」のボタン（機種によって右側の 4 つのボタンの位置がずれるときに使う）。</summary>
+    static UnityEngine.UI.Button BuildPadCheckButton(Transform win, KeyConfigPanel kc)
+    {
+        UnityEngine.UI.Button b = UiFactory.Button("PadCheckButton", win, "ゲームパッドのボタンの位置が違うとき（位置合わせ）", 52f, 24);
+        UnityEventTools.AddPersistentListener(b.onClick, kc.BeginPadCheck);
+        return b;
     }
 
     static UnityEngine.UI.HorizontalLayoutGroup RowLayout(RectTransform rt, float pad)
@@ -186,13 +197,27 @@ public static class SettingsUiBuilder
         return h;
     }
 
-    /// <summary>前に作った設定画面のプレハブに、操作の割り当て（キーコンフィグ）が無ければ足す（ほかの所はそのまま）。</summary>
+    /// <summary>前に作った設定画面のプレハブに、操作の割り当て（キーコンフィグ）・ボタンの位置合わせが無ければ足す（ほかの所はそのまま）。</summary>
     static void AddMissingKeyConfig()
     {
         GameObject root = PrefabUtility.LoadPrefabContents(PrefabPath);
         try
         {
-            if (root.GetComponentInChildren<KeyConfigPanel>(true) != null) return;
+            KeyConfigPanel kc = root.GetComponentInChildren<KeyConfigPanel>(true);
+            if (kc != null)
+            {
+                SerializedObject so = new SerializedObject(kc);
+                Transform win = kc.transform.Find("Window");
+                if (win == null || so.FindProperty("padCheckButton").objectReferenceValue != null) return;
+                UnityEngine.UI.Button check = BuildPadCheckButton(win, kc);
+                Transform buttons = win.Find("Buttons");
+                if (buttons != null) check.transform.SetSiblingIndex(buttons.GetSiblingIndex());
+                UiFactory.SetRef(so, "padCheckButton", check);
+                so.ApplyModifiedPropertiesWithoutUndo();
+                PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
+                Debug.Log("[SettingsUiBuilder] 操作の割り当ての画面に、ゲームパッドのボタンの位置合わせを足しました。");
+                return;
+            }
             Transform window = root.transform.Find("Window");
             if (window == null) return;
             BuildKeyConfig(root.transform, window);
