@@ -713,12 +713,15 @@ public static class DriveSceneBuilder
         SerializedObject so = new SerializedObject(controller);
         SerializedProperty panelProp = so.FindProperty("resultPanel");
         GameObject panel = panelProp != null ? panelProp.objectReferenceValue as GameObject : null;
-        if (panel == null || panel.transform.Find("ResultSheet") != null) return false;
+        if (panel == null) return false;
+        Transform sheet = panel.transform.Find("ResultSheet");
+        if (sheet != null && sheet.Find("Skip") != null) return false;   // 演出の部品まである
+        if (sheet != null) Object.DestroyImmediate(sheet.gameObject);     // 演出の無い前の版は作り直す
         Transform old = panel.transform.Find("ResultBox");
         if (old != null) Object.DestroyImmediate(old.gameObject);
         BuildResultSheet(so, (RectTransform)panel.transform, controller);
         so.ApplyModifiedPropertiesWithoutUndo();
-        Debug.Log("[DriveSceneBuilder] 結果画面を、運送伝票・運転日報のタブの画面に替えました。");
+        Debug.Log("[DriveSceneBuilder] 結果画面を、運送伝票・運転日報のタブ（演出つき）の画面に替えました。");
         return true;
     }
 
@@ -744,6 +747,15 @@ public static class DriveSceneBuilder
             t.resizeTextMaxSize = size;
         }
         return t;
+    }
+
+    /// <summary>見た目の位置を変えずに、軸（拡大・回転の中心）を動かす。</summary>
+    static void Pivot(RectTransform rt, float px, float py)
+    {
+        Vector2 size = rt.sizeDelta;
+        Vector2 delta = new Vector2((px - rt.pivot.x) * size.x, (py - rt.pivot.y) * size.y);
+        rt.pivot = new Vector2(px, py);
+        rt.anchoredPosition += delta;
     }
 
     static UnityEngine.UI.Image Circle(Transform parent, string name, float x, float y, float size, Color c)
@@ -784,6 +796,18 @@ public static class DriveSceneBuilder
         UnityEngine.UI.Button back = UiFactory.Button("BackButton", root, "車庫へ戻る", 72f, 32);
         Place((RectTransform)back.transform, 450f, 924f, 300f, 72f);
         UnityEventTools.AddPersistentListener(back.onClick, controller.BackToGarage);
+        view.backButton = back;
+
+        // 演出の間だけ出る、画面全体の透明なボタン（押すと演出を飛ばす）
+        RectTransform skipRt = UiFactory.Child("Skip", root);
+        Place(skipRt, -600f, -200f, 2400f, 1400f);
+        UiFactory.Fill(skipRt, new Color(0f, 0f, 0f, 0f)).raycastTarget = true;
+        UnityEngine.UI.Button skip = skipRt.gameObject.AddComponent<UnityEngine.UI.Button>();
+        skip.transition = UnityEngine.UI.Selectable.Transition.None;
+        skip.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+        UnityEventTools.AddPersistentListener(skip.onClick, view.Skip);
+        skipRt.gameObject.SetActive(false);
+        view.skipButton = skip;
 
         UiFactory.SetRef(so, "resultSheet", view);
         UiFactory.SetRef(so, "resultBackButton", back);
@@ -824,8 +848,10 @@ public static class DriveSceneBuilder
             Box(row, "Dots", 0f, 42f, 530f, 1f, dots);
             view.feeRows[i] = r;
         }
+        view.totalFlash = Box(slip, "TotalFlash", 34f, 562f, 542f, 76f, new Color(1f, 0.84f, 0.35f, 0f), true);
         SheetText(slip, "TotalLabel", "収益", 40f, 566f, 200f, 70f, 28, ink, TextAnchor.MiddleLeft, true);
         view.slipTotal = SheetText(slip, "TotalText", "+¥47,640", 220f, 562f, 350f, 76f, 52, ink, TextAnchor.MiddleRight, true);
+        Pivot(view.slipTotal.rectTransform, 1f, 0.5f);
         Box(slip, "TotalRule1", 40f, 640f, 530f, 3f, ink);
         Box(slip, "TotalRule2", 40f, 647f, 530f, 3f, ink);
         view.slipMoney = SheetText(slip, "MoneyText", "所持金　¥312,400", 40f, 664f, 530f, 34f, 22, brown);
@@ -840,24 +866,47 @@ public static class DriveSceneBuilder
             ResultSheetView.PairRow r = new ResultSheetView.PairRow { root = row.gameObject };
             r.left = SheetText(row, "Label", "所要時間 7:42 ／ 納期 9:00", 0f, 0f, 380f, 42f, 22, ink, TextAnchor.MiddleLeft, false, true);
             r.right = SheetText(row, "Value", "間に合った", 330f, 0f, 200f, 42f, 23, ink, TextAnchor.MiddleRight, true);
+            Pivot(r.right.rectTransform, 1f, 0.5f);
             view.recordRows[i] = r;
         }
-        SheetText(slip, "NoteCaption", "特記事項", 630f, 336f, 400f, 30f, 20, brown);
+        // 信頼の棒（下地・増えた分・前からの分。幅は ResultSheetView が入れる）
+        view.trustBack = Box(slip, "TrustBar", 630f, 326f, 530f, 10f, Hex("#ddd2b8"), true).rectTransform;
+        view.trustGain = Box(view.trustBack, "Gain", 0f, 0f, 0f, 10f, Hex("#6cc3ff"), true).rectTransform;
+        view.trustFill = Box(view.trustBack, "Fill", 0f, 0f, 0f, 10f, Hex("#3f8fd0"), true).rectTransform;
+        SheetText(slip, "NoteCaption", "特記事項", 630f, 344f, 400f, 30f, 20, brown);
         const int noteCount = 6;
         view.noteTexts = new Text[noteCount];
         for (int i = 0; i < noteCount; i++)
-            view.noteTexts[i] = SheetText(slip, "Note" + (i + 1), "・運転マナー 良好（信頼 +2・評判 +1）", 630f, 372f + i * 40f, 530f, 38f, 21, ink, TextAnchor.MiddleLeft, false, true);
+            view.noteTexts[i] = SheetText(slip, "Note" + (i + 1), "・運転マナー 良好（信頼 +2・評判 +1）", 630f, 378f + i * 39f, 530f, 37f, 21, ink, TextAnchor.MiddleLeft, false, true);
         view.slipVehicle = SheetText(slip, "VehicleText", "車両　損傷 14%・燃料 22.4L・疲労 38%", 630f, 626f, 320f, 34f, 20, brown, TextAnchor.MiddleLeft, false, true);
 
         // ---- ハンコ（朱の丸に、紙の色の丸を重ねて輪にする）----
+        // 朱の点（ハンコを押したときに飛ぶ）
+        RectTransform inkDots = UiFactory.Child("InkDots", slip);
+        Place(inkDots, 940f, 635f, 200f, 200f);
+        Color shu = new Color(0.78f, 0.2f, 0.12f, 0.85f);
+        Circle(inkDots, "Dot1", 4f, 40f, 12f, shu);
+        Circle(inkDots, "Dot2", 186f, 28f, 8f, shu);
+        Circle(inkDots, "Dot3", 172f, 178f, 14f, shu);
+        Circle(inkDots, "Dot4", 22f, 184f, 7f, shu);
+        Circle(inkDots, "Dot5", 100f, 0f, 6f, shu);
+        inkDots.gameObject.SetActive(false);
+        view.inkDots = inkDots.gameObject;
+
         RectTransform stamp = UiFactory.Child("Stamp", slip);
         Place(stamp, 955f, 650f, 170f, 170f);
+        Pivot(stamp, 0.5f, 0.5f);   // 真ん中を軸に、大きく出て縮む
         stamp.localEulerAngles = new Vector3(0f, 0f, 14f);
-        Color shu = new Color(0.78f, 0.2f, 0.12f, 0.85f);
-        Circle(stamp, "Ring", 0f, 0f, 170f, shu);
-        Circle(stamp, "Inner", 9f, 9f, 152f, paper);
+        view.stampRing = Circle(stamp, "Ring", 0f, 0f, 170f, shu);
+        view.stampInner = Circle(stamp, "Inner", 9f, 9f, 152f, paper);
         view.stampText = SheetText(stamp, "StampText", "納品", 0f, 0f, 170f, 170f, 54, shu, TextAnchor.MiddleCenter, true);
         view.stamp = stamp.gameObject;
+
+        // 失敗のときに紙を暗くする
+        RectTransform shade = UiFactory.Child("FailShade", slip);
+        UiFactory.Stretch(shade);
+        view.failShade = UiFactory.Fill(shade, new Color(0f, 0f, 0f, 0f), true);
+        shade.SetSiblingIndex(stamp.GetSiblingIndex());   // ハンコの下
     }
 
     /// <summary>運転日報：その便であったことを 1 行ずつ（丸い印・出来事・結果）。下に収益と信頼・車両。</summary>
@@ -870,31 +919,44 @@ public static class DriveSceneBuilder
         view.log = log.gameObject;
 
         view.logTitle = SheetText(log, "TitleText", "納品完了", 36f, 18f, 300f, 60f, 40, Hex("#66ff99"), TextAnchor.MiddleLeft, true);
+        Pivot(view.logTitle.rectTransform, 0f, 0.5f);
         view.logJob = SheetText(log, "JobText", "商店街へ野菜配送　／　東京", 300f, 28f, 860f, 44f, 24, gray, TextAnchor.MiddleLeft, false, true);
 
         const int rowCount = 10;
         view.logRows = new ResultSheetView.LogRow[rowCount];
+        view.logClips = new UnityEngine.UI.RectMask2D[rowCount];
         for (int i = 0; i < rowCount; i++)
         {
             RectTransform row = UiFactory.Child("Row" + (i + 1), log);
             Place(row, 36f, 90f + i * 57f, 1128f, 57f);
             ResultSheetView.LogRow r = new ResultSheetView.LogRow { root = row.gameObject };
             r.markBack = Circle(row, "MarkBack", 0f, 8f, 42f, Hex("#1f3a2a"));
+            Pivot(r.markBack.rectTransform, 0.5f, 0.5f);
             r.mark = SheetText(row, "Mark", "時", 0f, 8f, 42f, 42f, 22, Hex("#66ff99"), TextAnchor.MiddleCenter, true);
-            r.text = SheetText(row, "Text", "7:42 で着いた（納期 9:00）", 60f, 0f, 760f, 56f, 25, Color.white, TextAnchor.MiddleLeft, false, true);
+            Pivot(r.mark.rectTransform, 0.5f, 0.5f);
+            // 文字は左から書かれていくように、枠（RectMask2D）の中に置く
+            RectTransform clip = UiFactory.Child("TextClip", row);
+            Place(clip, 60f, 0f, 760f, 56f);
+            view.logClips[i] = clip.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+            r.text = SheetText(clip, "Text", "7:42 で着いた（納期 9:00）", 0f, 0f, 760f, 56f, 25, Color.white, TextAnchor.MiddleLeft, false, true);
             r.result = SheetText(row, "Result", "間に合った", 830f, 0f, 298f, 56f, 23, Hex("#66ff99"), TextAnchor.MiddleRight, true, true);
             Box(row, "Line", 0f, 56f, 1128f, 1f, Hex("#222838"));
             view.logRows[i] = r;
         }
 
-        Box(log, "MoneyCard", 36f, 674f, 700f, 140f, card, true);
-        view.logFormula = SheetText(log, "FormulaText", "報酬 ¥48,000 ＋ 看板車両ボーナス ¥4,800 − 引かれた分 ¥5,160", 56f, 686f, 660f, 32f, 19, dim, TextAnchor.MiddleLeft, false, true);
-        SheetText(log, "TotalLabel", "収益", 56f, 724f, 80f, 74f, 24, Color.white);
-        view.logTotal = SheetText(log, "TotalText", "+¥47,640", 130f, 720f, 340f, 80f, 50, Hex("#ffd75a"), TextAnchor.MiddleLeft, true);
-        view.logMoney = SheetText(log, "MoneyText", "所持金　¥312,400", 470f, 736f, 250f, 50f, 20, gray, TextAnchor.MiddleRight, false, true);
-        Box(log, "TrustCard", 756f, 674f, 408f, 140f, card, true);
-        view.logTrust = SheetText(log, "TrustText", "東京の信頼 +8　評判 +2", 776f, 694f, 370f, 44f, 23, Color.white, TextAnchor.MiddleLeft, false, true);
-        view.logVehicle = SheetText(log, "VehicleText", "損傷 14%・燃料 22.4L・疲労 38%", 776f, 748f, 370f, 40f, 20, dim, TextAnchor.MiddleLeft, false, true);
+        // 下のまとまり（収益・信頼）。演出でまとめてせり上げる
+        RectTransform bottom = UiFactory.Child("Bottom", log);
+        UiFactory.Stretch(bottom);
+        view.logBottom = bottom;
+        Box(bottom, "MoneyCard", 36f, 674f, 700f, 140f, card, true);
+        view.logFormula = SheetText(bottom, "FormulaText", "報酬 ¥48,000 ＋ 看板車両ボーナス ¥4,800 − 引かれた分 ¥5,160", 56f, 686f, 660f, 32f, 19, dim, TextAnchor.MiddleLeft, false, true);
+        SheetText(bottom, "TotalLabel", "収益", 56f, 724f, 80f, 74f, 24, Color.white);
+        view.logTotal = SheetText(bottom, "TotalText", "+¥47,640", 130f, 720f, 340f, 80f, 50, Hex("#ffd75a"), TextAnchor.MiddleLeft, true);
+        Pivot(view.logTotal.rectTransform, 0f, 0.5f);
+        view.logMoney = SheetText(bottom, "MoneyText", "所持金　¥312,400", 470f, 736f, 250f, 50f, 20, gray, TextAnchor.MiddleRight, false, true);
+        Box(bottom, "TrustCard", 756f, 674f, 408f, 140f, card, true);
+        view.logTrust = SheetText(bottom, "TrustText", "東京の信頼 +8　評判 +2", 776f, 694f, 370f, 44f, 23, Color.white, TextAnchor.MiddleLeft, false, true);
+        view.logVehicle = SheetText(bottom, "VehicleText", "損傷 14%・燃料 22.4L・疲労 38%", 776f, 748f, 370f, 40f, 20, dim, TextAnchor.MiddleLeft, false, true);
         log.gameObject.SetActive(false);
     }
 

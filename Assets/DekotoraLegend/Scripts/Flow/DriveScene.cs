@@ -753,8 +753,7 @@ namespace DekotoraLegend
             SetActive(resultPanel, true);
             if (resultSheet != null)
             {
-                resultSheet.Show(result, job, state);
-                Select(resultBackButton);
+                resultSheet.Show(result, job, state);   // 演出の間は飛ばすボタン、終わったら「車庫へ戻る」を選ぶ
                 return;
             }
             SetText(resultTitleText, result.delivered ? "<color=#66ff99>" + result.title + "</color>" : "<color=#ff6655>" + result.title + "</color>");
