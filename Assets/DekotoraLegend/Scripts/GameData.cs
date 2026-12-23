@@ -67,6 +67,9 @@ namespace DekotoraLegend
         public float timeLimitSec;     // 納期
         public int penalty;            // 荷物が全損したときの違約金
         public int requiredPopularity; // 受注に必要な人気
+        public int requiredTrust;      // 受注に必要な信頼（全エリアの合計）
+        public bool delicate;          // 揺れに弱い（急ブレーキ・急ハンドルでも傷む）
+        public float freshRate;        // 鮮度の落ちる速さ（0 は鮮度なし、1 が標準）
         public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）
         public string areaId = AreaDefaults.Home;   // 依頼のエリアの ID（AreaData。依頼一覧のタブ）
 
@@ -332,6 +335,17 @@ namespace DekotoraLegend
 
         /// <summary>見た目（かっこよさ）：パーツ＋内装の小物。配送実績の評判（fame）は含まない。</summary>
         public int Looks { get { return PartsPopularity + lookPopularity; } }
+
+        /// <summary>鮮度の落ち方の倍率（冷凍装置で小さくなる。何も無ければ 1）。</summary>
+        public float FreshFallMul
+        {
+            get
+            {
+                float m = 1f;
+                foreach (CustomPart p in equipped.Values) m *= Mathf.Clamp01(1f - p.stats.coolPercent / 100f);
+                return m;
+            }
+        }
 
         /// <summary>燃料タンクの容量（大型タンクで増える）。</summary>
         public float TankLiters

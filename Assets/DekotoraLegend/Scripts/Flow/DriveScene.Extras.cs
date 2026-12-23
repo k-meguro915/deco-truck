@@ -101,7 +101,7 @@ namespace DekotoraLegend
         string FreshnessText()
         {
             if (!RoadsideTalk.IsFresh(job)) return "";
-            float f = RoadsideTalk.Freshness(elapsed, job.timeLimitSec);
+            float f = RoadsideTalk.Freshness(job, state, elapsed, job.timeLimitSec);
             return f < 70f ? "　<color=#ff6655>鮮度 " + f.ToString("F0") + "%</color>" : "　鮮度 " + f.ToString("F0") + "%";
         }
 

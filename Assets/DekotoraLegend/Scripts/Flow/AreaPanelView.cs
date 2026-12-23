@@ -93,8 +93,8 @@ namespace DekotoraLegend
                 if (t.mark != null) t.mark.enabled = on;
                 if (t.label != null) t.label.color = on ? tabOnText : tabOffText;
             }
-            if (nameText != null) nameText.text = AreaCatalog.Name(areaId) + "<size=20><color=#a9aec0>  エリア</color></size>";
-            if (countText != null) countText.text = "<color=#a9aec0>依頼</color>  <b>" + cleared + "</b> / " + total;
+            if (nameText != null) nameText.text = AreaCatalog.Name(areaId);
+            if (countText != null) countText.text = "<color=#a9aec0>依頼</color> <size=30><b>" + cleared + "</b></size> <color=#a9aec0>/ " + total + "</color>";
             int trust = s != null ? s.AreaTrust(areaId) : 0;
             int pop = s != null ? s.AreaPopularity(areaId) : 0;
             if (trustText != null) trustText.text = trust.ToString();

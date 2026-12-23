@@ -40,7 +40,15 @@ namespace DekotoraLegend
             GameObject sel = EventSystem.current.currentSelectedGameObject;
             if (sel == last) return;
             last = sel;
-            if (sel != null && sel.transform.IsChildOf(scroll.content)) Reveal(scroll, sel.transform as RectTransform);
+            if (sel == null || !sel.transform.IsChildOf(scroll.content)) return;
+            Reveal(scroll, sel.transform as RectTransform);
+            // 依頼一覧の段の頭の行なら、すぐ上の見出しも見せる
+            int i = sel.transform.GetSiblingIndex();
+            if (sel.transform.parent == scroll.content && i > 0)
+            {
+                Transform above = scroll.content.GetChild(i - 1);
+                if (above.GetComponent<JobSectionView>() != null) Reveal(scroll, above as RectTransform);
+            }
         }
 
         /// <summary>rt が scroll の見える範囲に入るよう、縦にずらす。</summary>

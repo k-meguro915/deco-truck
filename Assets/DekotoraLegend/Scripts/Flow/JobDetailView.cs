@@ -85,7 +85,7 @@ namespace DekotoraLegend
             if (fragilityText != null) fragilityText.text = FlowUI.Fragility(j.fragility);
             if (timeText != null) timeText.text = FlowUI.Time(j.timeLimitSec);
             if (penaltyText != null) penaltyText.text = FlowUI.Yen(j.penalty) + (compact ? "" : "<size=18><color=#ccd1e0>（荷物が全部だめになったとき）</color></size>");
-            if (descriptionText != null) descriptionText.text = j.description;
+            if (descriptionText != null) descriptionText.text = CargoNote(j, s) + j.description;
             if (rewardText != null) rewardText.text = FlowUI.Yen(j.reward);
 
             if (acceptButton != null) acceptButton.gameObject.SetActive(!locked);
@@ -93,6 +93,18 @@ namespace DekotoraLegend
             JobGenerator.Lock l = JobGenerator.LockOf(j, s);
             if (lockedText != null) lockedText.text = locked ? l.detail : "";
             if (lockFill != null) lockFill.anchorMax = new Vector2(l.progress, 1f);
+        }
+
+        /// <summary>荷物のくせ（揺れに弱い・鮮度が落ちる）と、冷凍装置が効いているか。無ければ空。</summary>
+        static string CargoNote(JobDef j, PlayerState s)
+        {
+            string t = "";
+            if (j.delicate) t += "<color=#ffb030>揺れに弱い：急ブレーキ・急ハンドルでも傷む</color>\n";
+            if (RoadsideTalk.IsFresh(j))
+                t += s != null && s.FreshFallMul < 1f
+                    ? "<color=#7fd8ff>鮮度が落ちる：冷凍装置で抑えられる</color>\n"
+                    : "<color=#ffb030>" + (j.freshRate > 1f ? "鮮度が早く落ちる" : "鮮度が落ちる") + "：冷凍装置があると有利</color>\n";
+            return t;
         }
 
         /// <summary>長距離便の難度★（難所 JCT と、またぐ車線の数。JctDifficulty）。</summary>

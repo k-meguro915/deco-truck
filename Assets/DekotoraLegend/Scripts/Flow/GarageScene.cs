@@ -55,6 +55,8 @@ namespace DekotoraLegend
         [SerializeField] JobItemView jobItemPrefab;
         [Tooltip("B案：左の一覧の1行と、右の詳細（両方あるときはこちらを使い、無ければ jobItemPrefab の札で並べる）")]
         [SerializeField] JobRowView jobRowPrefab;
+        [Tooltip("依頼一覧の段の見出し（無ければ、段に分けずに並べる）")]
+        [SerializeField] JobSectionView jobSectionPrefab;
         [SerializeField] JobDetailView jobDetail;
         [Tooltip("依頼を決定したときに地図の上に開く詳細の枠。無い前の版の画面では、詳細はいつも出ている")]
         [SerializeField] JobPanelView jobPanel;
@@ -400,8 +402,22 @@ namespace DekotoraLegend
             jobRows.Clear();
             pickedRow = null;
             JobRowView first = null;
+            // 段（腕を見込んだ依頼・魅せる指名・いつもの便）に分け、段の頭に見出しを置く
+            Dictionary<JobDef, JobTraits.Section> heads = new Dictionary<JobDef, JobTraits.Section>();
+            if (jobSectionPrefab != null)
+            {
+                List<JobDef> sorted = new List<JobDef>();
+                foreach (JobTraits.Section sec in JobTraits.Sections(board, state))
+                {
+                    heads[sec.jobs[0]] = sec;
+                    sorted.AddRange(sec.jobs);
+                }
+                board = sorted;
+            }
             foreach (JobDef j in board)
             {
+                JobTraits.Section head;
+                if (heads.TryGetValue(j, out head)) Instantiate(jobSectionPrefab, jobList).Show(head);
                 bool locked = JobGenerator.IsLocked(j, state);
                 JobRowView r = Instantiate(jobRowPrefab, jobList);
                 r.Show(j, state, locked);

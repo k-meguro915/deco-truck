@@ -28,6 +28,9 @@ MonoBehaviour:
   penalty: 54000
   cargoKg: 3900
   fragility: 1.4
+  delicate: 0
+  freshRate: 0
   timeLimitSec: 661
   requiredPopularity: 0
+  requiredTrust: 0
   available: 1

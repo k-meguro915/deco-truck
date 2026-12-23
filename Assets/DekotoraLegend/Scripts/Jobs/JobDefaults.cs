@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DekotoraLegend
 {
     /// <summary>
-    /// 標準の依頼（町の5件）。エディタでは Resources/Jobs にアセットとして書き出し（JobAssetGenerator）、
+    /// 標準の依頼（町の7件）。エディタでは Resources/Jobs にアセットとして書き出し（JobAssetGenerator）、
     /// 以後はアセットをインスペクターで直す。アセットが無いときだけ、ゲーム中にもここから作る。
     /// </summary>
     public static class JobDefaults
@@ -27,10 +27,19 @@ namespace DekotoraLegend
             Make(l, "Onsen_Festival", 4, "祭りの提灯とガラス細工", "提灯・ガラス細工", Destination.Onsen,
                 "温泉街の湯けむり祭りの実行委員会からの指名。看板になる車にだけ声がかかる。荷物はとても壊れやすい。",
                 90000, 60000, 1500f, 2.2f, 345f, 40);
+            // ---- 信頼で開く難しい依頼 ----
+            JobData clinic = Make(l, "Town_Precision", 5, "診療所の検査機器便", "精密機器", Destination.Shotengai,
+                "商店街の診療所へ、新しい検査機器を届ける。腕を見込んでの頼み。早めのブレーキで、なめらかに。",
+                70000, 60000, 1200f, 2.4f, 340f, 0);
+            clinic.requiredTrust = 20; clinic.delicate = true;
+            JobData live = Make(l, "Onsen_LiveSeafood", 6, "旅館の活け造り便", "活きのいい海鮮", Destination.Onsen,
+                "温泉街の旅館へ、今夜の宴会に出す海鮮を届ける。時間との勝負。",
+                95000, 50000, 2600f, 1.0f, 320f, 0);
+            live.requiredTrust = 35; live.freshRate = 2f;
             return l;
         }
 
-        static void Make(List<JobData> l, string id, int order, string name, string cargo, Destination dest, string desc,
+        static JobData Make(List<JobData> l, string id, int order, string name, string cargo, Destination dest, string desc,
             int reward, int penalty, float kg, float fragility, float timeSec, int popularity)
         {
             JobData j = ScriptableObject.CreateInstance<JobData>();
@@ -47,6 +56,7 @@ namespace DekotoraLegend
             j.timeLimitSec = timeSec;
             j.requiredPopularity = popularity;
             l.Add(j);
+            return j;
         }
     }
 }

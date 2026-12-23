@@ -87,6 +87,10 @@ public static partial class JobCsvTool
                 float fragility = Float(get("fragility"), 1f, "fragility", bad);
                 float timeSec = autoTime ? (hc != null ? hc.timeSec : 0f) : Float(get("time_limit_sec"), 300f, "time_limit_sec", bad);
                 int popularity = Int(get("required_popularity"), 0, "required_popularity", bad);
+                int trust = Int(get("required_trust"), 0, "required_trust", bad);
+                bool delicate = Bool(get("delicate"), false, "delicate", bad);
+                float freshRate = Float(get("fresh_rate"), 0f, "fresh_rate", bad);
+                if (freshRate < 0f || freshRate > 4f) bad.Add("fresh_rate は 0〜4");
                 int order = Int(get("sort_order"), 0, "sort_order", bad);
                 bool available = Bool(get("available"), true, "available", bad);
                 if (fragility < 0.1f || fragility > 4f) bad.Add("fragility は 0.1〜4");
@@ -123,6 +127,10 @@ public static partial class JobCsvTool
                 j.fragility = fragility;
                 j.timeLimitSec = timeSec;
                 j.requiredPopularity = popularity;
+                // 列が無い前の版の CSV なら、アセットの今の値のまま
+                if (col.ContainsKey("required_trust")) j.requiredTrust = trust;
+                if (col.ContainsKey("delicate")) j.delicate = delicate;
+                if (col.ContainsKey("fresh_rate")) j.freshRate = freshRate;
                 j.sortOrder = order;
                 j.available = available;
                 EditorUtility.SetDirty(j);
@@ -173,7 +181,8 @@ public static partial class JobCsvTool
                 j.Id, j.displayName, j.cargoName, j.areaId, j.DestinationId, j.originIc,
                 j.autoReward ? "auto" : j.reward.ToString(ci), j.autoPenalty ? "auto" : j.penalty.ToString(ci),
                 j.cargoKg.ToString(ci), j.fragility.ToString(ci),
-                j.autoTimeLimit ? "auto" : j.timeLimitSec.ToString(ci), j.requiredPopularity.ToString(ci), j.sortOrder.ToString(ci),
+                j.autoTimeLimit ? "auto" : j.timeLimitSec.ToString(ci), j.requiredPopularity.ToString(ci),
+                j.requiredTrust.ToString(ci), j.delicate ? "TRUE" : "FALSE", j.freshRate.ToString(ci), j.sortOrder.ToString(ci),
                 j.available ? "TRUE" : "FALSE", j.description,
             };
             for (int i = 0; i < v.Length; i++) v[i] = Quote(v[i]);

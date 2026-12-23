@@ -20,7 +20,7 @@ public static partial class JobCsvTool
     static readonly string[] Columns =
     {
         "id", "name", "cargo", "area", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg", "fragility",
-        "time_limit_sec", "required_popularity", "sort_order", "available", "description",
+        "time_limit_sec", "required_popularity", "required_trust", "delicate", "fresh_rate", "sort_order", "available", "description",
     };
     static readonly string[] Required = { "id", "name", "destination_id" };
 

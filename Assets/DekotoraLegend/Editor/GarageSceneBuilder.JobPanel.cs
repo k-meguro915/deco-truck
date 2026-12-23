@@ -26,7 +26,7 @@ public static partial class GarageSceneBuilder
         try
         {
             JobRowView v = root.GetComponent<JobRowView>();
-            if (v == null || v.titleText == null || v.titleText.fontSize >= 30) return false;
+            if (v == null || v.titleText == null || v.titleText.fontSize >= 30 || v.cargoIcon != null) return false;
             UiFactory.Height(root.transform, RowHeight);
             ((RectTransform)root.transform).sizeDelta = new Vector2(((RectTransform)root.transform).sizeDelta.x, RowHeight);
             Vector2 top0 = new Vector2(0f, 1f), top1 = new Vector2(1f, 1f);

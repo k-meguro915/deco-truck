@@ -656,7 +656,7 @@ namespace DekotoraLegend
                         moving = truck.SpeedKmh > 1f,
                         resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
                         fresh = RoadsideTalk.IsFresh(job),
-                        freshness = RoadsideTalk.Freshness(elapsed, job.timeLimitSec),
+                        freshness = RoadsideTalk.Freshness(job, state, elapsed, job.timeLimitSec),
                     });
                 }
             }

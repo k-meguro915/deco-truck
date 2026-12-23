@@ -62,12 +62,18 @@ namespace DekotoraLegend
         public float cargoKg = 2000f;
         [Tooltip("壊れやすさ（1.0 が標準。大きいほど荷崩れしやすい）")]
         [Range(0.1f, 4f)] public float fragility = 1f;
+        [Tooltip("揺れに弱い（精密機器など）。急ブレーキ・急ハンドルでも荷物が傷む")]
+        public bool delicate = false;
+        [Tooltip("鮮度の落ちる速さ（0 なら鮮度なし。1 が標準、2 なら2倍の速さ）。荷室の冷凍装置で遅くなる")]
+        [Range(0f, 4f)] public float freshRate = 0f;
 
         [Header("条件")]
         [Tooltip("納期（秒）")]
         public float timeLimitSec = 300f;
         [Tooltip("受けるのに必要な人気")]
         public int requiredPopularity = 0;
+        [Tooltip("受けるのに必要な信頼（全エリアの合計）。難しい依頼ほど高くする")]
+        public int requiredTrust = 0;
         [Tooltip("オフにすると一覧に出さない（作りかけの依頼など）")]
         public bool available = true;
 
@@ -97,6 +103,9 @@ namespace DekotoraLegend
                 fragility = fragility,
                 timeLimitSec = timeLimitSec,
                 requiredPopularity = requiredPopularity,
+                requiredTrust = requiredTrust,
+                delicate = delicate,
+                freshRate = freshRate,
             };
             DestinationData d = DestinationCatalog.Get(j.destinationId);
             if (d != null && d.IsHighway && !HighwayJobs.Fill(j, d, originIc))

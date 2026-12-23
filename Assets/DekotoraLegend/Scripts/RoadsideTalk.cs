@@ -65,15 +65,24 @@ namespace DekotoraLegend
             return "";
         }
 
-        /// <summary>鮮魚の鮮度（%）。時間とともに落ち、納期を過ぎると大きく落ちる。</summary>
-        public static float Freshness(float elapsed, float limit)
+        /// <summary>
+        /// 荷物の鮮度（%）。時間とともに落ち、納期を過ぎると大きく落ちる。
+        /// 落ちる速さは依頼ごと（JobDef.freshRate）。荷室の冷凍装置（パーツ）で遅くなる。
+        /// </summary>
+        public static float Freshness(JobDef job, PlayerState state, float elapsed, float limit)
         {
             if (limit <= 0f) return 100f;
-            float f = 100f - 35f * elapsed / limit;
-            if (elapsed > limit) f -= 30f + (elapsed - limit) * 0.3f;
-            return Mathf.Clamp(f, 20f, 100f);
+            float drop = 35f * elapsed / limit;
+            if (elapsed > limit) drop += 30f + (elapsed - limit) * 0.3f;
+            float rate = job != null && job.freshRate > 0f ? job.freshRate : 1f;
+            if (state != null) rate *= state.FreshFallMul;
+            return Mathf.Clamp(100f - drop * rate, 20f, 100f);
         }
 
-        public static bool IsFresh(JobDef job) { return job != null && job.cargoName != null && job.cargoName.Contains("鮮魚"); }
+        /// <summary>鮮度のある荷物か（freshRate の無い前の版のリプレイは、荷物の名前で見る）。</summary>
+        public static bool IsFresh(JobDef job)
+        {
+            return job != null && (job.freshRate > 0f || (job.cargoName != null && job.cargoName.Contains("鮮魚")));
+        }
     }
 }

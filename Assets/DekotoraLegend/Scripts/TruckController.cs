@@ -54,6 +54,15 @@ namespace DekotoraLegend
 
 		public float CargoFragility = 1f;
 
+		/// <summary>揺れに弱い荷物（精密機器など）。急ブレーキ・急ハンドルでも傷む。</summary>
+		public bool CargoDelicate;
+
+		/// <summary>揺れに弱い荷物が傷みはじめる加速度（m/s²。ならした前後・左右の揺れ）。</summary>
+		private const float DelicateAccel = 4f;
+		private Vector3 smoothAccel;
+		private float swayDamage;
+		private float swayQuietTime;
+
 		public bool CargoStrapped;
 
 		public float Clearance = 0.3f;
@@ -1235,6 +1244,9 @@ namespace DekotoraLegend
 			ApplySuspension();
 			CargoIntegrity = 100f;
 			CargoFragility = job?.fragility ?? 1f;
+			CargoDelicate = job != null && job.delicate;
+			smoothAccel = Vector3.zero;
+			swayDamage = 0f;
 			CargoStrapped = strapped;
 			LightPart lightPart = state.Equipped<LightPart>(PartCategory.DecoLights);
 			bool flag = state.IsEquipped(PartCategory.DecoLights);
@@ -1463,6 +1475,7 @@ namespace DekotoraLegend
 					}
 				}
 			}
+			if (CargoDelicate) UpdateCargoSway(linearVelocity, fixedDeltaTime);
 			lastVelocity = linearVelocity;
 			hasLastVelocity = true;
 		}
@@ -1551,6 +1564,32 @@ namespace DekotoraLegend
 				}
 			}
 			UpdateCabin(Time.deltaTime);
+		}
+
+		/// <summary>揺れに弱い荷物：急ブレーキ・急ハンドルの間だけ少しずつ傷む。おさまったら、傷んだ分をまとめて知らせる。</summary>
+		private void UpdateCargoSway(Vector3 velocity, float dt)
+		{
+			if (!hasLastVelocity || Time.time < joltGraceUntil)
+			{
+				smoothAccel = Vector3.zero;
+				return;
+			}
+			Vector3 a = (velocity - lastVelocity) / dt;
+			a.y = 0f;   // 上下の細かい揺れは入れない（段差は BumpZone で傷む）
+			smoothAccel = Vector3.Lerp(smoothAccel, Vector3.ClampMagnitude(a, 12f), 1f - Mathf.Exp(-dt / 0.25f));
+			float over = smoothAccel.magnitude - DelicateAccel;
+			if (over > 0f)
+			{
+				float d = over * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * dt;
+				CargoIntegrity = Mathf.Max(0f, CargoIntegrity - d);
+				swayDamage += d;
+				swayQuietTime = 0f;
+				return;
+			}
+			swayQuietTime += dt;
+			if (swayQuietTime < 0.5f) return;
+			if (swayDamage >= 1f) Raise("急な動きで荷物が揺れた！ 荷物 -" + swayDamage.ToString("F0") + "%");
+			swayDamage = 0f;
 		}
 
 		private void OnCollisionEnter(Collision c)

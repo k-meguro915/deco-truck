@@ -182,17 +182,17 @@ namespace DekotoraLegend
             List<string> add = new List<string>();
             if (r.delivered && RoadsideTalk.IsFresh(job))
             {
-                // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
+                // 鮮度のある荷物は鮮度で値が変わる（100% で満額、20% で 6 割）
                 float late = elapsed - timeLimit;
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
-                float fresh = RoadsideTalk.Freshness(elapsed, timeLimit);
+                float fresh = RoadsideTalk.Freshness(job, state, elapsed, timeLimit);
                 int delta = Mathf.RoundToInt(basePay * (Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f) - 1f));
                 state.money += delta;
                 r.income += delta;
                 add.Add("鮮度　" + fresh.ToString("F0") + "%" + (delta < 0 ? "　<color=#ff6655>" + FlowUI.Yen(delta) + "（鮮度で値下がり）</color>" : "　満額"));
                 if (delta < 0) r.AddFee("fresh", "鮮度で値下がり", delta);
-                r.AddNote("鮮", "鮮魚の鮮度 " + fresh.ToString("F0") + "%", delta < 0 ? FlowUI.Yen(delta) : "満額", delta < 0 ? Bad : Good);
+                r.AddNote("鮮", "荷物の鮮度 " + fresh.ToString("F0") + "%", delta < 0 ? FlowUI.Yen(delta) : "満額", delta < 0 ? Bad : Good);
                 // 先に書いた「収益」の行を、値下がりを入れた額に直す
                 for (int i = 0; i < r.Lines.Count; i++)
                     if (r.Lines[i].StartsWith("<b>収益　"))

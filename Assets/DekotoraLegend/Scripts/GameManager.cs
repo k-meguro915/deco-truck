@@ -530,7 +530,7 @@ namespace DekotoraLegend
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
                 // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
-                float fresh = RoadsideTalk.IsFresh(job) ? RoadsideTalk.Freshness(elapsed, TimeLimit) : -1f;
+                float fresh = RoadsideTalk.IsFresh(job) ? RoadsideTalk.Freshness(job, state, elapsed, TimeLimit) : -1f;
                 if (fresh >= 0f) basePay = Mathf.RoundToInt(basePay * Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f));
                 int cargoLoss = Mathf.RoundToInt((100f - cargo) / 100f * job.penalty);
                 bool showcase = late <= 0f && cargo >= 80f;
@@ -1833,7 +1833,7 @@ namespace DekotoraLegend
             GUILayout.Label(Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"), sHud);
             if (RoadsideTalk.IsFresh(job))
             {
-                float fr = RoadsideTalk.Freshness(elapsed, TimeLimit);
+                float fr = RoadsideTalk.Freshness(job, state, elapsed, TimeLimit);
                 GUILayout.Label(Gauge("鮮度", fr, fr < 70f, "%"), sHud);
             }
             GUILayout.Label(Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"), sHud);
