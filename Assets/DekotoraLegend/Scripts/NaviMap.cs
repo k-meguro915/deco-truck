@@ -67,6 +67,7 @@ namespace DekotoraLegend
         float shownYaw;
         bool yawInit;
         int builtFrom = -1;
+        bool showRoute = true;
 
         public int CurrentIndex { get; private set; }
         public string DebugState { get { return cam == null ? "-" : string.Format("idx {0} built {1} cam ({2:F2},{3:F2},{4:F2}) yaw {5:F2} size {6:F2} verts {7}", CurrentIndex, builtFrom, cam.transform.position.x, cam.transform.position.y, cam.transform.position.z, cam.transform.eulerAngles.y, size, routeMesh != null ? routeMesh.vertexCount : -1); } }
@@ -84,13 +85,15 @@ namespace DekotoraLegend
             }
         }
 
-        public static NaviMap Create(Transform parent, CourseInfo course, Transform truck)
+        /// <summary>showRoute が false なら、道順の線と目的地の印を出さない（地図と自車だけ。宣伝走行）。</summary>
+        public static NaviMap Create(Transform parent, CourseInfo course, Transform truck, bool showRoute = true)
         {
             GameObject go = new GameObject("NaviMap");
             go.transform.SetParent(parent, false);
             NaviMap n = go.AddComponent<NaviMap>();
             n.course = course;
             n.truck = truck;
+            n.showRoute = showRoute;
             n.Build();
             return n;
         }
@@ -156,7 +159,7 @@ namespace DekotoraLegend
             MeshObject("NaviRoute", routeMesh, routeMat);
 
             // 目的地の印
-            if (course.route != null && course.route.Length > 0)
+            if (showRoute && course.route != null && course.route.Length > 0)
             {
                 Vector3 g = course.route[course.route.Length - 1];
                 GameObject pin = MeshObject("NaviGoal", Disc(9f, 24), Unlit(new Color(0.95f, 0.15f, 0.2f)));
@@ -232,7 +235,7 @@ namespace DekotoraLegend
             if (best != builtFrom)
             {
                 builtFrom = best;
-                BuildRoute(best, p);
+                if (showRoute) BuildRoute(best, p);
             }
 
             // ヘディングアップ。速いほど広く見せる

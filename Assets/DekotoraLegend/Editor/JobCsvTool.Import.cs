@@ -90,6 +90,15 @@ public static partial class JobCsvTool
                 float timeSec = autoTime ? (hc != null ? hc.timeSec : 0f) : Float(get("time_limit_sec"), 300f, "time_limit_sec", bad);
                 int popularity = Int(get("required_popularity"), 0, "required_popularity", bad);
                 int trust = Int(get("required_trust"), 0, "required_trust", bad);
+                // 宣伝走行の列（空なら、ふつうの配送）
+                JobKind kind = JobKind.Delivery;
+                string kindText = get("kind").ToLowerInvariant();
+                if (kindText == "promo") kind = JobKind.Promo;
+                else if (kindText.Length > 0 && kindText != "delivery") bad.Add("kind「" + get("kind") + "」は delivery か promo");
+                int viewers = Int(get("viewer_goal"), 0, "viewer_goal", bad);
+                int fame = Int(get("required_fame"), 0, "required_fame", bad);
+                if (kind == JobKind.Promo && viewers <= 0) bad.Add("宣伝走行は viewer_goal（目標の人数）を 1 以上に");
+                if (kind == JobKind.Promo && highway) bad.Add("宣伝走行は町の届け先だけ");
                 int order = Int(get("sort_order"), 0, "sort_order", bad);
                 bool available = Bool(get("available"), true, "available", bad);
                 if (timeSec <= 0f && !(autoTime && hc == null)) bad.Add("time_limit_sec は 0 より大きく");
@@ -127,6 +136,9 @@ public static partial class JobCsvTool
                 j.requiredPopularity = popularity;
                 // 列が無い前の版の CSV なら、アセットの今の値のまま
                 if (col.ContainsKey("required_trust")) j.requiredTrust = trust;
+                if (col.ContainsKey("kind")) j.kind = kind;
+                if (col.ContainsKey("viewer_goal")) j.viewerGoal = viewers;
+                if (col.ContainsKey("required_fame")) j.requiredFame = fame;
                 j.sortOrder = order;
                 j.available = available;
                 EditorUtility.SetDirty(j);
@@ -180,6 +192,8 @@ public static partial class JobCsvTool
                 j.autoTimeLimit ? "auto" : j.timeLimitSec.ToString(ci), j.requiredPopularity.ToString(ci),
                 j.requiredTrust.ToString(ci), j.sortOrder.ToString(ci),
                 j.available ? "TRUE" : "FALSE", j.description,
+                j.kind == JobKind.Promo ? "promo" : "", j.viewerGoal > 0 ? j.viewerGoal.ToString(ci) : "",
+                j.requiredFame > 0 ? j.requiredFame.ToString(ci) : "",
             };
             for (int i = 0; i < v.Length; i++) v[i] = Quote(v[i]);
             sb.Append(string.Join(",", v)).Append("\r\n");

@@ -1,27 +1,28 @@
-﻿id,name,cargo,area,destination_id,origin_ic,reward,penalty,cargo_kg,time_limit_sec,required_popularity,required_trust,sort_order,available,description
-Town_Regular,町の定期便,daily_goods,tokyo,shotengai,,30000,10000,2000,320,0,0,0,TRUE,夜街道を走って、商店街のまるかわ商店へ日用品を届けるいつもの便。納期に余裕があり、荷物も丈夫。
-Port_FreshFish,朝市の鮮魚便,fresh_fish,tokyo,port,,55000,30000,3500,255,0,0,1,TRUE,漁港の朝市のセリに間に合わせる鮮魚の便。重く、納期が厳しい。
-Onsen_Sake,旅館の地酒便,sake,tokyo,onsen,,65000,40000,1800,330,10,0,2,TRUE,温泉街の老舗旅館へ、宴会に出す地酒を届ける。瓶が割れやすいので丁寧に。
-Port_FrozenTuna,冷凍マグロの特急便,frozen_tuna,tokyo,port,,85000,50000,6000,270,25,0,3,TRUE,初セリに出す大物。とても重いので、坂と合流は余裕をもって。
-Onsen_Festival,祭りの提灯とガラス細工,lantern_glass,tokyo,onsen,,90000,60000,1500,345,40,0,4,TRUE,温泉街の湯けむり祭りの実行委員会からの指名。看板になる車にだけ声がかかる。荷物はとても壊れやすい。
-lh_東京_一宮,一宮へ雑貨,sundries,tokyo,hw_一宮IC,東京IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 一宮IC まで走る長距離便。
-lh_東京_三ケ日,三ケ日へ家電製品,appliances,tokyo,hw_三ケ日IC,東京IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 三ケ日IC まで走る長距離便。
-lh_東京_三方原,三方原へ地方の銘菓,local_sweets,tokyo,hw_三方原SIC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 三方原SIC まで走る長距離便。
-lh_東京_厚木,厚木へ家電製品,appliances,tokyo,hw_厚木IC,東京IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 厚木IC まで走る長距離便。
-lh_東京_名古屋,名古屋へ雑貨,sundries,tokyo,hw_名古屋IC,東京IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 名古屋IC まで走る長距離便。
-lh_東京_横浜町田,横浜町田へ飲料,drinks,tokyo,hw_横浜町田IC,東京IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 横浜町田IC まで走る長距離便。
-lh_東京_浜松,浜松へ地方の銘菓,local_sweets,tokyo,hw_浜松IC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 浜松IC まで走る長距離便。
-lh_東京_茨木,茨木へ冷凍食品,frozen_food,tokyo,hw_茨木IC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 茨木IC まで走る長距離便。
-lh_東京_渋谷,渋谷へ衣料品,clothes,tokyo,hw_渋谷出入口,東京IC,auto,auto,2800,auto,0,0,100,TRUE,首都高3号渋谷線を 東京IC から都心へ上り、難所の大橋JCT（★5）を抜けて 渋谷出入口 で降りる都心便。
-lh_東京_初台南,初台南へ精密機器,precision,tokyo,hw_初台南出入口,東京IC,auto,auto,2200,auto,0,0,100,TRUE,首都高3号を 東京IC から上り、大橋JCT のループで地下の中央環状線（山手トンネル）へ下りて 初台南出入口 で降りる便。JCT で分かれ道を間違えると配送失敗。
-lh_横浜町田_一宮,一宮へ冷凍食品,frozen_food,kanagawa,hw_一宮IC,横浜町田IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 一宮IC まで走る長距離便。
-lh_横浜町田_三ケ日,三ケ日へ飲料,drinks,kanagawa,hw_三ケ日IC,横浜町田IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 三ケ日IC まで走る長距離便。
-lh_横浜町田_三方原,三方原へ雑貨,sundries,kanagawa,hw_三方原SIC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 三方原SIC まで走る長距離便。
-lh_横浜町田_厚木,厚木へ雑貨,sundries,kanagawa,hw_厚木IC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 厚木IC まで走る長距離便。
-lh_横浜町田_名古屋,名古屋へ雑貨,sundries,kanagawa,hw_名古屋IC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 名古屋IC まで走る長距離便。
-lh_横浜町田_浜松,浜松へ家電製品,appliances,kanagawa,hw_浜松IC,横浜町田IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 浜松IC まで走る長距離便。
-lh_横浜町田_茨木,茨木へ飲料,drinks,kanagawa,hw_茨木IC,横浜町田IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 茨木IC まで走る長距離便。
-Town_Precision,診療所の検査機器便,precision,tokyo,shotengai,,70000,60000,1200,340,0,20,5,TRUE,商店街の診療所へ、新しい検査機器を届ける。腕を見込んでの頼み。早めのブレーキで、なめらかに。
-Onsen_LiveSeafood,旅館の活け造り便,live_seafood,tokyo,onsen,,95000,50000,2600,320,0,35,6,TRUE,温泉街の旅館へ、今夜の宴会に出す海鮮を届ける。時間との勝負。
-lh_東京_浜松_精密,浜松へ半導体の製造装置,chip_machine,tokyo,hw_浜松IC,東京IC,160000,120000,3000,auto,0,60,7,TRUE,浜松の工場へ、半導体の製造装置を運ぶ長距離便。長い道のりを、最後まで揺らさずに。
-lh_東京_名古屋_海鮮,名古屋へ生マグロ,raw_tuna,tokyo,hw_名古屋IC,東京IC,215000,110000,4000,auto,0,80,8,TRUE,名古屋の料亭へ、生のマグロを運ぶ長距離便。朝の仕込みに間に合わせる。
+﻿id,name,cargo,area,destination_id,origin_ic,reward,penalty,cargo_kg,time_limit_sec,required_popularity,required_trust,sort_order,available,description,kind,viewer_goal,required_fame
+Town_Regular,町の定期便,daily_goods,tokyo,shotengai,,30000,10000,2000,320,0,0,0,TRUE,夜街道を走って、商店街のまるかわ商店へ日用品を届けるいつもの便。納期に余裕があり、荷物も丈夫。,,,
+Port_FreshFish,朝市の鮮魚便,fresh_fish,tokyo,port,,55000,30000,3500,255,0,0,1,TRUE,漁港の朝市のセリに間に合わせる鮮魚の便。重く、納期が厳しい。,,,
+Onsen_Sake,旅館の地酒便,sake,tokyo,onsen,,65000,40000,1800,330,10,0,2,TRUE,温泉街の老舗旅館へ、宴会に出す地酒を届ける。瓶が割れやすいので丁寧に。,,,
+Port_FrozenTuna,冷凍マグロの特急便,frozen_tuna,tokyo,port,,85000,50000,6000,270,25,0,3,TRUE,初セリに出す大物。とても重いので、坂と合流は余裕をもって。,,,
+Onsen_Festival,祭りの提灯とガラス細工,lantern_glass,tokyo,onsen,,90000,60000,1500,345,40,0,4,TRUE,温泉街の湯けむり祭りの実行委員会からの指名。看板になる車にだけ声がかかる。荷物はとても壊れやすい。,,,
+lh_東京_一宮,一宮へ雑貨,sundries,tokyo,hw_一宮IC,東京IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 一宮IC まで走る長距離便。,,,
+lh_東京_三ケ日,三ケ日へ家電製品,appliances,tokyo,hw_三ケ日IC,東京IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 三ケ日IC まで走る長距離便。,,,
+lh_東京_三方原,三方原へ地方の銘菓,local_sweets,tokyo,hw_三方原SIC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 三方原SIC まで走る長距離便。,,,
+lh_東京_厚木,厚木へ家電製品,appliances,tokyo,hw_厚木IC,東京IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 厚木IC まで走る長距離便。,,,
+lh_東京_名古屋,名古屋へ雑貨,sundries,tokyo,hw_名古屋IC,東京IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 名古屋IC まで走る長距離便。,,,
+lh_東京_横浜町田,横浜町田へ飲料,drinks,tokyo,hw_横浜町田IC,東京IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 横浜町田IC まで走る長距離便。,,,
+lh_東京_浜松,浜松へ地方の銘菓,local_sweets,tokyo,hw_浜松IC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 浜松IC まで走る長距離便。,,,
+lh_東京_茨木,茨木へ冷凍食品,frozen_food,tokyo,hw_茨木IC,東京IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 東京IC から 茨木IC まで走る長距離便。,,,
+lh_東京_渋谷,渋谷へ衣料品,clothes,tokyo,hw_渋谷出入口,東京IC,auto,auto,2800,auto,0,0,100,TRUE,首都高3号渋谷線を 東京IC から都心へ上り、難所の大橋JCT（★5）を抜けて 渋谷出入口 で降りる都心便。,,,
+lh_東京_初台南,初台南へ精密機器,precision,tokyo,hw_初台南出入口,東京IC,auto,auto,2200,auto,0,0,100,TRUE,首都高3号を 東京IC から上り、大橋JCT のループで地下の中央環状線（山手トンネル）へ下りて 初台南出入口 で降りる便。JCT で分かれ道を間違えると配送失敗。,,,
+lh_横浜町田_一宮,一宮へ冷凍食品,frozen_food,kanagawa,hw_一宮IC,横浜町田IC,auto,auto,3200,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 一宮IC まで走る長距離便。,,,
+lh_横浜町田_三ケ日,三ケ日へ飲料,drinks,kanagawa,hw_三ケ日IC,横浜町田IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 三ケ日IC まで走る長距離便。,,,
+lh_横浜町田_三方原,三方原へ雑貨,sundries,kanagawa,hw_三方原SIC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 三方原SIC まで走る長距離便。,,,
+lh_横浜町田_厚木,厚木へ雑貨,sundries,kanagawa,hw_厚木IC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 厚木IC まで走る長距離便。,,,
+lh_横浜町田_名古屋,名古屋へ雑貨,sundries,kanagawa,hw_名古屋IC,横浜町田IC,auto,auto,2500,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 名古屋IC まで走る長距離便。,,,
+lh_横浜町田_浜松,浜松へ家電製品,appliances,kanagawa,hw_浜松IC,横浜町田IC,auto,auto,3900,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 浜松IC まで走る長距離便。,,,
+lh_横浜町田_茨木,茨木へ飲料,drinks,kanagawa,hw_茨木IC,横浜町田IC,auto,auto,5300,auto,0,0,100,TRUE,首都高・東名・名神を 横浜町田IC から 茨木IC まで走る長距離便。,,,
+Town_Precision,診療所の検査機器便,precision,tokyo,shotengai,,70000,60000,1200,340,0,20,5,TRUE,商店街の診療所へ、新しい検査機器を届ける。腕を見込んでの頼み。早めのブレーキで、なめらかに。,,,
+Onsen_LiveSeafood,旅館の活け造り便,live_seafood,tokyo,onsen,,95000,50000,2600,320,0,35,6,TRUE,温泉街の旅館へ、今夜の宴会に出す海鮮を届ける。時間との勝負。,,,
+lh_東京_浜松_精密,浜松へ半導体の製造装置,chip_machine,tokyo,hw_浜松IC,東京IC,160000,120000,3000,auto,0,60,7,TRUE,浜松の工場へ、半導体の製造装置を運ぶ長距離便。長い道のりを、最後まで揺らさずに。,,,
+lh_東京_名古屋_海鮮,名古屋へ生マグロ,raw_tuna,tokyo,hw_名古屋IC,東京IC,215000,110000,4000,auto,0,80,8,TRUE,名古屋の料亭へ、生のマグロを運ぶ長距離便。朝の仕込みに間に合わせる。,,,
+Town_PromoParade,商店街の宣伝走行,promo_banners,tokyo,shotengai,,50000,10000,500,180,0,0,9,TRUE,商店街の大売り出しを、評判のデコトラで宣伝してほしい。道は決まっていない。3分のあいだに人の多い場所を回って、できるだけ大勢に見てもらおう。,promo,300,10

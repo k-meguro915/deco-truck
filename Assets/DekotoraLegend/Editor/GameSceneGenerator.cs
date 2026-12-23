@@ -24,6 +24,7 @@ public static class GameSceneGenerator
         { GameScenes.Garage, typeof(GarageScene) },
         { GameScenes.Shop, typeof(ShopScene) },
         { GameScenes.DriveTown, typeof(DriveScene) },
+        { GameScenes.DrivePromo, typeof(PromoScene) },
     };
 
     static GameSceneGenerator()
@@ -32,7 +33,8 @@ public static class GameSceneGenerator
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             foreach (string name in Controllers.Keys)
-                if (!File.Exists(PathOf(name)))
+                // 宣伝走行だけが無いときは自動では作らない（ほかのシーンまで開き直さないように。「宣伝走行 → シーンと UI を作る」で作る）
+                if (name != GameScenes.DrivePromo && !File.Exists(PathOf(name)))
                 {
                     // 保存していない無題のシーンがあると作れないので、自動では作らずに知らせるだけにする
                     if (HasUntitledScene())
@@ -47,10 +49,10 @@ public static class GameSceneGenerator
         };
     }
 
-    static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
+    internal static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
 
     [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10,
-        "標準アセット・共通の画面・道路の絵・5 つのシーン（UI と作り込み）を、足りない物だけまとめて作る。手で直した所は消さない")]
+        "標準アセット・共通の画面・道路の絵・6 つのシーン（UI と作り込み）を、足りない物だけまとめて作る。手で直した所は消さない")]
     public static void GenerateFromMenu() { Generate(true); }
 
     /// <summary>エディタを開いたときの自動の作成（知らせの画面は出さない）。</summary>
@@ -131,7 +133,7 @@ public static class GameSceneGenerator
         report.Add("共通の画面：" + (made.Count > 0 ? string.Join("・", made) + " を作った" : "そろっている") + "／道路の絵：足りない物を書き出した");
     }
 
-    /// <summary>5 つのシーンを順に開き、無ければ作り、足りない部品と作り込みを足して保存する。</summary>
+    /// <summary>6 つのシーンを順に開き、無ければ作り、足りない部品と作り込みを足して保存する。</summary>
     static void MakeScenes(List<string> report)
     {
         if (!AssetDatabase.IsValidFolder(Folder))
@@ -181,6 +183,7 @@ public static class GameSceneGenerator
                 }
             }
             if (name == GameScenes.DriveTown) changed |= DriveSceneBuilder.Build(scene);
+            if (name == GameScenes.DrivePromo) changed |= PromoSceneBuilder.Build(scene);
 
             if (changed)
             {
@@ -217,7 +220,7 @@ public static class GameSceneGenerator
     }
 
     /// <summary>Build Settings を GameScenes.BuildOrder の順に並べる（ほかに登録してあるシーンは後ろに残す）。</summary>
-    static void RegisterBuildScenes()
+    internal static void RegisterBuildScenes()
     {
         List<EditorBuildSettingsScene> list = new List<EditorBuildSettingsScene>();
         HashSet<string> added = new HashSet<string>();
@@ -231,5 +234,6 @@ public static class GameSceneGenerator
         foreach (EditorBuildSettingsScene s in EditorBuildSettings.scenes)
             if (!added.Contains(s.path)) list.Add(s);
         EditorBuildSettings.scenes = list.ToArray();
+        AssetDatabase.SaveAssets();   // ProjectSettings のファイルにすぐ書く（書かれる前にコミットすると、シーンが登録から漏れる）
     }
 }

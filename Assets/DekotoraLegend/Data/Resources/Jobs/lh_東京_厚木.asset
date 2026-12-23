@@ -28,7 +28,10 @@ MonoBehaviour:
   cargoId: appliances
   legacyCargoName: 
   cargoKg: 3900
+  kind: 0
+  viewerGoal: 0
   timeLimitSec: 190
   requiredPopularity: 0
   requiredTrust: 0
+  requiredFame: 0
   available: 1

@@ -955,7 +955,7 @@ namespace DekotoraLegend
         {
             if (pending == null || (strapped && state.money < Tuning.StrapPrice)) return;
             gm.AcceptJob(pending, balance, strapped);
-            gm.GoTo(GameScenes.DriveTown);
+            gm.GoTo(GameScenes.DriveFor(pending));
         }
     }
 }

@@ -29,7 +29,7 @@ namespace DekotoraLegend
         /// <summary>どの段に入れるか（依頼そのものの条件で決める。出発IC の解放だけの長距離便は、ふつうの依頼）。</summary>
         public static JobGroup Group(JobDef j)
         {
-            return j.requiredTrust > 0 ? JobGroup.Trust : j.requiredPopularity > 0 ? JobGroup.Popularity : JobGroup.Regular;
+            return j.requiredTrust > 0 ? JobGroup.Trust : j.requiredPopularity > 0 || j.requiredFame > 0 ? JobGroup.Popularity : JobGroup.Regular;
         }
 
         public static string GroupName(JobGroup g)

@@ -27,7 +27,10 @@ MonoBehaviour:
   cargoId: sake
   legacyCargoName: 
   cargoKg: 1800
+  kind: 0
+  viewerGoal: 0
   timeLimitSec: 330
   requiredPopularity: 10
   requiredTrust: 0
+  requiredFame: 0
   available: 1

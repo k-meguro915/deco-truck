@@ -69,6 +69,7 @@ namespace DekotoraLegend
             Make(l, "local_sweets", "地方の銘菓", CargoKind.Box, 0.7f, false, 0f);
             Make(l, "appliances", "家電製品", CargoKind.Box, 1.4f, false, 0f);
             Make(l, "auto_parts", "自動車部品", CargoKind.Box, 0.7f, false, 0f);
+            Make(l, "promo_banners", "宣伝ののぼり", CargoKind.Box, 0.3f, false, 0f);
             Make(l, "sake", "地酒の一升瓶", CargoKind.Fragile, 1.6f, false, 0f);
             Make(l, "lantern_glass", "提灯・ガラス細工", CargoKind.Fragile, 2.2f, false, 0f);
             Make(l, "precision", "精密機器", CargoKind.Precision, 2.4f, true, 0f);

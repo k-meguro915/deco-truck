@@ -68,6 +68,7 @@ namespace DekotoraLegend
                 + (string.IsNullOrEmpty(place) ? "" : (compact ? "　" : "\n") + "<size=19><color=#ccd1e0>" + place + "</color></size>")
                 + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "")
                 + TollNote(j) + DifficultyNote(j);
+            if (j.kind == JobKind.Promo && destText != null) destText.text = "町のどこを走ってもよい";
             if (cargoText != null) cargoText.text = j.cargoName;
 
             if (weightText != null) weightText.text = (j.cargoKg / 1000f).ToString("F1") + "t";
@@ -99,6 +100,8 @@ namespace DekotoraLegend
         static string CargoNote(JobDef j, PlayerState s)
         {
             string t = "";
+            if (j.kind == JobKind.Promo)
+                t += "<color=#ff9ed8>" + PromoRules.GoalList(j.viewerGoal) + "\n報酬は人数分。多いほど増えて、上限なし</color>\n";
             if (j.delicate) t += "<color=#ffb030>揺れに弱い：急ブレーキ・急ハンドルでも傷む</color>\n";
             if (CargoState.IsFresh(j))
                 t += s != null && s.FreshFallMul < 1f

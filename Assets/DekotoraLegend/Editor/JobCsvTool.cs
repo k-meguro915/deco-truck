@@ -22,6 +22,7 @@ public static partial class JobCsvTool
     {
         "id", "name", "cargo", "area", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg",
         "time_limit_sec", "required_popularity", "required_trust", "sort_order", "available", "description",
+        "kind", "viewer_goal", "required_fame",
     };
     static readonly string[] Required = { "id", "name", "destination_id" };
 

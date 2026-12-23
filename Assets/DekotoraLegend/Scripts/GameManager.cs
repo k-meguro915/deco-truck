@@ -1311,6 +1311,7 @@ namespace DekotoraLegend
             jobScroll = GUILayout.BeginScrollView(jobScroll);
             foreach (JobDef j in JobGenerator.Board(state))
             {
+                if (j.kind != JobKind.Delivery) continue;   // 宣伝走行は専用のシーン（Drive_Promo）だけ
                 bool locked = JobGenerator.IsLocked(j, state);
                 GUILayout.Label(j.name + "　<color=#ffd24a>" + Yen(j.reward) + "</color>　<color=#9fd8ff>→ " + DestName(j) + "</color>", sHead);
                 GUILayout.Label("荷物：" + j.cargoName + "（" + (j.cargoKg / 1000f).ToString("F1") + "t・" + FragilityText(j.fragility)
