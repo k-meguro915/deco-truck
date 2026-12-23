@@ -9,7 +9,7 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// 車庫（Garage シーン）の進行役。ハブメニューから、依頼・カスタマイズ・ショップに行く。
-    ///   ハブ ─ 依頼（案件選択）→ 積み込み（重量配分・荷物の固定）→ 出発（Drive_Town へ）
+    ///   ハブ ─ 依頼（案件選択）→ 積み込み（重量配分・荷物の固定・時間帯）→ 出発（Drive_Town へ）
     ///       ├ カスタマイズ（持っているパーツの付け外し・修理・給油）→ ハブ
     ///       └ パーツショップ（Shop シーン。パーツを買うのはここだけ）
     /// 建物・照明・カメラ・画面（GarageCanvas）はシーンに置いたオブジェクト。トラックだけは装備に合わせて再生時に組み立てる。
@@ -578,6 +578,7 @@ namespace DekotoraLegend
         // =====================================================================
         void RefreshLoading()
         {
+            RefreshTimeOfDay();
             if (jobText != null)
                 jobText.text = pending.name + "　荷物：" + pending.cargoName + " " + (pending.cargoKg / 1000f).ToString("F1") + "t（"
                     + FlowUI.Fragility(pending.fragility) + "）";
@@ -601,6 +602,113 @@ namespace DekotoraLegend
             }
             if (loadView != null) loadView.Show(pending, state, balance, strapped);
             ShowroomUI.SetButton(departButton, "出発する", !strapped || state.money >= Tuning.StrapPrice);
+        }
+
+        // =====================================================================
+        // 時間帯（積み込みの画面で選ぶ。走る画面は保存した時間帯で始まる）
+        // =====================================================================
+        static readonly string[] TimeNotes =
+        {
+            "朝：朝焼けの中を走る。街の明かりはまばら",
+            "昼：いちばん見通しがいい。電飾は目立たない",
+            "夕方：夕焼けの空。電飾が灯りはじめる",
+            "夜：電飾がいちばん映える。デコトラの本番",
+        };
+
+        GameObject timeRow;
+        Toggle[] timeToggles;
+        Text timeNote;
+
+        /// <summary>
+        /// 積み込みの画面の右上に、時間帯（朝・昼・夕方・夜）を選ぶ札を出す。
+        /// シーンを作り直さなくて済むよう、重量配分のボタンと説明の文字を複製して組む（はじめて開いたときに1回だけ）。
+        /// </summary>
+        void BuildTimeOfDayRow()
+        {
+            if (timeRow != null || loadingPanel == null) return;
+            Toggle sample = null;
+            foreach (Toggle t in balanceToggles) if (t != null) { sample = t; break; }
+            if (sample == null) return;
+
+            RectTransform card = new GameObject("TimeOfDayCard", typeof(RectTransform)).GetComponent<RectTransform>();
+            card.SetParent(loadingPanel.transform, false);
+            card.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;   // パネルの縦の並びには入れない
+            card.anchorMin = card.anchorMax = new Vector2(1f, 1f);
+            card.pivot = new Vector2(0f, 1f);
+            card.anchoredPosition = new Vector2(24f, 0f);
+            card.sizeDelta = new Vector2(560f, 150f);
+            UnityEngine.UI.Image back = card.gameObject.AddComponent<UnityEngine.UI.Image>();
+            back.color = new Color(0.07f, 0.08f, 0.12f, 0.92f);
+
+            Text label = sample.GetComponentInChildren<Text>(true);
+            Text head = NewText(card, "Header", "時間帯", label, 26, FontStyle.Bold, Color.white, new Vector2(16f, -10f), new Vector2(528f, 34f));
+            head.alignment = TextAnchor.MiddleLeft;
+
+            RectTransform row = new GameObject("TimeRow", typeof(RectTransform)).GetComponent<RectTransform>();
+            row.SetParent(card, false);
+            row.anchorMin = row.anchorMax = new Vector2(0f, 1f);
+            row.pivot = new Vector2(0f, 1f);
+            row.anchoredPosition = new Vector2(16f, -48f);
+            row.sizeDelta = new Vector2(528f, 52f);
+            UnityEngine.UI.HorizontalLayoutGroup h = row.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            h.spacing = 8f;
+            h.childControlWidth = h.childControlHeight = true;
+            h.childForceExpandWidth = h.childForceExpandHeight = true;
+            UnityEngine.UI.ToggleGroup group = row.gameObject.AddComponent<UnityEngine.UI.ToggleGroup>();
+            group.allowSwitchOff = false;
+
+            timeToggles = new Toggle[TimeOfDay.Names.Length];
+            for (int i = 0; i < timeToggles.Length; i++)
+            {
+                Toggle t = Instantiate(sample, row);
+                t.name = "Time" + (TimeOfDay.Mode)i;
+                t.onValueChanged = new Toggle.ToggleEvent();   // 複製元（重量配分）の呼び先を外す
+                t.group = group;
+                Text tl = t.GetComponentInChildren<Text>(true);
+                if (tl != null) tl.text = TimeOfDay.Names[i];
+                TimeOfDay.Mode m = (TimeOfDay.Mode)i;
+                t.onValueChanged.AddListener(on => { if (on) SetTimeOfDay(m); });
+                timeToggles[i] = t;
+            }
+            Color small = balanceNoteText != null ? balanceNoteText.color : new Color(0.75f, 0.77f, 0.82f);
+            timeNote = NewText(card, "Note", "", label, 19, FontStyle.Normal, small, new Vector2(16f, -108f), new Vector2(528f, 30f));
+            timeNote.alignment = TextAnchor.MiddleLeft;
+            timeRow = card.gameObject;
+        }
+
+        static Text NewText(RectTransform parent, string name, string text, Text like, int size, FontStyle style, Color color, Vector2 pos, Vector2 sizeDelta)
+        {
+            RectTransform r = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            r.SetParent(parent, false);
+            r.anchorMin = r.anchorMax = new Vector2(0f, 1f);
+            r.pivot = new Vector2(0f, 1f);
+            r.anchoredPosition = pos;
+            r.sizeDelta = sizeDelta;
+            Text t = r.gameObject.AddComponent<Text>();
+            if (like != null) t.font = like.font;
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = color;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        void RefreshTimeOfDay()
+        {
+            BuildTimeOfDayRow();
+            if (timeToggles == null) return;
+            int cur = (int)TimeOfDay.Load();
+            for (int i = 0; i < timeToggles.Length; i++)
+                if (timeToggles[i] != null) timeToggles[i].SetIsOnWithoutNotify(i == cur);
+            if (timeNote != null) timeNote.text = TimeNotes[Mathf.Clamp(cur, 0, TimeNotes.Length - 1)];
+        }
+
+        /// <summary>走るときの時間帯を決めて保存する（走る画面はこの時間帯で始まる）。</summary>
+        void SetTimeOfDay(TimeOfDay.Mode m)
+        {
+            TimeOfDay.Save(m);
+            RefreshTimeOfDay();
         }
 
         void SetBalance(LoadBalance b, bool on)
