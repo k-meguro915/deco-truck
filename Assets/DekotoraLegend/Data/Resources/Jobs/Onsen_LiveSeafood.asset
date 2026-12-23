@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Onsen_LiveSeafood
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u65C5\u9928\u306E\u6D3B\u3051\u9020\u308A\u4FBF"
-  cargoName: "\u6D3B\u304D\u306E\u3044\u3044\u6D77\u9BAE"
   description: "\u6E29\u6CC9\u8857\u306E\u65C5\u9928\u3078\u3001\u4ECA\u591C\u306E\u5BB4\u4F1A\u306B\u51FA\u3059\u6D77\u9BAE\u3092\u5C4A\u3051\u308B\u3002\u6642\u9593\u3068\u306E\u52DD\u8CA0\u3002"
   sortOrder: 6
   areaId: tokyo
@@ -25,10 +24,9 @@ MonoBehaviour:
   autoTimeLimit: 0
   reward: 95000
   penalty: 50000
+  cargoId: live_seafood
+  legacyCargoName: 
   cargoKg: 2600
-  fragility: 1
-  delicate: 0
-  freshRate: 2
   timeLimitSec: 320
   requiredPopularity: 0
   requiredTrust: 35

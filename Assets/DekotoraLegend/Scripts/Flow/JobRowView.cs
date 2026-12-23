@@ -96,7 +96,7 @@ namespace DekotoraLegend
         {
             System.Collections.Generic.List<string> cautions = JobTraits.Cautions(j);
             Color icon = cautions.Count > 0 ? CautionColor : PlainColor, tile = cautions.Count > 0 ? TileCaution : TilePlain;
-            cargoIcon.Kind = JobTraits.Kind(j);
+            cargoIcon.Kind = j.cargoKind;
             cargoIcon.color = locked ? Color.Lerp(tile, icon, 0.6f) : icon;   // 受けられない依頼は沈んだ色に
             if (tileBack != null) tileBack.color = tile;
 

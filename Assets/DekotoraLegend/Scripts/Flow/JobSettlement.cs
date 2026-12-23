@@ -180,13 +180,13 @@ namespace DekotoraLegend
         {
             if (r == null || job == null) return;
             List<string> add = new List<string>();
-            if (r.delivered && RoadsideTalk.IsFresh(job))
+            if (r.delivered && CargoState.IsFresh(job))
             {
                 // 鮮度のある荷物は鮮度で値が変わる（100% で満額、20% で 6 割）
                 float late = elapsed - timeLimit;
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
-                float fresh = RoadsideTalk.Freshness(job, state, elapsed, timeLimit);
+                float fresh = CargoState.Freshness(job, state, elapsed, timeLimit);
                 int delta = Mathf.RoundToInt(basePay * (Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f) - 1f));
                 state.money += delta;
                 r.income += delta;
@@ -209,7 +209,7 @@ namespace DekotoraLegend
             }
             if (r.delivered)
             {
-                string meet = RoadsideTalk.Encounter(Destinations.Name(job) + Destinations.Place(job), job.cargoName, elapsed <= timeLimit, cargo);
+                string meet = RoadsideTalk.Encounter(Destinations.Name(job) + Destinations.Place(job), job.cargoKind, elapsed <= timeLimit, cargo);
                 if (meet.Length > 0)
                 {
                     add.Add("<color=#ffe08a>" + meet + "</color>");

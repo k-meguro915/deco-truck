@@ -68,7 +68,7 @@ namespace DekotoraLegend
         void ExtrasOnFinish()
         {
             showcase.EndRun();
-            if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, manners);
+            if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.Cargo.Integrity, manners);
             if (result != null) result.AddAttention(state, job, attention.Count);
         }
 
@@ -100,8 +100,8 @@ namespace DekotoraLegend
 
         string FreshnessText()
         {
-            if (!RoadsideTalk.IsFresh(job)) return "";
-            float f = RoadsideTalk.Freshness(job, state, elapsed, job.timeLimitSec);
+            if (!CargoState.IsFresh(job)) return "";
+            float f = CargoState.Freshness(job, state, elapsed, job.timeLimitSec);
             return f < 70f ? "　<color=#ff6655>鮮度 " + f.ToString("F0") + "%</color>" : "　鮮度 " + f.ToString("F0") + "%";
         }
 

@@ -54,6 +54,15 @@ namespace DekotoraLegend
             }
         }
 
+        /// <summary>
+        /// 静的バッチング（まとめて描く処理）の前に呼ぶ：root の下の看板に、先に当たり判定を付けておく。
+        /// まとめた後だと、メッシュの大きさがまとめた全体のものになり、看板1枚の大きさが分からない。
+        /// </summary>
+        public static void AddBeforeMerge(Transform root)
+        {
+            if (Application.isPlaying && root != null) Scan(root);
+        }
+
         static void Scan(Transform t)
         {
             if (GroupNames.Contains(t.name)) { AddGroup(t); return; }
@@ -67,6 +76,7 @@ namespace DekotoraLegend
             MeshFilter mf = t.GetComponent<MeshFilter>();
             Renderer r = t.GetComponent<Renderer>();
             if (mf == null || mf.sharedMesh == null || r == null) return;
+            if (r.isPartOfStaticBatch) return;   // まとめた後では大きさが分からない（AddBeforeMerge で先に付ける）
             BoxCollider bc = t.gameObject.AddComponent<BoxCollider>();
             Bounds b = mf.sharedMesh.bounds;
             Vector3 size = b.size;
@@ -86,7 +96,7 @@ namespace DekotoraLegend
             foreach (Renderer r in rs)
             {
                 MeshFilter mf = r.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf == null || mf.sharedMesh == null || r.isPartOfStaticBatch) continue;
                 Bounds mb = mf.sharedMesh.bounds;
                 for (int i = 0; i < 8; i++)
                 {

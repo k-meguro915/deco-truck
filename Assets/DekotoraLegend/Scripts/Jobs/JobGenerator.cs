@@ -151,7 +151,7 @@ namespace DekotoraLegend
         // =====================================================================
         // 高速の長距離便（実在の高速道路。今は SampleScene だけ）
         // =====================================================================
-        static readonly string[] HighwayCargo = { "精密機械", "冷凍食品", "家電製品", "自動車部品", "飲料", "雑貨", "地方の銘菓" };
+        static readonly string[] HighwayCargo = { "clothes", "frozen_food", "appliances", "auto_parts", "drinks", "sundries", "local_sweets" };
 
         /// <summary>選んだ区間（出発と到着の出入口）の長距離便を作る。報酬と納期は距離から決まる。</summary>
         public static JobDef Highway(HighwayRoute r, string routeResource, int from, int to)
@@ -161,15 +161,13 @@ namespace DekotoraLegend
             float km = r.RealKmBetween(a.InS(dir), b.OutS(dir));
             int ci = Mathf.Abs((a.name + b.name).GetHashCode()) % HighwayCargo.Length;
             int reward = Mathf.RoundToInt((25000f + km * 420f) / 1000f) * 1000;
-            return new JobDef
+            JobDef j = new JobDef
             {
                 id = "Highway_" + from + "_" + to,
                 name = a.Place + "→" + b.Place + " 長距離便",
-                cargoName = HighwayCargo[ci],
                 description = r.Name + "を " + a.Label + " から " + b.Label + " まで走る長距離便。実在の道のり・IC・トンネルを夜通し走る。",
                 reward = reward,
                 cargoKg = 2500f + (ci * 700f) % 3500f,
-                fragility = 0.7f + (ci % 3) * 0.35f,
                 timeLimitSec = Mathf.Round(HighwayDriveSec(r, a.InS(dir), b.OutS(dir)) * 1.22f + 50f),
                 penalty = reward / 2,
                 requiredPopularity = 0,
@@ -182,6 +180,10 @@ namespace DekotoraLegend
                 destPlace = b.Place + "物流センター",
                 realKm = km
             };
+            CargoData c = CargoCatalog.Get(HighwayCargo[ci]);
+            if (c != null) c.Fill(j);
+            else j.cargoName = "荷物";
+            return j;
         }
 
         /// <summary>区間を走るのにかかる目安の秒数（首都高は 60km/h、東名・名神は約 77km/h。ランプの分も足す）。</summary>

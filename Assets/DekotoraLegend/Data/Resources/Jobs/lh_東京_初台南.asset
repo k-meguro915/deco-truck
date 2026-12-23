@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: "lh_\u6771\u4EAC_\u521D\u53F0\u5357"
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u521D\u53F0\u5357\u3078\u7CBE\u5BC6\u6A5F\u5668"
-  cargoName: "\u7CBE\u5BC6\u6A5F\u5668"
   description: "\u9996\u90FD\u9AD83\u53F7\u3092 \u6771\u4EACIC \u304B\u3089\u4E0A\u308A\u3001\u5927\u6A4BJCT
     \u306E\u30EB\u30FC\u30D7\u3067\u5730\u4E0B\u306E\u4E2D\u592E\u74B0\u72B6\u7DDA\uFF08\u5C71\u624B\u30C8\u30F3\u30CD\u30EB\uFF09\u3078\u4E0B\u308A\u3066
     \u521D\u53F0\u5357\u51FA\u5165\u53E3 \u3067\u964D\u308A\u308B\u4FBF\u3002JCT
@@ -28,10 +27,9 @@ MonoBehaviour:
   autoTimeLimit: 1
   reward: 29000
   penalty: 14500
+  cargoId: precision
+  legacyCargoName: 
   cargoKg: 2200
-  fragility: 1.4
-  delicate: 0
-  freshRate: 0
   timeLimitSec: 952
   requiredPopularity: 0
   requiredTrust: 0

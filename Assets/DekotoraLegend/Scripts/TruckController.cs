@@ -50,20 +50,8 @@ namespace DekotoraLegend
 
 		public bool ControlEnabled;
 
-		public float CargoIntegrity = 100f;
-
-		public float CargoFragility = 1f;
-
-		/// <summary>揺れに弱い荷物（精密機器など）。急ブレーキ・急ハンドルでも傷む。</summary>
-		public bool CargoDelicate;
-
-		/// <summary>揺れに弱い荷物が傷みはじめる加速度（m/s²。ならした前後・左右の揺れ）。</summary>
-		private const float DelicateAccel = 4f;
-		private Vector3 smoothAccel;
-		private float swayDamage;
-		private float swayQuietTime;
-
-		public bool CargoStrapped;
+		/// <summary>積んでいる荷物の状態（傷みの計算もここ）。</summary>
+		public readonly CargoState Cargo = new CargoState();
 
 		public float Clearance = 0.3f;
 
@@ -1242,12 +1230,7 @@ namespace DekotoraLegend
 			}
 			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f + num2);
 			ApplySuspension();
-			CargoIntegrity = 100f;
-			CargoFragility = job?.fragility ?? 1f;
-			CargoDelicate = job != null && job.delicate;
-			smoothAccel = Vector3.zero;
-			swayDamage = 0f;
-			CargoStrapped = strapped;
+			Cargo.Load(job, strapped);
 			LightPart lightPart = state.Equipped<LightPart>(PartCategory.DecoLights);
 			bool flag = state.IsEquipped(PartCategory.DecoLights);
 			float range = (lightPart != null ? lightPart.headlightRange : (flag ? 110f : 80f));
@@ -1463,10 +1446,8 @@ namespace DekotoraLegend
 			if (hasLastVelocity)
 			{
 				float num11 = Mathf.Min(((linearVelocity - lastVelocity) / fixedDeltaTime).magnitude, 30f);
-				if (num11 > 7f && Time.time >= joltGraceUntil)
+				if (Time.time >= joltGraceUntil && Cargo.Jolt(num11, fixedDeltaTime))
 				{
-					float num12 = (num11 - 7f) * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * fixedDeltaTime;
-					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num12);
 					// 自動運転（テスト用）のときだけ記録する
 					if (Autopilot && Time.time - lastJoltLog > 1f)
 					{
@@ -1475,7 +1456,13 @@ namespace DekotoraLegend
 					}
 				}
 			}
-			if (CargoDelicate) UpdateCargoSway(linearVelocity, fixedDeltaTime);
+			// 揺れに弱い荷物（精密機器など）：急ブレーキ・急ハンドルでも傷む
+			if (!hasLastVelocity || Time.time < joltGraceUntil) Cargo.ResetSway();
+			else
+			{
+				float sway = Cargo.Sway((linearVelocity - lastVelocity) / fixedDeltaTime, fixedDeltaTime);
+				if (sway > 0f) Raise("急な動きで荷物が揺れた！ 荷物 -" + sway.ToString("F0") + "%");
+			}
 			lastVelocity = linearVelocity;
 			hasLastVelocity = true;
 		}
@@ -1566,32 +1553,6 @@ namespace DekotoraLegend
 			UpdateCabin(Time.deltaTime);
 		}
 
-		/// <summary>揺れに弱い荷物：急ブレーキ・急ハンドルの間だけ少しずつ傷む。おさまったら、傷んだ分をまとめて知らせる。</summary>
-		private void UpdateCargoSway(Vector3 velocity, float dt)
-		{
-			if (!hasLastVelocity || Time.time < joltGraceUntil)
-			{
-				smoothAccel = Vector3.zero;
-				return;
-			}
-			Vector3 a = (velocity - lastVelocity) / dt;
-			a.y = 0f;   // 上下の細かい揺れは入れない（段差は BumpZone で傷む）
-			smoothAccel = Vector3.Lerp(smoothAccel, Vector3.ClampMagnitude(a, 12f), 1f - Mathf.Exp(-dt / 0.25f));
-			float over = smoothAccel.magnitude - DelicateAccel;
-			if (over > 0f)
-			{
-				float d = over * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * dt;
-				CargoIntegrity = Mathf.Max(0f, CargoIntegrity - d);
-				swayDamage += d;
-				swayQuietTime = 0f;
-				return;
-			}
-			swayQuietTime += dt;
-			if (swayQuietTime < 0.5f) return;
-			if (swayDamage >= 1f) Raise("急な動きで荷物が揺れた！ 荷物 -" + swayDamage.ToString("F0") + "%");
-			swayDamage = 0f;
-		}
-
 		private void OnCollisionEnter(Collision c)
 		{
 			if (State == null || !ControlEnabled)
@@ -1608,8 +1569,7 @@ namespace DekotoraLegend
 				{
 					float num2 = Mathf.Clamp(num * 5f, 0.5f, 40f);
 					State.damage = Mathf.Min(100f, State.damage + num2);
-					float num3 = num * 3f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
-					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num3);
+					Cargo.Hit(num);
 					string text = (flag2 ? "銀河丸と接触！" : (flag ? "一般車と接触！" : "接触！"));
 					Raise(text + " 車両損傷 +" + num2.ToString("F0") + "%");
 				}
@@ -1647,14 +1607,10 @@ namespace DekotoraLegend
 				Raise(component.label + "で底を擦った！ 車両損傷 +" + num.ToString("F0") + "%（車高が低い車は徐行）");
 				flag = true;
 			}
-			if (speedKmh > component.cargoSafeKmh)
+			float num2 = Cargo.Bump(speedKmh, component.cargoSafeKmh);
+			if (num2 > 0f && !flag)
 			{
-				float num2 = (speedKmh - component.cargoSafeKmh) * 0.4f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
-				CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num2);
-				if (!flag)
-				{
-					Raise(component.label + "で荷物が跳ねた！ 荷物 -" + num2.ToString("F0") + "%");
-				}
+				Raise(component.label + "で荷物が跳ねた！ 荷物 -" + num2.ToString("F0") + "%");
 			}
 			float num3 = component.kick * Mathf.Clamp01(speedKmh / 40f);
 			if (num3 > 0.01f)

@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: "lh_\u6771\u4EAC_\u540D\u53E4\u5C4B"
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u540D\u53E4\u5C4B\u3078\u96D1\u8CA8"
-  cargoName: "\u96D1\u8CA8"
   description: "\u9996\u90FD\u9AD8\u30FB\u6771\u540D\u30FB\u540D\u795E\u3092 \u6771\u4EACIC
     \u304B\u3089 \u540D\u53E4\u5C4BIC \u307E\u3067\u8D70\u308B\u9577\u8DDD\u96E2\u4FBF\u3002"
   sortOrder: 100
@@ -26,10 +25,9 @@ MonoBehaviour:
   autoTimeLimit: 1
   reward: 154000
   penalty: 77000
+  cargoId: sundries
+  legacyCargoName: 
   cargoKg: 2500
-  fragility: 1.4
-  delicate: 0
-  freshRate: 0
   timeLimitSec: 970
   requiredPopularity: 0
   requiredTrust: 0

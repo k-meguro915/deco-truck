@@ -519,7 +519,7 @@ namespace DekotoraLegend
             if (signals != null) signals.ResetAll();
             if (digest != null) digest.EndRun();
             if (navi != null) navi.Active = false;
-            float cargo = truck.CargoIntegrity;
+            float cargo = truck.Cargo.Integrity;
             int popularity = state.AreaPopularity(job.areaId);
             int safety = state.SafetyCost;
             resultLines.Clear();
@@ -530,7 +530,7 @@ namespace DekotoraLegend
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
                 // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
-                float fresh = RoadsideTalk.IsFresh(job) ? RoadsideTalk.Freshness(job, state, elapsed, TimeLimit) : -1f;
+                float fresh = CargoState.IsFresh(job) ? CargoState.Freshness(job, state, elapsed, TimeLimit) : -1f;
                 if (fresh >= 0f) basePay = Mathf.RoundToInt(basePay * Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f));
                 int cargoLoss = Mathf.RoundToInt((100f - cargo) / 100f * job.penalty);
                 bool showcase = late <= 0f && cargo >= 80f;
@@ -570,7 +570,7 @@ namespace DekotoraLegend
                 resultLines.Add("所要時間　" + FormatTime(elapsed) + " ／ 納期 " + FormatTime(TimeLimit)
                     + (late > 0f ? "　<color=#ff6655>" + late.ToString("F0") + "秒遅れ</color>" : "　<color=#66ff99>間に合った</color>"));
                 resultLines.Add("荷物の状態　" + cargo.ToString("F0") + "%" + (fresh >= 0f ? "　／　鮮度　" + fresh.ToString("F0") + "%" : ""));
-                string meet = RoadsideTalk.Encounter(DestName(job) + DestPlace(job), job.cargoName, late <= 0f, cargo);
+                string meet = RoadsideTalk.Encounter(DestName(job) + DestPlace(job), job.cargoKind, late <= 0f, cargo);
                 if (meet.Length > 0) resultLines.Add("<color=#ffe08a>" + meet + "</color>");
                 resultLines.Add("");
                 resultLines.Add("報酬　+" + Yen(basePay) + (timeFactor < 1f ? "（遅延で減額）" : ""));
@@ -1830,10 +1830,10 @@ namespace DekotoraLegend
             GUILayout.EndHorizontal();
             GUILayout.Label(Gauge("燃料", state.fuel, state.fuel < 3f, "L"), sHud);
             GUILayout.Label(Gauge("車両損傷", state.damage, state.damage >= 60f, "%"), sHud);
-            GUILayout.Label(Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"), sHud);
-            if (RoadsideTalk.IsFresh(job))
+            GUILayout.Label(Gauge("荷物", truck.Cargo.Integrity, truck.Cargo.Integrity < 80f, "%"), sHud);
+            if (CargoState.IsFresh(job))
             {
-                float fr = RoadsideTalk.Freshness(job, state, elapsed, TimeLimit);
+                float fr = CargoState.Freshness(job, state, elapsed, TimeLimit);
                 GUILayout.Label(Gauge("鮮度", fr, fr < 70f, "%"), sHud);
             }
             GUILayout.Label(Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"), sHud);

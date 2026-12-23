@@ -59,11 +59,14 @@ namespace DekotoraLegend
     {
         public string id;               // 元の JobData の ID（高速の便は区間から作る）
         public string name;
+        // 荷物の性質は CargoData（Resources/Cargo）から写したもの
+        public string cargoId;
         public string cargoName;
+        public CargoKind cargoKind;    // 種類（一覧の絵）
         public string description;
         public int reward;
         public float cargoKg;
-        public float fragility;        // 荷物の壊れやすさ（1.0 が標準）
+        public float fragility = 1f;   // 荷物の壊れやすさ（1.0 が標準）
         public float timeLimitSec;     // 納期
         public int penalty;            // 荷物が全損したときの違約金
         public int requiredPopularity; // 受注に必要な人気

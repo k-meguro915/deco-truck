@@ -397,7 +397,7 @@ namespace DekotoraLegend
             navi.Active = false;
             if (delivered && hw != null && tollPaid == 0) OnTollPassed(true);   // 高速のまま納品したときも精算する
             result = delivered
-                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, tollPaid)
+                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.Cargo.Integrity, tollPaid)
                 : JobSettlement.Failed(state, job, failReason, tollPaid);
             ExtrasOnFinish();   // 運転マナー・鮮度・届け先での出会い
             gm.LastResult = result;
@@ -634,7 +634,7 @@ namespace DekotoraLegend
             SetText(blinkerText, BlinkerText());
             SetText(fuelText, Gauge("燃料", state.fuel, state.fuel < 3f, "L"));
             SetText(damageText, Gauge("車両損傷", state.damage, state.damage >= 60f, "%"));
-            SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%") + FreshnessText());
+            SetText(cargoText, Gauge("荷物", truck.Cargo.Integrity, truck.Cargo.Integrity < 80f, "%") + FreshnessText());
             SetText(fatigueText, Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"));
             if (digitaco != null)
             {
@@ -644,8 +644,8 @@ namespace DekotoraLegend
                     ServiceZone zone = ServiceZone.Current;
                     digitaco.Show(new DigitacoValues
                     {
-                        cargo = truck.CargoIntegrity,
-                        strapped = truck.CargoStrapped,
+                        cargo = truck.Cargo.Integrity,
+                        strapped = truck.Cargo.Strapped,
                         damage = state.damage,
                         fatigue = state.fatigue,
                         fatigueWarn = Tuning.FatigueEffectStart,
@@ -655,8 +655,8 @@ namespace DekotoraLegend
                         braking = truck.BrakeInput > 0.05f,
                         moving = truck.SpeedKmh > 1f,
                         resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
-                        fresh = RoadsideTalk.IsFresh(job),
-                        freshness = RoadsideTalk.Freshness(job, state, elapsed, job.timeLimitSec),
+                        fresh = CargoState.IsFresh(job),
+                        freshness = CargoState.Freshness(job, state, elapsed, job.timeLimitSec),
                     });
                 }
             }

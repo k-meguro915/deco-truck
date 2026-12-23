@@ -18,6 +18,7 @@ namespace DekotoraLegend
         public static int Combine(Transform root)
         {
             if (root == null) return 0;
+            CameraOccluder.AddBeforeMerge(root);
             List<GameObject> list = new List<GameObject>();
             foreach (MeshFilter mf in root.GetComponentsInChildren<MeshFilter>(true))
             {

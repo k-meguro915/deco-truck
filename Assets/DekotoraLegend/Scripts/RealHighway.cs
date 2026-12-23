@@ -1896,7 +1896,11 @@ namespace DekotoraLegend
             rootGo.AddComponent<WetRoadLookUpdater>().mats = new[] { mainRoad, road2, rampRoad, streetMat };
             // 動かない物（路面・壁・建物・街灯など）を、かたまりごとにまとめて描く（描画の回数を減らす）
             foreach (Transform c in root)
-                if (c.name.StartsWith("Chunk_")) StaticBatchingUtility.Combine(c.gameObject);
+                if (c.name.StartsWith("Chunk_"))
+                {
+                    CameraOccluder.AddBeforeMerge(c);   // 看板の当たり判定は、まとめる前に付ける
+                    StaticBatchingUtility.Combine(c.gameObject);
+                }
             bt.Mark("まとめて描く準備");
             streamer.Init(M, info);
             // 下の一般道を走る車（左側の 3 車線は同じ向き、右側の 3 車線は向こうから来る）

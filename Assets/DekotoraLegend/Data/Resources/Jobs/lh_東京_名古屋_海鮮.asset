@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: "lh_\u6771\u4EAC_\u540D\u53E4\u5C4B_\u6D77\u9BAE"
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u540D\u53E4\u5C4B\u3078\u751F\u30DE\u30B0\u30ED"
-  cargoName: "\u751F\u30DE\u30B0\u30ED"
   description: "\u540D\u53E4\u5C4B\u306E\u6599\u4EAD\u3078\u3001\u751F\u306E\u30DE\u30B0\u30ED\u3092\u904B\u3076\u9577\u8DDD\u96E2\u4FBF\u3002\u671D\u306E\u4ED5\u8FBC\u307F\u306B\u9593\u306B\u5408\u308F\u305B\u308B\u3002"
   sortOrder: 8
   areaId: tokyo
@@ -25,10 +24,9 @@ MonoBehaviour:
   autoTimeLimit: 1
   reward: 215000
   penalty: 110000
+  cargoId: raw_tuna
+  legacyCargoName: 
   cargoKg: 4000
-  fragility: 1
-  delicate: 0
-  freshRate: 2.5
   timeLimitSec: 970
   requiredPopularity: 0
   requiredTrust: 80

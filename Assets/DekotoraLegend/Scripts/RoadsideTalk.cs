@@ -47,42 +47,23 @@ namespace DekotoraLegend
             }
         }
 
-        /// <summary>届け先での出会い（結果の 1 行）。届け先の名前と荷物で選ぶ。</summary>
-        public static string Encounter(string dest, string cargo, bool onTime, float cargoPct)
+        /// <summary>届け先での出会い（結果の 1 行）。届け先の名前と荷物の種類で選ぶ。</summary>
+        public static string Encounter(string dest, CargoKind cargo, bool onTime, float cargoPct)
         {
             dest = dest ?? "";
-            cargo = cargo ?? "";
-            if (dest.Contains("漁港") || dest.Contains("港") || cargo.Contains("鮮魚"))
+            if (dest.Contains("漁港") || dest.Contains("港"))
                 return onTime ? "港の競り人：「いい鮮度だ。明日の朝もあんたに頼むよ」" : "港の競り人：「セリは始まっちまったが……次は頼むぜ」";
             if (dest.Contains("市場"))
                 return onTime ? "市場の仲卸：「助かったよ。あんたのトラック、遠くからでもすぐ分かるな」" : "市場の仲卸：「次は早めに頼むよ」";
+            if ((dest.Contains("温泉") || dest.Contains("旅館")) && cargo == CargoKind.Fish)
+                return onTime ? "旅館の女将：「まあ、活きのいいこと。板前も張り切ってるよ」" : "旅館の女将：「宴会には間に合わなかったけど、ありがとうね」";
             if (dest.Contains("温泉") || dest.Contains("旅館"))
-                return cargoPct >= 90f ? "旅館の女将：「瓶ひとつ割れてない。お茶でも飲んでいって」" : "旅館の女将：「ありがとうね。気をつけて帰って」";
+                return cargoPct >= 90f ? "旅館の女将：「ひとつも割れてない。お茶でも飲んでいって」" : "旅館の女将：「ありがとうね。気をつけて帰って」";
             if (dest.Contains("物流センター"))
                 return "センターの誘導員：「オーライ！ ……その電飾、休憩所で評判になってるぞ」";
             if (dest.Contains("商店街"))
                 return "商店街のおばちゃん：「いつもありがとね。子どもたちがトラック見に来てるよ」";
             return "";
-        }
-
-        /// <summary>
-        /// 荷物の鮮度（%）。時間とともに落ち、納期を過ぎると大きく落ちる。
-        /// 落ちる速さは依頼ごと（JobDef.freshRate）。荷室の冷凍装置（パーツ）で遅くなる。
-        /// </summary>
-        public static float Freshness(JobDef job, PlayerState state, float elapsed, float limit)
-        {
-            if (limit <= 0f) return 100f;
-            float drop = 35f * elapsed / limit;
-            if (elapsed > limit) drop += 30f + (elapsed - limit) * 0.3f;
-            float rate = job != null && job.freshRate > 0f ? job.freshRate : 1f;
-            if (state != null) rate *= state.FreshFallMul;
-            return Mathf.Clamp(100f - drop * rate, 20f, 100f);
-        }
-
-        /// <summary>鮮度のある荷物か（freshRate の無い前の版のリプレイは、荷物の名前で見る）。</summary>
-        public static bool IsFresh(JobDef job)
-        {
-            return job != null && (job.freshRate > 0f || (job.cargoName != null && job.cargoName.Contains("鮮魚")));
         }
     }
 }
