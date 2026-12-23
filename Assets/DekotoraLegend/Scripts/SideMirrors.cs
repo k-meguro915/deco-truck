@@ -12,6 +12,10 @@ namespace DekotoraLegend
     {
         // 実際のトラックのミラーと同じ縦長（5:9）。画面の枠（200×360）とキャブ横の鏡面（0.24×0.44）の両方に合う
         const int TexWidth = 400, TexHeight = 720;
+        /// <summary>ミラーに写す距離（m）。もとは 320。</summary>
+        const float MirrorFar = 200f;
+        /// <summary>左右を交互に描くか（false で毎フレーム両方）。</summary>
+        public static bool Alternate = true;
         const float MirrorFov = 54f;                 // 縦の画角（縦長なので、横はおよそ 33 度）
         const float MirrorPitch = 5f;                // 下を向ける角度（下の方に車体の横と路面が映る）
         const float OutwardYaw = 14f;                // 外側へ向ける角度（車体の側面が内側の端に少し映る）
@@ -66,7 +70,7 @@ namespace DekotoraLegend
             c.cullingMask = ~((1 << NightVisuals.WetLayer) | (1 << NaviMap.NaviLayer));   // 濡れた路面の重ね描きは本カメラ専用
             c.fieldOfView = MirrorFov;
             c.nearClipPlane = 0.3f;
-            c.farClipPlane = 320f;
+            c.farClipPlane = MirrorFar;
             c.clearFlags = CameraClearFlags.SolidColor;
             c.backgroundColor = new Color(0.035f, 0.04f, 0.085f);
             c.allowHDR = false;
@@ -126,8 +130,11 @@ namespace DekotoraLegend
 
         void LateUpdate()
         {
-            if (leftCam != null && leftCam.enabled != Visible) leftCam.enabled = Visible;
-            if (rightCam != null && rightCam.enabled != Visible) rightCam.enabled = Visible;
+            // 左右を 1 フレームおきに交互に描く（それぞれ 60fps なら 30fps。描画の負荷が半分になる）
+            bool leftTurn = !Alternate || (Time.frameCount & 1) == 0;
+            bool rightTurn = !Alternate || !leftTurn;
+            if (leftCam != null && leftCam.enabled != (Visible && leftTurn)) leftCam.enabled = Visible && leftTurn;
+            if (rightCam != null && rightCam.enabled != (Visible && rightTurn)) rightCam.enabled = Visible && rightTurn;
         }
 
         void OnDestroy()

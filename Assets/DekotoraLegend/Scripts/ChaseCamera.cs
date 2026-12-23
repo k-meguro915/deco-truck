@@ -15,6 +15,12 @@ namespace DekotoraLegend
     public class ChaseCamera : MonoBehaviour
     {
         public Transform target;
+
+        void Awake()
+        {
+            // 追いかけ視点で、間に入った上の道路・看板を透かす
+            if (GetComponent<OcclusionFader>() == null) gameObject.AddComponent<OcclusionFader>();
+        }
         public Rigidbody targetBody;
         [Tooltip("リプレイの再生中は、この車の記録の速度で引き方・画角を決める（空なら targetBody）")]
         public TruckController targetTruck;

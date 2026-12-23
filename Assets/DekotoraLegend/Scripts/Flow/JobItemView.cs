@@ -75,7 +75,7 @@ namespace DekotoraLegend
             }
 
             // 壊れやすさ：3段（FlowUI.Fragility と同じ区切り）
-            int level = j.fragility < 0.8f ? 1 : j.fragility < 1.5f ? 2 : 3;
+            int level = JobDetailView.FragilityLevel(j.fragility);
             Color fc = level == 1 ? sturdy : level == 2 ? normal : fragile;
             if (fragilityDots != null)
                 for (int i = 0; i < fragilityDots.Length; i++)

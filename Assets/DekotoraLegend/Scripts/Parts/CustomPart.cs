@@ -21,6 +21,8 @@ namespace DekotoraLegend
         public float tankLiters;
         [Tooltip("燃費の変化 (%)。+20 なら燃料の減りが 1/1.2 になる。-10 なら減りが早くなる")]
         public float fuelEconomyPercent;
+        [Tooltip("鮮度の落ち方を抑える割合 (%)。65 なら落ちる速さが 35% になる")]
+        [Range(0f, 100f)] public float coolPercent;
 
         [Header("車体の大きさ・コスト")]
         [Tooltip("車高の変化 (m)。マイナスで低くなり、段差や坂の入口で底を擦りやすくなる")]
@@ -84,6 +86,10 @@ namespace DekotoraLegend
                 if (s0.massKg != 0f) Add("重量" + s0.massKg.ToString("+0;-0") + "kg");
                 if (s0.tankLiters != 0f) Add("燃料" + s0.tankLiters.ToString("+0;-0") + "L");
                 if (s0.fuelEconomyPercent != 0f) Add("燃費" + s0.fuelEconomyPercent.ToString("+0;-0") + "%");
+                if (s0.coolPercent != 0f) Add("鮮度の落ち方-" + s0.coolPercent.ToString("F0") + "%");
+                if (s0.clearanceM != 0f) Add("車高" + (s0.clearanceM * 100f).ToString("+0;-0") + "cm");
+                if (s0.widthM != 0f) Add("車幅" + (s0.widthM * 100f).ToString("+0;-0") + "cm");
+                if (s0.safetyCostPerJob != 0) Add("保安コスト" + FlowUI.Yen(s0.safetyCostPerJob) + "/件");
                 if (s0.looks != 0) Add("かっこよさ" + s0.looks.ToString("+0;-0"));
                 return sb.ToString();
             }

@@ -55,6 +55,10 @@ namespace DekotoraLegend
                 "燃料を多く積めるので、長距離便で給油の回数が減る", "重くなる。外すと入りきらない燃料は捨てることになる");
             tank.stats.massKg = 200f; tank.stats.tankLiters = 30f;
 
+            CustomPart cooler = Make<CustomPart>(l, "Cargo_Cooler", "冷凍装置", PartCategory.CargoBay, 90000,
+                "海鮮の鮮度が落ちにくくなり、値下がりを抑えられる", "重くなり、燃費も落ちる。鮮度のない荷物では役に立たない");
+            cooler.stats.massKg = 450f; cooler.stats.fuelEconomyPercent = -8f; cooler.stats.coolPercent = 65f;
+
             // =====================================================================
             // 12/22 追加：カテゴリごとに10個前後に増やした分
             // （車体の部品は同じ形で、色（tintBody）と性能で差をつける）

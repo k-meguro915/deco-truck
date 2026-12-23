@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: Port_FreshFish
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u671D\u5E02\u306E\u9BAE\u9B5A\u4FBF"
-  cargoName: "\u9BAE\u9B5A"
   description: "\u6F01\u6E2F\u306E\u671D\u5E02\u306E\u30BB\u30EA\u306B\u9593\u306B\u5408\u308F\u305B\u308B\u9BAE\u9B5A\u306E\u4FBF\u3002\u91CD\u304F\u3001\u7D0D\u671F\u304C\u53B3\u3057\u3044\u3002"
   sortOrder: 1
   areaId: tokyo
@@ -25,8 +24,10 @@ MonoBehaviour:
   autoTimeLimit: 0
   reward: 55000
   penalty: 30000
+  cargoId: fresh_fish
+  legacyCargoName: 
   cargoKg: 3500
-  fragility: 1
   timeLimitSec: 255
   requiredPopularity: 0
+  requiredTrust: 0
   available: 1

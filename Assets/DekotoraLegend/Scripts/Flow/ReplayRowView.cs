@@ -20,6 +20,8 @@ namespace DekotoraLegend
         bool confirming;
 
         public GameObject FirstButton { get { return watchButton != null ? watchButton.gameObject : null; } }
+        public Button WatchButton { get { return watchButton; } }
+        public Button DeleteButton { get { return deleteButton; } }
 
         public void Show(ReplayFile.Entry e, Action<ReplayFile.Entry> watch, Action<ReplayFile.Entry> delete)
         {

@@ -158,6 +158,19 @@ namespace DekotoraLegend
         float boostUntil = -1f, boostMul = 1f;
         float yieldLaneTriedAt = -100f;
 
+        // 注目度の反応（AttentionReactions）：並んで眺める・パッシング
+        /// <summary>「トラックを見た」の吹き出しの出やすさ（注目度で変わる）。</summary>
+        public static float SawTruckMul = 1f;
+        /// <summary>これより遅いトラックには並ばない（m/s）。</summary>
+        public const float AdmireMinSpeed = 11f;
+        const float AdmireAhead = 2.5f;       // トラックの真ん中より、これだけ前に並ぶ（m）
+        const float FlashOn = 0.16f, FlashPeriod = 0.36f;   // 1 秒に 3 回より速く点滅させない
+        float admireUntil = -1f;
+        float flashStart = -100f;
+        int flashCount;
+        Renderer flashGlow;
+        bool flashTried;
+
         // 信号の停止線（経路の起点からの距離）。下道の車だけが持つ
         float[] stopDist;
         TrafficSignal[] stopSignal;
@@ -266,7 +279,9 @@ namespace DekotoraLegend
             mergeWait = 0f;
             lastChangeAt = -100f;
             laneEndAt = route.HasLanes ? FindLaneEnd(lane) : float.MaxValue;
-            yieldUntil = boostUntil = -1f;
+            yieldUntil = boostUntil = admireUntil = -1f;
+            flashCount = 0;
+            ShowFlash(false);
             pendingLane = -1;
             SetSignal(Blinker.Off);
             lat = CurrentLateral();
@@ -287,6 +302,8 @@ namespace DekotoraLegend
         public void BeginReplay()
         {
             running = false;
+            flashCount = 0;
+            ShowFlash(false);
             if (body != null) body.interpolation = RigidbodyInterpolation.None;
         }
 
@@ -327,7 +344,7 @@ namespace DekotoraLegend
             int i = (int)trigger;
             if (i < 0 || i >= thoughtReadyAt.Length || Time.time < thoughtReadyAt[i]) return;
             thoughtReadyAt[i] = Time.time + tl.cooldown;
-            if (Random.value >= tl.chance) return;
+            if (Random.value >= tl.chance * (trigger == ThoughtTrigger.SawTruck ? SawTruckMul : 1f)) return;
             ThoughtBubbles.Show(this, tl.lines[Random.Range(0, tl.lines.Length)], tl.delay, tl.duration, personality.bubbleTint);
         }
 
@@ -395,6 +412,12 @@ namespace DekotoraLegend
             bool r = phase && (signal == Blinker.Right || signal == Blinker.Hazard);
             if (l != litLeft) { litLeft = l; SetLamp(blinkLeftMat, l); }
             if (r != litRight) { litRight = r; SetLamp(blinkRightMat, r); }
+            if (flashCount > 0)
+            {
+                float ft = Time.time - flashStart;
+                if (ft >= flashCount * FlashPeriod) flashCount = 0;
+                ShowFlash(flashCount > 0 && Mathf.Repeat(ft, FlashPeriod) < FlashOn);
+            }
         }
 
         static void SetLamp(Material m, bool on)
@@ -417,6 +440,87 @@ namespace DekotoraLegend
             return yields;
         }
 
+        // ---- 注目度の反応 ----
+        /// <summary>パッシング：前照灯を count 回光らせる。</summary>
+        public void FlashLamps(int count)
+        {
+            flashStart = Time.time;
+            flashCount = count;
+        }
+
+        void ShowFlash(bool on)
+        {
+            if (on && !flashTried)
+            {
+                // 初めて光るときに、前照灯の位置に光の玉を作る。街灯の色・昼夜の明るさには合わせない
+                flashTried = true;
+                LampGlow.Builder g = new LampGlow.Builder();
+                Color c = new Color(1f, 0.97f, 0.88f);
+                g.Add(new Vector3(-0.62f, 0.7f, halfLength), c, 1.1f);
+                g.Add(new Vector3(0.62f, 0.7f, halfLength), c, 1.1f);
+                GameObject go = g.Build(transform, "FlashGlow");
+                if (go != null)
+                {
+                    flashGlow = go.GetComponent<Renderer>();
+                    MaterialPropertyBlock mpb = new MaterialPropertyBlock();
+                    mpb.SetFloat("_LampGlowLevel", 1f);
+                    mpb.SetFloat("_LampGlowTintAmount", 0f);
+                    mpb.SetFloat("_Intensity", 9f);
+                    mpb.SetFloat("_NearFade", 5f);
+                    flashGlow.SetPropertyBlock(mpb);
+                }
+            }
+            if (flashGlow != null && flashGlow.enabled != on) flashGlow.enabled = on;
+        }
+
+        /// <summary>ハザードを 2 回点ける。ほかの合図を出している・車線を移っている間はしない（false）。</summary>
+        public bool Greet()
+        {
+            if (signal != Blinker.Off || changing || pendingLane >= 0) return false;
+            SetSignal(Blinker.Hazard);
+            signalOffAt = Time.time + blinkPeriod * 2f;
+            return true;
+        }
+
+        /// <summary>トラックと並んで眺めているか。</summary>
+        public bool Admiring { get { return running && Time.time < admireUntil; } }
+
+        /// <summary>
+        /// しばらくトラックに速さを合わせて、隣の車線に並ぶ。もうすぐ車線が終わる・譲っている・速さが違いすぎるときはしない（false）。
+        /// </summary>
+        public bool Admire(float seconds)
+        {
+            if (Player == null || route == null || !route.HasLanes || !running || atEnd || changing || pendingLane >= 0) return false;
+            if (Time.time < yieldUntil || laneEndAt - d < speed * seconds + 150f) return false;
+            float ps = Vector3.Dot(Player.linearVelocity, transform.forward);
+            if (ps < AdmireMinSpeed || ps > CruiseSpeed * 1.15f || Mathf.Abs(ps - speed) > 8f) return false;
+            admireUntil = Time.time + seconds;
+            boostUntil = -1f;
+            return true;
+        }
+
+        /// <summary>並ぶのをやめて、少し速さを上げて先へ行く。</summary>
+        public void StopAdmiring()
+        {
+            admireUntil = -1f;
+            SpeedUp(1.12f, 5f);
+        }
+
+        /// <summary>並んでいる間の出したい速さ。離れすぎた・トラックが遅くなったら並ぶのをやめる。</summary>
+        float AdmireSpeed()
+        {
+            if (admireUntil < 0f) return -1f;
+            Vector3 fwd = transform.forward;
+            float ps = Player != null ? Vector3.Dot(Player.linearVelocity, fwd) : 0f;
+            float along = Player != null ? Vector3.Dot(body.position - Player.position, fwd) : 100f;
+            if (Time.time >= admireUntil || ps < AdmireMinSpeed || Mathf.Abs(along) > 20f)
+            {
+                StopAdmiring();
+                return -1f;
+            }
+            return Mathf.Min(CruiseSpeed * 1.2f, ps + Mathf.Clamp((AdmireAhead - along) * 0.4f, -3f, 3f));
+        }
+
         /// <summary>
         /// 道を譲る：しばらく速さを落として車間を空ける。awayDir（-1 左・+1 右）へ車線を空けられれば、そちらへ移ることもある。
         /// 譲っている間は毎フレーム呼んでよい。
@@ -425,7 +529,7 @@ namespace DekotoraLegend
         {
             yieldSpeed = Mathf.Max(2f, playerSpeed - YieldMargin);
             yieldUntil = Time.time + 0.6f;
-            boostUntil = -1f;
+            boostUntil = admireUntil = -1f;
             // 隣の車線へよけて、まるごと空ける（譲りやすい性格ほどよくやる）。1 回の譲りで 1 度だけ試す
             if (awayDir != 0 && route != null && route.HasLanes && !changing && pendingLane < 0 && Time.time - yieldLaneTriedAt > 8f)
             {
@@ -574,6 +678,8 @@ namespace DekotoraLegend
         {
             float v = speed;
             float v0 = CruiseSpeed * (Time.time < boostUntil ? boostMul : 1f);
+            float admire = AdmireSpeed();
+            if (admire >= 0f) v0 = admire;
             if (SpeedCap != null) v0 = Mathf.Min(v0, SpeedCap(body.position));
             if (Time.time < yieldUntil) v0 = Mathf.Min(v0, yieldSpeed);
             v0 = Mathf.Max(0.1f, v0);
@@ -761,6 +867,8 @@ namespace DekotoraLegend
                     return;
                 }
             }
+
+            if (Admiring) return;   // 並んで眺めている間は、自分からは車線を変えない
 
             // 3. 前が遅い → 右の車線から追い越す（我の強い車は左からも抜く）。抜くときは速さを上げる
             if (stuckTime > P.patience / Mathf.Max(0.05f, C.overtakeMul))

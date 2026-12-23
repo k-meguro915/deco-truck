@@ -89,6 +89,8 @@ namespace DekotoraLegend
         [SerializeField] Text resultJobText;
         [SerializeField] Text resultLinesText;
         [SerializeField] Text resultMoneyText;
+        [Tooltip("結果画面（運送伝票・運転日報のタブ）。無い前の版の画面では、上の文字だけで出す")]
+        [SerializeField] ResultSheetView resultSheet;
         [SerializeField] Button resultBackButton;
 
         MainGameManager gm;
@@ -118,8 +120,22 @@ namespace DekotoraLegend
         int serviceYen;
         JobSettlement result;
 
-        const string PadHelp = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
-        const string KeyHelp = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念　Esc：一時停止";
+        /// <summary>操作の説明（今の割り当てから作る。キーコンフィグで変えたらそれに合わせて変わる）。</summary>
+        public static string DriveHelp(bool pad)
+        {
+            if (pad)
+                return InputBindings.Join(InputBindings.Help(BindAction.Accel, true), InputBindings.Help(BindAction.Brake, true), "左スティック：ハンドル", InputBindings.Help(BindAction.Handbrake, true)) + "\n"
+                     + InputBindings.Join(InputBindings.Help(BindAction.Horn, true), InputBindings.Help2(BindAction.BlinkerLeft, BindAction.BlinkerRight, true, "左右ウインカー"),
+                         InputBindings.Help(BindAction.Hazard, true), InputBindings.Help(BindAction.LightPattern, true)) + "\n"
+                     + InputBindings.Join(InputBindings.Help(BindAction.Camera, true), InputBindings.Help(BindAction.Mirror, true), InputBindings.Help2(BindAction.MusicPrev, BindAction.MusicNext, true, "カセット"),
+                         InputBindings.Help(BindAction.Photo, true), InputBindings.Help(BindAction.Pause, true, "一時停止（設定・配送の断念もここから）"));
+            return InputBindings.Join(InputBindings.Help2(BindAction.Accel, BindAction.Brake, false, "アクセル・ブレーキ"), InputBindings.Help2(BindAction.SteerLeft, BindAction.SteerRight, false, "ハンドル"),
+                       InputBindings.Help(BindAction.Handbrake, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Horn, false), InputBindings.Help2(BindAction.BlinkerLeft, BindAction.BlinkerRight, false, "左右ウインカー"), InputBindings.Help(BindAction.Hazard, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Camera, false), InputBindings.Help(BindAction.Mirror, false), InputBindings.Help(BindAction.MusicNext, false, "カセット"),
+                       InputBindings.Help(BindAction.LightPattern, false), InputBindings.Help(BindAction.Photo, false)) + "\n"
+                 + InputBindings.Join(InputBindings.Help(BindAction.Auto, false), InputBindings.Help(BindAction.GiveUp, false, "断念"), InputBindings.Help(BindAction.Pause, false));
+        }
 
         // =====================================================================
         // 組み立て
@@ -180,7 +196,9 @@ namespace DekotoraLegend
             NightVisuals.Setup(sceneCamera, truck.transform, transform, CourseBuilder.RoadMaterials);
             EngineAudio audio = gameObject.AddComponent<EngineAudio>();
             audio.truck = truck;
-            EngineAudio.NowPlaying = n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
+            // 曲はデジタコの下のカセットの行（CassetteLine）に出す。その行が無い前の版の画面だけ、お知らせで知らせる
+            bool cassetteLine = digitaco != null && digitaco.GetComponentInChildren<CassetteLine>(true) != null;
+            EngineAudio.NowPlaying = cassetteLine ? (System.Action<string>)null : n => ShowToast(n.Length > 0 ? "♪ カセット：" + n : "カセットを止めた");
 
             // 時間帯の環境プリセット（空・光・霧・映り込み・画面の仕上げ）・雨・街の明かり（雨はプリセットに重ねるので順番は自由）
             bt.Mark("ナビ・夜の見た目・音");
@@ -302,7 +320,7 @@ namespace DekotoraLegend
 
             if (phase == Phase.Paused)
             {
-                if (GameInput.PausePressed) Resume();
+                if (GameInput.PausePressed && !SettingsPanel.BlocksBack) Resume();   // 設定画面を開いているあいだの Esc は、設定を閉じる
                 return;
             }
             if (phase != Phase.Driving) return;
@@ -379,7 +397,7 @@ namespace DekotoraLegend
             navi.Active = false;
             if (delivered && hw != null && tollPaid == 0) OnTollPassed(true);   // 高速のまま納品したときも精算する
             result = delivered
-                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, tollPaid)
+                ? JobSettlement.Delivered(state, job, elapsed, job.timeLimitSec, truck.Cargo.Integrity, tollPaid)
                 : JobSettlement.Failed(state, job, failReason, tollPaid);
             ExtrasOnFinish();   // 運転マナー・鮮度・届け先での出会い
             gm.LastResult = result;
@@ -616,7 +634,7 @@ namespace DekotoraLegend
             SetText(blinkerText, BlinkerText());
             SetText(fuelText, Gauge("燃料", state.fuel, state.fuel < 3f, "L"));
             SetText(damageText, Gauge("車両損傷", state.damage, state.damage >= 60f, "%"));
-            SetText(cargoText, Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%") + FreshnessText());
+            SetText(cargoText, Gauge("荷物", truck.Cargo.Integrity, truck.Cargo.Integrity < 80f, "%") + FreshnessText());
             SetText(fatigueText, Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"));
             if (digitaco != null)
             {
@@ -626,8 +644,8 @@ namespace DekotoraLegend
                     ServiceZone zone = ServiceZone.Current;
                     digitaco.Show(new DigitacoValues
                     {
-                        cargo = truck.CargoIntegrity,
-                        strapped = truck.CargoStrapped,
+                        cargo = truck.Cargo.Integrity,
+                        strapped = truck.Cargo.Strapped,
                         damage = state.damage,
                         fatigue = state.fatigue,
                         fatigueWarn = Tuning.FatigueEffectStart,
@@ -637,8 +655,8 @@ namespace DekotoraLegend
                         braking = truck.BrakeInput > 0.05f,
                         moving = truck.SpeedKmh > 1f,
                         resting = zone != null && zone.kind == ServiceZone.Kind.Rest && truck.SpeedKmh < 2f,
-                        fresh = RoadsideTalk.IsFresh(job),
-                        freshness = RoadsideTalk.Freshness(elapsed, job.timeLimitSec),
+                        fresh = CargoState.IsFresh(job),
+                        freshness = CargoState.Freshness(job, state, elapsed, job.timeLimitSec),
                     });
                 }
             }
@@ -685,7 +703,8 @@ namespace DekotoraLegend
             UpdateCue(driving);
 
             // 操作説明：運転席の視点では、前が見えるよう切り替えてから数秒だけ出す
-            string help = GameInput.PadConnected ? PadHelp + (cabin ? "\n右スティック：見回す" : "") : KeyHelp + (cabin ? "\nマウス：見回す　Q/E：左右を見る　ホイール：ズーム" : "");
+            string help = GameInput.PadConnected ? DriveHelp(true) + (cabin ? "\n右スティック：見回す" : "")
+                : DriveHelp(false) + (cabin ? "\n" + InputBindings.Join("マウス：見回す", InputBindings.Help2(BindAction.LookLeft, BindAction.LookRight, false, "左右を見る"), "ホイール：ズーム") : "");
             bool recent = Time.time - cabinSince < 6f;
             SetActive(helpText != null ? helpText.gameObject : null, driving && !cabin);
             SetActive(cabinHelpText != null ? cabinHelpText.gameObject : null, driving && cabin && recent);
@@ -732,6 +751,11 @@ namespace DekotoraLegend
         {
             SetActive(pausePanel, false);
             SetActive(resultPanel, true);
+            if (resultSheet != null)
+            {
+                resultSheet.Show(result, job, state);   // 演出の間は飛ばすボタン、終わったら「車庫へ戻る」を選ぶ
+                return;
+            }
             SetText(resultTitleText, result.delivered ? "<color=#66ff99>" + result.title + "</color>" : "<color=#ff6655>" + result.title + "</color>");
             SetText(resultJobText, job.name);
             SetText(resultLinesText, string.Join("\n", result.Lines));

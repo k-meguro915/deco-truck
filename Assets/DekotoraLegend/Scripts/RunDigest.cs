@@ -84,6 +84,17 @@ namespace DekotoraLegend
                 if (scars.Count < 20) scars.Add(message);
         }
 
+        void OnEnable() { MenuBackAssist.Override += BackOverride; }
+        void OnDisable() { MenuBackAssist.Override -= BackOverride; }
+
+        /// <summary>振り返りの再生中・ショーケース中の B は、戻るボタンを選ぶのではなく、再生を止める。</summary>
+        bool BackOverride(GameObject sel)
+        {
+            if (mode == Mode.Playing) { StopPlay(); return true; }
+            if (mode == Mode.Showcase) { StopShowcase(); return true; }
+            return false;
+        }
+
         void LateUpdate()
         {
             if (recording && truck != null && Time.time - t0 >= nextSample)
@@ -115,7 +126,7 @@ namespace DekotoraLegend
             float end = samples[samples.Count - 1].t;
             // カット1：車内。速く走っている所
             float fast = FastestTime(0.15f, 0.85f);
-            cuts.Add(new Cut { from = Mathf.Max(0f, fast - 3f), to = Mathf.Min(end, fast + 3f), cam = 0, title = "カット1：車内　夜道・無線・電飾" });
+            cuts.Add(new Cut { from = Mathf.Max(0f, fast - 3f), to = Mathf.Min(end, fast + 3f), cam = 0, title = "カット1：車内　夜道・電飾" });
             // カット2：追い抜き・合流
             float t2 = MomentTime(new[] { "追い抜き", "合流", "サンキュー" }, -1f);
             if (t2 < 0f) t2 = FastestTime(0.45f, 0.95f);

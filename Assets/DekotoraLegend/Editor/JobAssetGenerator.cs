@@ -11,6 +11,7 @@ public static class JobAssetGenerator
 {
     const string Folder = "Assets/DekotoraLegend/Data/Resources/" + JobCatalog.ResourceFolder;
     const string DestFolder = "Assets/DekotoraLegend/Data/Resources/" + DestinationCatalog.ResourceFolder;
+    const string CargoFolder = "Assets/DekotoraLegend/Data/Resources/" + CargoCatalog.ResourceFolder;
     const string AreaFolder = "Assets/DekotoraLegend/Data/Resources/" + AreaCatalog.ResourceFolder;
 
     static JobAssetGenerator()
@@ -20,6 +21,7 @@ public static class JobAssetGenerator
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (AssetDatabase.FindAssets("t:" + nameof(AreaData), new[] { "Assets" }).Length == 0) GenerateAreas();
             if (AssetDatabase.FindAssets("t:" + nameof(DestinationData), new[] { "Assets" }).Length == 0) GenerateDestinations();
+            if (AssetDatabase.FindAssets("t:" + nameof(CargoData), new[] { "Assets" }).Length == 0) GenerateCargos();
             if (AssetDatabase.FindAssets("t:" + nameof(JobData), new[] { "Assets" }).Length == 0) Generate();
             if (AssetDatabase.FindAssets("t:" + nameof(OriginIcTable), new[] { "Assets" }).Length == 0) HighwayAssetTool.EnsureOriginTable();
         };
@@ -67,7 +69,28 @@ public static class JobAssetGenerator
         Debug.Log("[JobAssetGenerator] 届け先のアセットを " + made + " 個作りました（" + DestFolder + "）");
     }
 
-    [DekoTool(DekoToolKind.Data, "標準アセット", "依頼", 14, "足りない依頼だけ作る")]
+    [DekoTool(DekoToolKind.Data, "標準アセット", "荷物", 14, "足りない荷物だけ作る")]
+    public static void GenerateCargos()
+    {
+        if (!AssetDatabase.IsValidFolder(CargoFolder))
+        {
+            Directory.CreateDirectory(CargoFolder);
+            AssetDatabase.Refresh();
+        }
+        int made = 0;
+        foreach (CargoData c in CargoDefaults.Create())
+        {
+            string path = CargoFolder + "/" + c.name + ".asset";
+            if (File.Exists(path)) { Object.DestroyImmediate(c); continue; }
+            AssetDatabase.CreateAsset(c, path);
+            made++;
+        }
+        AssetDatabase.SaveAssets();
+        CargoCatalog.Reload();
+        Debug.Log("[JobAssetGenerator] 荷物のアセットを " + made + " 個作りました（" + CargoFolder + "）");
+    }
+
+    [DekoTool(DekoToolKind.Data, "標準アセット", "依頼", 15, "足りない依頼だけ作る")]
     public static void Generate()
     {
         if (!AssetDatabase.IsValidFolder(Folder))

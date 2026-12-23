@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: "lh_\u6771\u4EAC_\u6E0B\u8C37"
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u6E0B\u8C37\u3078\u8863\u6599\u54C1"
-  cargoName: "\u8863\u6599\u54C1"
   description: "\u9996\u90FD\u9AD83\u53F7\u6E0B\u8C37\u7DDA\u3092 \u6771\u4EACIC
     \u304B\u3089\u90FD\u5FC3\u3078\u4E0A\u308A\u3001\u96E3\u6240\u306E\u5927\u6A4BJCT\uFF08\u26055\uFF09\u3092\u629C\u3051\u3066
     \u6E0B\u8C37\u51FA\u5165\u53E3 \u3067\u964D\u308A\u308B\u90FD\u5FC3\u4FBF\u3002"
@@ -27,8 +26,10 @@ MonoBehaviour:
   autoTimeLimit: 1
   reward: 29000
   penalty: 14500
+  cargoId: clothes
+  legacyCargoName: 
   cargoKg: 2800
-  fragility: 0.7
   timeLimitSec: 813
   requiredPopularity: 0
+  requiredTrust: 0
   available: 1

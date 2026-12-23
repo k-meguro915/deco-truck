@@ -61,10 +61,19 @@ namespace DekotoraLegend
             public string detail;
             /// <summary>解放までの進み具合（0〜1。足りないもののうち一番遠いもの）。</summary>
             public float progress;
+            // ---- 一覧の行・段の見出しに出す条件（足りないもののうち一番遠いもの）----
+            /// <summary>信頼の条件か（false なら人気）。</summary>
+            public bool needIsTrust;
+            /// <summary>必要な値と、いまの値。need が 0 なら、数字の条件ではない（解放表に無い IC）。</summary>
+            public int need, now;
+            /// <summary>足りないものが、ほかにもあるか。</summary>
+            public bool more;
+            /// <summary>「人気 40」「信頼 60」。</summary>
+            public string NeedText { get { return (needIsTrust ? "信頼 " : "人気 ") + need; } }
         }
 
         /// <summary>
-        /// 依頼を受けられるか調べる：依頼の必要な人気と、長距離便は出発IC の解放（出発ICの解放表の信頼・人気）。
+        /// 依頼を受けられるか調べる：依頼の必要な信頼・人気と、長距離便は出発IC の解放（出発ICの解放表の信頼・人気）。
         /// 信頼は全エリアの合計（よそのエリアで積んだ信頼でも水準の高い依頼を受けられる）、
         /// 人気はその依頼のエリアでの人気（見た目＋そのエリアでの評判）で比べる。
         /// </summary>
@@ -73,7 +82,7 @@ namespace DekotoraLegend
             Lock l = new Lock { progress = 1f };
             List<string> need = new List<string>();
             string prefix = "";
-            int trustNeed = 0, popNeed = j.requiredPopularity;
+            int trustNeed = j.requiredTrust, popNeed = j.requiredPopularity;
             if (j.highway)
             {
                 string origin = HighwayJobs.OriginLabel(j);
@@ -88,21 +97,32 @@ namespace DekotoraLegend
                     return l;
                 }
                 prefix = origin + " 発：";
-                trustNeed = e.requiredTrust;
+                trustNeed = Mathf.Max(trustNeed, e.requiredTrust);
                 popNeed = Mathf.Max(popNeed, e.requiredPopularity);
             }
             if (s.trust < trustNeed)
             {
                 need.Add("信頼 " + trustNeed + "（いま " + s.trust + "）");
                 l.progress = Mathf.Min(l.progress, (float)s.trust / Mathf.Max(1, trustNeed));
+                l.needIsTrust = true;
+                l.need = trustNeed;
+                l.now = s.trust;
             }
             int pop = s.AreaPopularity(j.areaId);
             if (pop < popNeed)
             {
                 need.Add(AreaCatalog.Name(j.areaId) + "の人気 " + popNeed + "（いま " + pop + "）");
-                l.progress = Mathf.Min(l.progress, (float)pop / Mathf.Max(1, popNeed));
+                float p = (float)pop / Mathf.Max(1, popNeed);
+                if (l.need == 0 || p < l.progress)
+                {
+                    l.needIsTrust = false;
+                    l.need = popNeed;
+                    l.now = pop;
+                }
+                l.progress = Mathf.Min(l.progress, p);
             }
             l.locked = need.Count > 0;
+            l.more = need.Count > 1;
             if (!l.locked) return l;
             l.progress = Mathf.Clamp01(l.progress);
             string first = need[0].Substring(0, need[0].IndexOf('（'));
@@ -131,7 +151,7 @@ namespace DekotoraLegend
         // =====================================================================
         // 高速の長距離便（実在の高速道路。今は SampleScene だけ）
         // =====================================================================
-        static readonly string[] HighwayCargo = { "精密機械", "冷凍食品", "家電製品", "自動車部品", "飲料", "雑貨", "地方の銘菓" };
+        static readonly string[] HighwayCargo = { "clothes", "frozen_food", "appliances", "auto_parts", "drinks", "sundries", "local_sweets" };
 
         /// <summary>選んだ区間（出発と到着の出入口）の長距離便を作る。報酬と納期は距離から決まる。</summary>
         public static JobDef Highway(HighwayRoute r, string routeResource, int from, int to)
@@ -141,15 +161,13 @@ namespace DekotoraLegend
             float km = r.RealKmBetween(a.InS(dir), b.OutS(dir));
             int ci = Mathf.Abs((a.name + b.name).GetHashCode()) % HighwayCargo.Length;
             int reward = Mathf.RoundToInt((25000f + km * 420f) / 1000f) * 1000;
-            return new JobDef
+            JobDef j = new JobDef
             {
                 id = "Highway_" + from + "_" + to,
                 name = a.Place + "→" + b.Place + " 長距離便",
-                cargoName = HighwayCargo[ci],
                 description = r.Name + "を " + a.Label + " から " + b.Label + " まで走る長距離便。実在の道のり・IC・トンネルを夜通し走る。",
                 reward = reward,
                 cargoKg = 2500f + (ci * 700f) % 3500f,
-                fragility = 0.7f + (ci % 3) * 0.35f,
                 timeLimitSec = Mathf.Round(HighwayDriveSec(r, a.InS(dir), b.OutS(dir)) * 1.22f + 50f),
                 penalty = reward / 2,
                 requiredPopularity = 0,
@@ -162,6 +180,10 @@ namespace DekotoraLegend
                 destPlace = b.Place + "物流センター",
                 realKm = km
             };
+            CargoData c = CargoCatalog.Get(HighwayCargo[ci]);
+            if (c != null) c.Fill(j);
+            else j.cargoName = "荷物";
+            return j;
         }
 
         /// <summary>区間を走るのにかかる目安の秒数（首都高は 60km/h、東名・名神は約 77km/h。ランプの分も足す）。</summary>

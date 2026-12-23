@@ -6,19 +6,19 @@ namespace DekotoraLegend
     /// <summary>
     /// 走行シーンの追加分（企画資料 第2版）。SampleScene の GameManager に入れたものを、本番の流れにも入れる。
     ///   ・LaneEtiquette：合図と車間で一般車が譲る・割り込み・サンキューハザード・出口の先読み・難所 JCT の案内
+    ///   ・AttentionReactions：派手さ（注目度）に合わせて、周りの車がパッシング・ハザード・並走で反応する
     ///   ・走行ダイジェスト：見せ場（追い抜き・譲ってもらった合流・サンキューハザード・JCT）に印を付け、
     ///     納品後にリプレイの仕組みで 3 カット（車内／追走／空撮）だけをつないで見せる
     ///   ・ショーケース：RunDigest の回転台で愛車を見せる（前・後・左・右・撮影・走行で残った傷）
     ///   ・PA の顔なじみとの会話、鮮魚の鮮度、届け先での出会い（RoadsideTalk）、カセット（EngineAudio）
-    ///   ・走行イベント（企画資料 走行イベント案②）：ラーメンが逃げる！・新人、そっちは逆だ！（DriveEvents・無線は RadioChatter）
+    /// 走行中の無線（出前ラーメン・新人の道案内）は、気が散り、操作のじゃまにもなるので使わない（2026-12-22 決定）。
     /// 結果の画面のボタン（走行ダイジェスト・ショーケース）は「シーンツール → 走行（町） → UI を作る」で足す。
     /// </summary>
     public partial class DriveScene
     {
         LaneEtiquette manners;
+        AttentionReactions attention;
         RunDigest showcase;
-        RadioChatter radio;
-        DriveEvents events;     // 走行イベント（ラーメンが逃げる！・新人、そっちは逆だ！）
         ServiceZone talkedZone;
 
         struct Moment { public float t; public string kind, label; }
@@ -41,44 +41,35 @@ namespace DekotoraLegend
             manners.Toast = ShowToast;
             manners.Moment = Mark;
 
+            attention = truck.gameObject.AddComponent<AttentionReactions>();
+            attention.truck = truck;
+            attention.signals = signals;
+            attention.Course = () => course;
+            attention.Running = manners.Running;
+
             showcase = gameObject.AddComponent<RunDigest>();
             showcase.truck = truck;
             showcase.chase = cam;
             showcase.Traffic = () => course != null ? course.traffic : null;
             truck.Incident += showcase.OnIncident;
-
-            // 無線と走行イベント（企画資料 走行イベント案②）
-            radio = RadioChatter.Attach(gameObject, truck);
-            radio.Hidden = () => photo.Active || phase != Phase.Driving;
-            events = gameObject.AddComponent<DriveEvents>();
-            events.truck = truck;
-            events.radio = radio;
-            events.Running = () => phase == Phase.Driving && !photo.Active && watching == null;
-            events.Highway = () => hw;
-            events.Remaining = () => remainingDistance;
-            events.InService = () => ServiceZone.Current != null;
-            events.Toast = ShowToast;
-            events.Moment = Mark;
-            events.Hidden = () => photo.Active || phase != Phase.Driving;
         }
 
         void ExtrasOnStart()
         {
             manners.ResetRun();
+            attention.BeginRun(state.Looks);
+            manners.YieldBonus = attention.Level.yieldBonus;
             moments.Clear();
             showcase.BeginRun();
             talkedZone = null;
-            radio.Clear();
-            events.BeginRun(state, job);
         }
 
         /// <summary>精算に、運転マナー・鮮度・届け先での出会いを足す。</summary>
         void ExtrasOnFinish()
         {
             showcase.EndRun();
-            if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.CargoIntegrity, manners);
-            if (result != null) events.AddResultLines(result);   // 出前ラーメン・新人の道案内
-            radio.Clear();
+            if (result != null) JobSettlement.AddExtras(result, state, job, elapsed, job.timeLimitSec, truck.Cargo.Integrity, manners);
+            if (result != null) result.AddAttention(state, job, attention.Count);
         }
 
         void Mark(string kind, string label)
@@ -109,8 +100,8 @@ namespace DekotoraLegend
 
         string FreshnessText()
         {
-            if (!RoadsideTalk.IsFresh(job)) return "";
-            float f = RoadsideTalk.Freshness(elapsed, job.timeLimitSec);
+            if (!CargoState.IsFresh(job)) return "";
+            float f = CargoState.Freshness(job, state, elapsed, job.timeLimitSec);
             return f < 70f ? "　<color=#ff6655>鮮度 " + f.ToString("F0") + "%</color>" : "　鮮度 " + f.ToString("F0") + "%";
         }
 
@@ -132,7 +123,7 @@ namespace DekotoraLegend
         void BuildDigest(float end)
         {
             digestCuts.Clear();
-            // カット1：車内（夜道・無線・電飾）。走りの中ほど
+            // カット1：車内（夜道・電飾）。走りの中ほど
             float t1 = end * 0.35f;
             digestCuts.Add(new DigestCut { from = Mathf.Max(0f, t1 - 3f), to = Mathf.Min(end, t1 + 4f), view = 1, title = "カット1　車内（夜道・電飾）" });
             // カット2：追い抜き・譲ってもらった合流・サンキューハザード（無ければ後半）

@@ -14,8 +14,6 @@ namespace DekotoraLegend
         [Header("表示")]
         [Tooltip("依頼の名前（一覧の見出し）")]
         public string displayName = "新しい依頼";
-        [Tooltip("荷物の名前")]
-        public string cargoName = "日用品";
         [TextArea(2, 5)]
         public string description = "";
         [Tooltip("一覧に並べる順（小さいほど上。同じなら必要な人気・報酬の順）")]
@@ -58,21 +56,29 @@ namespace DekotoraLegend
         public int penalty = 10000;
 
         [Header("荷物")]
+        [Tooltip("運ぶ荷物（Resources/Cargo の CargoData）。壊れやすさ・揺れ・鮮度は荷物のアセットで決まる")]
+        [CargoId] public string cargoId = "";
+        [Tooltip("前の版の荷物の名前（cargoId が空のときだけ使う）")]
+        [UnityEngine.Serialization.FormerlySerializedAs("cargoName")]
+        [HideInInspector] public string legacyCargoName = "";
         [Tooltip("荷物の重さ（kg）。重いほど曲がりにくく、燃費が悪くなる")]
         public float cargoKg = 2000f;
-        [Tooltip("壊れやすさ（1.0 が標準。大きいほど荷崩れしやすい）")]
-        [Range(0.1f, 4f)] public float fragility = 1f;
 
         [Header("条件")]
         [Tooltip("納期（秒）")]
         public float timeLimitSec = 300f;
         [Tooltip("受けるのに必要な人気")]
         public int requiredPopularity = 0;
+        [Tooltip("受けるのに必要な信頼（全エリアの合計）。難しい依頼ほど高くする")]
+        public int requiredTrust = 0;
         [Tooltip("オフにすると一覧に出さない（作りかけの依頼など）")]
         public bool available = true;
 
         /// <summary>依頼の ID（アセットのファイル名）。</summary>
         public string Id { get { return name; } }
+
+        /// <summary>運ぶ荷物（無ければ null）。cargoId が空なら、前の版の荷物の名前から探す。</summary>
+        public CargoData Cargo { get { return CargoCatalog.Find(string.IsNullOrEmpty(cargoId) ? legacyCargoName : cargoId); } }
 
         /// <summary>届け先が「高速」の依頼（長距離便）か。</summary>
         public bool IsHighway
@@ -87,17 +93,23 @@ namespace DekotoraLegend
             {
                 id = Id,
                 name = displayName,
-                cargoName = cargoName,
                 description = description,
                 destinationId = DestinationId,
                 areaId = AreaId,
                 reward = reward,
                 penalty = penalty,
                 cargoKg = cargoKg,
-                fragility = fragility,
                 timeLimitSec = timeLimitSec,
                 requiredPopularity = requiredPopularity,
+                requiredTrust = requiredTrust,
             };
+            CargoData c = Cargo;
+            if (c != null) c.Fill(j);
+            else
+            {
+                j.cargoName = "荷物";
+                Debug.LogWarning("[JobData] " + Id + "：荷物「" + cargoId + "」のアセットが無いので、ふつうの荷物として扱います。");
+            }
             DestinationData d = DestinationCatalog.Get(j.destinationId);
             if (d != null && d.IsHighway && !HighwayJobs.Fill(j, d, originIc))
                 Debug.LogWarning("[JobData] " + Id + "：長距離便の区間（" + originIc + " → " + d.exitIc + "）が走れません。");

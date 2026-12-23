@@ -31,16 +31,30 @@ namespace DekotoraLegend
         /// <summary>メニュー表示中は十字キーなどを運転の操作に使わない（GameManager が切り替える）。</summary>
         public static bool MenuMode;
 
+        // パッドのボタンは、つながっているすべてのパッドをまとめた状態で読む（InputBindings.ControlDown）。
+        // 1 台のパッドが 2 台の機器に見えるとき、1 回押しただけで 2 回効かないように。
         static bool PadHeld(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b)
         {
             Gamepad g = Pad;
-            return g != null && b(g).isPressed;
+            if (g == null) return false;
+            string c = ControlName(b(g));
+            return InputBindings.Tracked(c) ? InputBindings.ControlHeld(c) : b(g).isPressed;
         }
 
         static bool PadDown(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b)
         {
             Gamepad g = Pad;
-            return g != null && b(g).wasPressedThisFrame;
+            if (g == null) return false;
+            string c = ControlName(b(g));
+            return InputBindings.Tracked(c) ? InputBindings.ControlDown(c) : b(g).wasPressedThisFrame;
+        }
+
+        /// <summary>パッドの中でのボタンの名前（"/SwitchProControllerHID/dpad/up" → "dpad/up"）。</summary>
+        static string ControlName(InputControl c)
+        {
+            string p = c.path;
+            int i = p.IndexOf('/', 1);
+            return i >= 0 ? p.Substring(i + 1) : p;
         }
 
         static bool DriveDown(System.Func<Gamepad, UnityEngine.InputSystem.Controls.ButtonControl> b) { return !MenuMode && PadDown(b); }
@@ -54,13 +68,18 @@ namespace DekotoraLegend
         public static Vector2 LeftStick { get { Gamepad g = Pad; return g != null ? g.leftStick.ReadValue() : Vector2.zero; } }
         public static Vector2 RightStick { get { Gamepad g = Pad; return g != null ? g.rightStick.ReadValue() : Vector2.zero; } }
 
+        // ---- 走行中の操作（キーコンフィグで変えられる。割り当ては InputBindings）----
+        /// <summary>キーボードかゲームパッドで押した瞬間。ゲームパッドはメニュー表示中は効かない。</summary>
+        static bool BindDown(BindAction a) { return InputBindings.KeyDown(a) || (!MenuMode && InputBindings.PadDown(a)); }
+        static bool BindHeld(BindAction a) { return InputBindings.KeyHeld(a) || (!MenuMode && InputBindings.PadHeld(a)); }
+
         public static float Horizontal
         {
             get
             {
                 float v = 0f;
-                if (Held(Key.A) || Held(Key.LeftArrow)) v -= 1f;
-                if (Held(Key.D) || Held(Key.RightArrow)) v += 1f;
+                if (InputBindings.KeyHeld(BindAction.SteerLeft)) v -= 1f;
+                if (InputBindings.KeyHeld(BindAction.SteerRight)) v += 1f;
                 // 左スティックでハンドル（真ん中付近は少し鈍く、細かく切れるように）
                 float st = Dead(LeftStick.x);
                 v += Mathf.Sign(st) * st * st * 0.35f + st * 0.65f;
@@ -68,28 +87,59 @@ namespace DekotoraLegend
             }
         }
 
+        /// <summary>アクセル（プラス）とブレーキ・バック（マイナス）。</summary>
         public static float Vertical
         {
             get
             {
                 float v = 0f;
-                if (Held(Key.S) || Held(Key.DownArrow)) v -= 1f;
-                if (Held(Key.W) || Held(Key.UpArrow)) v += 1f;
-                Gamepad g = Pad;
-                if (g != null) v += g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();   // ZR：アクセル、ZL：ブレーキ・バック
+                if (BindHeld(BindAction.Brake)) v -= 1f;
+                if (BindHeld(BindAction.Accel)) v += 1f;
                 return Mathf.Clamp(v, -1f, 1f);
             }
         }
 
-        public static bool Handbrake { get { return Held(Key.Space) || (!MenuMode && PadHeld(p => p.buttonSouth)); } }   // B
-        public static bool CameraPressed { get { return Down(Key.C) || DriveDown(p => p.buttonNorth); } }                // X
-        public static bool MusicPressed { get { return Down(Key.M) || DriveDown(p => p.dpad.right); } }
-        public static bool GiveUpPressed { get { return Down(Key.Backspace); } }
-        public static bool PausePressed { get { return Down(Key.Escape); } }
-        public static bool AutoPressed { get { return Down(Key.P) || DriveDown(p => p.selectButton); } }                  // −
-        public static bool MirrorPressed { get { return Down(Key.V) || DriveDown(p => p.dpad.down); } }
-        public static bool LookLeft { get { return Held(Key.Q); } }
-        public static bool LookRight { get { return Held(Key.E); } }
+        /// <summary>撮影モードの前後の移動（W/S・↑↓、左スティックの上下、ZR/ZL）。走行の割り当てとは別。</summary>
+        public static float PhotoForward
+        {
+            get
+            {
+                float v = 0f;
+                if (Held(Key.W) || Held(Key.UpArrow)) v += 1f;
+                if (Held(Key.S) || Held(Key.DownArrow)) v -= 1f;
+                Gamepad g = Pad;
+                if (g != null) v += Dead(g.leftStick.ReadValue().y) + g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();
+                return Mathf.Clamp(v, -1f, 1f);
+            }
+        }
+
+        /// <summary>撮影モードの左右の移動（A/D・←→、左スティックの左右）。</summary>
+        public static float PhotoSide
+        {
+            get
+            {
+                float v = 0f;
+                if (Held(Key.A) || Held(Key.LeftArrow)) v -= 1f;
+                if (Held(Key.D) || Held(Key.RightArrow)) v += 1f;
+                v += Dead(LeftStick.x);
+                return Mathf.Clamp(v, -1f, 1f);
+            }
+        }
+
+        public static bool Handbrake { get { return BindHeld(BindAction.Handbrake); } }
+        public static bool CameraPressed { get { return BindDown(BindAction.Camera); } }
+        /// <summary>カセットの次の曲。</summary>
+        public static bool MusicPressed { get { return BindDown(BindAction.MusicNext); } }
+        /// <summary>カセットの前の曲。</summary>
+        public static bool MusicPrevPressed { get { return BindDown(BindAction.MusicPrev); } }
+        public static bool GiveUpPressed { get { return InputBindings.KeyDown(BindAction.GiveUp); } }
+        /// <summary>一時停止・再開。一時停止メニューの中でも効くよう、メニュー表示中かどうかによらず読む。</summary>
+        public static bool PausePressed { get { return InputBindings.KeyDown(BindAction.Pause) || InputBindings.PadDown(BindAction.Pause); } }
+        /// <summary>テスト用の自動運転。デバッグ用なのでキーボードだけ。</summary>
+        public static bool AutoPressed { get { return InputBindings.KeyDown(BindAction.Auto); } }
+        public static bool MirrorPressed { get { return BindDown(BindAction.Mirror); } }
+        public static bool LookLeft { get { return InputBindings.KeyHeld(BindAction.LookLeft); } }
+        public static bool LookRight { get { return InputBindings.KeyHeld(BindAction.LookRight); } }
         public static bool RightMouseHeld
         {
             get
@@ -98,14 +148,14 @@ namespace DekotoraLegend
                 return (m != null && m.rightButton.isPressed) || RightStick.sqrMagnitude > 0.04f;
             }
         }
-        public static bool HornHeld { get { return Held(Key.H) || (!MenuMode && PadHeld(p => p.buttonWest)); } }          // Y
-        public static bool LeftBlinkerPressed { get { return Down(Key.Z) || DriveDown(p => p.leftShoulder); } }           // L
-        public static bool RightBlinkerPressed { get { return Down(Key.X) || DriveDown(p => p.rightShoulder); } }         // R
-        public static bool HazardPressed { get { return Down(Key.B) || DriveDown(p => p.dpad.left); } }
-        public static bool LightPatternPressed { get { return Down(Key.L) || DriveDown(p => p.dpad.up); } }
-        public static bool YesPressed { get { return Down(Key.Y) || DriveDown(p => p.buttonEast); } }                     // A
-        public static bool NoPressed { get { return Down(Key.N) || DriveDown(p => p.buttonSouth); } }                     // B
-        public static bool PhotoPressed { get { return Down(Key.F) || DriveDown(p => p.startButton); } }                  // ＋
+        public static bool HornHeld { get { return BindHeld(BindAction.Horn); } }
+        public static bool LeftBlinkerPressed { get { return BindDown(BindAction.BlinkerLeft); } }
+        public static bool RightBlinkerPressed { get { return BindDown(BindAction.BlinkerRight); } }
+        public static bool HazardPressed { get { return BindDown(BindAction.Hazard); } }
+        public static bool LightPatternPressed { get { return BindDown(BindAction.LightPattern); } }
+        public static bool YesPressed { get { return BindDown(BindAction.RadioYes); } }
+        public static bool NoPressed { get { return BindDown(BindAction.RadioNo); } }
+        public static bool PhotoPressed { get { return BindDown(BindAction.Photo); } }
         public static bool EscapePressed { get { return Down(Key.Escape) || DriveDown(p => p.buttonSouth); } }
         public static bool ShootPressed { get { return Down(Key.Space) || Down(Key.Enter) || Down(Key.NumpadEnter) || DriveDown(p => p.buttonEast); } }
         public static bool HelpPressed { get { return Down(Key.Tab) || DriveDown(p => p.buttonNorth); } }
@@ -140,7 +190,8 @@ namespace DekotoraLegend
             }
         }
         public static bool MenuOkPressed { get { return PadDown(p => p.buttonEast); } }       // A
-        public static bool MenuBackPressed { get { return PadDown(p => p.buttonSouth); } }    // B
+        /// <summary>メニューの戻る（B）。MenuBackAssist が戻るボタンを選ぶ・押すのに使ったフレームは false。</summary>
+        public static bool MenuBackPressed { get { return PadDown(p => p.buttonSouth) && MenuBackAssist.HandledFrame != Time.frameCount; } }    // B
         /// <summary>メニューのタブを左へ（Q・L ボタン）。</summary>
         public static bool MenuPrevTabPressed { get { return Down(Key.Q) || PadDown(p => p.leftShoulder); } }
         /// <summary>メニューのタブを右へ（E・R ボタン）。</summary>
@@ -225,11 +276,10 @@ namespace DekotoraLegend
             get
             {
                 Vector2Int d = Vector2Int.zero;
-                Gamepad g = Pad;
-                if (Down(Key.LeftArrow) || (g != null && g.dpad.left.wasPressedThisFrame)) d.x -= 1;
-                if (Down(Key.RightArrow) || (g != null && g.dpad.right.wasPressedThisFrame)) d.x += 1;
-                if (Down(Key.UpArrow) || (g != null && g.dpad.up.wasPressedThisFrame)) d.y += 1;
-                if (Down(Key.DownArrow) || (g != null && g.dpad.down.wasPressedThisFrame)) d.y -= 1;
+                if (Down(Key.LeftArrow) || PadDown(p => p.dpad.left)) d.x -= 1;
+                if (Down(Key.RightArrow) || PadDown(p => p.dpad.right)) d.x += 1;
+                if (Down(Key.UpArrow) || PadDown(p => p.dpad.up)) d.y += 1;
+                if (Down(Key.DownArrow) || PadDown(p => p.dpad.down)) d.y -= 1;
                 return d;
             }
         }
@@ -272,6 +322,9 @@ namespace DekotoraLegend
         public static bool Handbrake { get { return Input.GetKey(KeyCode.Space); } }
         public static bool CameraPressed { get { return Input.GetKeyDown(KeyCode.C); } }
         public static bool MusicPressed { get { return Input.GetKeyDown(KeyCode.M); } }
+        public static bool MusicPrevPressed { get { return false; } }
+        public static float PhotoForward { get { return Vertical; } }
+        public static float PhotoSide { get { return Horizontal; } }
         public static bool GiveUpPressed { get { return Input.GetKeyDown(KeyCode.Backspace); } }
         public static bool PausePressed { get { return Input.GetKeyDown(KeyCode.Escape); } }
         public static bool AutoPressed { get { return Input.GetKeyDown(KeyCode.P); } }

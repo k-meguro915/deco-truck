@@ -12,7 +12,7 @@ public class HighwayJobBulkWindow : EditorWindow
     [SerializeField] List<string> origins = new List<string>();
     [SerializeField] List<string> dests = new List<string>();
     [SerializeField] bool townOnly;
-    [SerializeField] string cargoList = "精密機械, 冷凍食品, 家電製品, 自動車部品, 飲料, 雑貨, 地方の銘菓";
+    [SerializeField] string cargoList = "衣料品, 冷凍食品, 家電製品, 自動車部品, 飲料, 雑貨, 地方の銘菓";
     [SerializeField] float rewardRate = 1f;
     [SerializeField] string idPattern = "lh_{from}_{to}";
     [SerializeField] string namePattern = "{to}へ{cargo}";
@@ -100,7 +100,7 @@ public class HighwayJobBulkWindow : EditorWindow
         if (plan.rows.Count > 12) EditorGUILayout.LabelField("…ほか " + (plan.rows.Count - 12) + " 件");
         if (plan.reasons.Count > 0)
         {
-            EditorGUILayout.LabelField("走れない組み合わせ：", EditorStyles.miniBoldLabel);
+            EditorGUILayout.LabelField("足せないもの：", EditorStyles.miniBoldLabel);
             for (int i = 0; i < plan.reasons.Count && i < 8; i++) EditorGUILayout.LabelField("　" + plan.reasons[i], EditorStyles.miniLabel);
         }
         EditorGUILayout.EndScrollView();
@@ -128,9 +128,15 @@ public class HighwayJobBulkWindow : EditorWindow
         Plan plan = new Plan();
         HashSet<string> have = CachedCsvIds();
         HashSet<string> mine = new HashSet<string>();
-        List<string> cargos = new List<string>();
-        foreach (string c in cargoList.Split(',', '、')) if (c.Trim().Length > 0) cargos.Add(c.Trim());
-        if (cargos.Count == 0) cargos.Add("雑貨");
+        List<CargoData> cargos = new List<CargoData>();
+        foreach (string c in cargoList.Split(',', '、'))
+        {
+            if (c.Trim().Length == 0) continue;
+            CargoData found = CargoCatalog.Find(c.Trim());
+            if (found != null) cargos.Add(found);
+            else plan.reasons.Add("荷物「" + c.Trim() + "」のアセットが無い（Resources/Cargo）");
+        }
+        if (cargos.Count == 0) return plan;
         CultureInfo ci = CultureInfo.InvariantCulture;
 
         foreach (OriginIcTable.Entry e in table.entries)
@@ -149,7 +155,7 @@ public class HighwayJobBulkWindow : EditorWindow
                 }
                 string fromPlace = r.Joints[from].Place, toPlace = r.Joints[to].Place;
                 int h = StableHash(e.ic + d.exitIc);
-                string cargo = cargos[h % cargos.Count];
+                CargoData cargo = cargos[h % cargos.Count];
                 int k = h % 7;
                 string id = idPattern.Replace("{from}", fromPlace).Replace("{to}", toPlace).Replace(" ", "");
                 if (have.Contains(id) || mine.Contains(id)) { plan.existing++; continue; }
@@ -162,14 +168,13 @@ public class HighwayJobBulkWindow : EditorWindow
 
                 Dictionary<string, string> row = new Dictionary<string, string>();
                 row["id"] = id;
-                row["name"] = namePattern.Replace("{from}", fromPlace).Replace("{to}", toPlace).Replace("{cargo}", cargo);
-                row["cargo"] = cargo;
+                row["name"] = namePattern.Replace("{from}", fromPlace).Replace("{to}", toPlace).Replace("{cargo}", cargo.displayName);
+                row["cargo"] = cargo.Id;
                 row["destination_id"] = d.Id;
                 row["origin_ic"] = e.ic;
                 row["reward"] = reward;
                 row["penalty"] = "auto";
                 row["cargo_kg"] = (2500f + (k * 700f) % 3500f).ToString(ci);
-                row["fragility"] = (0.7f + (k % 3) * 0.35f).ToString("0.##", ci);
                 row["time_limit_sec"] = "auto";
                 row["required_popularity"] = requiredPopularity.ToString(ci);
                 row["sort_order"] = sortOrder.ToString(ci);

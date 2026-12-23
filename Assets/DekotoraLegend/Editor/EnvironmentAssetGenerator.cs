@@ -177,7 +177,12 @@ public static class EnvironmentAssetGenerator
             case EnvironmentCatalog.Day: return Post("Post_Day", 1f);
             case EnvironmentCatalog.Morning:
             case EnvironmentCatalog.Evening: return Post("Post_Twilight", 0.6f);
-            default: return Post("Post_Night", 0f);   // 夜・屋内
+            // 走る夜：電飾が際立つよう、景色を持ち上げず（露出控えめ）、コントラスト強め・色は少し抑える。
+            // アセット（Post_NightDrive）は Post_Night を元に手で作ったもの。無いときだけ夜の値で作る
+            case EnvironmentCatalog.Night:
+            case EnvironmentCatalog.NightPort:
+            case EnvironmentCatalog.NightShotengai: return Post("Post_NightDrive", 0f);
+            default: return Post("Post_Night", 0f);   // ガレージの夜・屋内・タイトル
         }
     }
 

@@ -325,6 +325,54 @@ public static class UiFactory
         return t;
     }
 
+    /// <summary>横のスライダー（0〜1。つまみは角の丸い四角、左から赤く埋まる）。</summary>
+    public static UnityEngine.UI.Slider Slider(string name, Transform parent, float height)
+    {
+        RectTransform rt = Child(name, parent);
+        Height(rt, height);
+
+        RectTransform bg = Child("Background", rt);
+        AnchorOffsets(bg, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -7f), new Vector2(0f, 7f));
+        Fill(bg, new Color(1f, 1f, 1f, 0.15f), true);
+
+        RectTransform fillArea = Child("Fill Area", rt);
+        AnchorOffsets(fillArea, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -7f), new Vector2(-height * 0.5f, 7f));
+        RectTransform fill = Child("Fill", fillArea);
+        AnchorOffsets(fill, Vector2.zero, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(height * 0.5f, 0f));
+        Fill(fill, Accent, true);
+
+        RectTransform handleArea = Child("Handle Slide Area", rt);
+        AnchorOffsets(handleArea, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(height * 0.3f, 0f), new Vector2(-height * 0.3f, 0f));
+        RectTransform handle = Child("Handle", handleArea);
+        AnchorOffsets(handle, Vector2.zero, new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-height * 0.3f, 4f), new Vector2(height * 0.3f, -4f));
+        UnityEngine.UI.Image handleImg = Fill(handle, Color.white, true);
+        handleImg.raycastTarget = true;
+
+        // つまみの外でも押せるように、全体に透明の当たりを置く
+        UnityEngine.UI.Image hit = rt.gameObject.AddComponent<UnityEngine.UI.Image>();
+        hit.color = new Color(0f, 0f, 0f, 0f);
+        hit.raycastTarget = true;
+
+        UnityEngine.UI.Slider s = rt.gameObject.AddComponent<UnityEngine.UI.Slider>();
+        s.fillRect = fill;
+        s.handleRect = handle;
+        s.targetGraphic = handleImg;
+        s.direction = UnityEngine.UI.Slider.Direction.LeftToRight;
+        s.minValue = 0f;
+        s.maxValue = 1f;
+        s.wholeNumbers = false;
+        s.value = 1f;
+        UnityEngine.UI.ColorBlock cb = s.colors;
+        cb.normalColor = new Color(0.85f, 0.86f, 0.9f);
+        cb.highlightedColor = new Color(1f, 0.55f, 0.48f);
+        cb.selectedColor = new Color(1f, 0.55f, 0.48f);
+        cb.pressedColor = new Color(0.78f, 0.2f, 0.15f);
+        cb.colorMultiplier = 1f;
+        cb.fadeDuration = 0.08f;
+        s.colors = cb;
+        return s;
+    }
+
     /// <summary>縦にスクロールする一覧。戻り値は中身を並べる Content。</summary>
     public static RectTransform ScrollList(string name, Transform parent, out UnityEngine.UI.ScrollRect scroll)
     {

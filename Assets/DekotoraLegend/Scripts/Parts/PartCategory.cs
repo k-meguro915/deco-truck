@@ -2,8 +2,7 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// カスタマイズパーツのカテゴリ。1つのカテゴリには1つだけ付けられる（新しく付けると前のものは外れる）。
-    /// 番号はパーツのアセット（.asset の category）に保存されているので、並べ替えたり途中に足したりしないこと。
-    /// 画面に並ぶ順は PartCategories.All で決める。
+    /// パーツのアセットが番号で覚えているので、並べ替えず、新しいカテゴリは最後に足す。画面に並ぶ順は PartCategories.All で決める。
     /// </summary>
     public enum PartCategory
     {
@@ -22,9 +21,9 @@ namespace DekotoraLegend
         Marker,
         Spotlight,
         Mudflap,
-
-        // ---- 車両準備の画面で買う（車種。荷台の長さ違い）----
-        // パーツのアセットはカテゴリを番号で覚えているので、あとから足すカテゴリは番号を決めて最後に置く（途中に入れると番号がずれる）
+        // ---- 車両準備の画面で買う（性能。番号を変えないよう最後に足した）----
+        CargoBay,
+        // ---- 車両準備の画面で買う（車種。荷台の長さ違い。パーツのアセットが 100 で覚えている）----
         Chassis = 100,
     }
 
@@ -43,6 +42,7 @@ namespace DekotoraLegend
                 case PartCategory.Engine: return "エンジン";
                 case PartCategory.Tires: return "タイヤ";
                 case PartCategory.FuelTank: return "燃料タンク";
+                case PartCategory.CargoBay: return "荷室";
                 case PartCategory.Horn: return "ヤンキーホーン（屋根）";
                 case PartCategory.Visor: return "バイザー（フロントガラスの上）";
                 case PartCategory.Marker: return "マーカーランプの段（荷台）";
@@ -56,7 +56,7 @@ namespace DekotoraLegend
         public static bool InGarage(PartCategory c) { return c >= PartCategory.Horn && c <= PartCategory.Mudflap; }
 
         /// <summary>見た目の変わらない性能パーツか。</summary>
-        public static bool IsPerformance(PartCategory c) { return c >= PartCategory.Engine && c <= PartCategory.FuelTank; }
+        public static bool IsPerformance(PartCategory c) { return (c >= PartCategory.Engine && c <= PartCategory.FuelTank) || c == PartCategory.CargoBay; }
 
         /// <summary>車体モデルに付いている部品（TruckController の Part_Aero など）の番号。無ければ -1。</summary>
         public static int BodyPartIndex(PartCategory c)
@@ -76,7 +76,7 @@ namespace DekotoraLegend
         {
             PartCategory.Chassis,
             PartCategory.Aero, PartCategory.Chrome, PartCategory.DecoLights, PartCategory.Side,
-            PartCategory.Engine, PartCategory.Tires, PartCategory.FuelTank,
+            PartCategory.Engine, PartCategory.Tires, PartCategory.FuelTank, PartCategory.CargoBay,
             PartCategory.Horn, PartCategory.Visor, PartCategory.Marker, PartCategory.Spotlight, PartCategory.Mudflap,
         };
     }

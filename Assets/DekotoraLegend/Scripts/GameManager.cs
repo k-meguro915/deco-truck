@@ -519,7 +519,7 @@ namespace DekotoraLegend
             if (signals != null) signals.ResetAll();
             if (digest != null) digest.EndRun();
             if (navi != null) navi.Active = false;
-            float cargo = truck.CargoIntegrity;
+            float cargo = truck.Cargo.Integrity;
             int popularity = state.AreaPopularity(job.areaId);
             int safety = state.SafetyCost;
             resultLines.Clear();
@@ -530,7 +530,7 @@ namespace DekotoraLegend
                 float timeFactor = (late <= 0f) ? 1f : (late <= 30f ? 0.6f : 0.3f);
                 int basePay = Mathf.RoundToInt(job.reward * timeFactor);
                 // 鮮魚は鮮度で値が変わる（100% で満額、20% で 6 割）
-                float fresh = RoadsideTalk.IsFresh(job) ? RoadsideTalk.Freshness(elapsed, TimeLimit) : -1f;
+                float fresh = CargoState.IsFresh(job) ? CargoState.Freshness(job, state, elapsed, TimeLimit) : -1f;
                 if (fresh >= 0f) basePay = Mathf.RoundToInt(basePay * Mathf.Lerp(0.6f, 1f, (fresh - 20f) / 80f));
                 int cargoLoss = Mathf.RoundToInt((100f - cargo) / 100f * job.penalty);
                 bool showcase = late <= 0f && cargo >= 80f;
@@ -570,7 +570,7 @@ namespace DekotoraLegend
                 resultLines.Add("所要時間　" + FormatTime(elapsed) + " ／ 納期 " + FormatTime(TimeLimit)
                     + (late > 0f ? "　<color=#ff6655>" + late.ToString("F0") + "秒遅れ</color>" : "　<color=#66ff99>間に合った</color>"));
                 resultLines.Add("荷物の状態　" + cargo.ToString("F0") + "%" + (fresh >= 0f ? "　／　鮮度　" + fresh.ToString("F0") + "%" : ""));
-                string meet = RoadsideTalk.Encounter(DestName(job) + DestPlace(job), job.cargoName, late <= 0f, cargo);
+                string meet = RoadsideTalk.Encounter(DestName(job) + DestPlace(job), job.cargoKind, late <= 0f, cargo);
                 if (meet.Length > 0) resultLines.Add("<color=#ffe08a>" + meet + "</color>");
                 resultLines.Add("");
                 resultLines.Add("報酬　+" + Yen(basePay) + (timeFactor < 1f ? "（遅延で減額）" : ""));
@@ -1830,10 +1830,10 @@ namespace DekotoraLegend
             GUILayout.EndHorizontal();
             GUILayout.Label(Gauge("燃料", state.fuel, state.fuel < 3f, "L"), sHud);
             GUILayout.Label(Gauge("車両損傷", state.damage, state.damage >= 60f, "%"), sHud);
-            GUILayout.Label(Gauge("荷物", truck.CargoIntegrity, truck.CargoIntegrity < 80f, "%"), sHud);
-            if (RoadsideTalk.IsFresh(job))
+            GUILayout.Label(Gauge("荷物", truck.Cargo.Integrity, truck.Cargo.Integrity < 80f, "%"), sHud);
+            if (CargoState.IsFresh(job))
             {
-                float fr = RoadsideTalk.Freshness(elapsed, TimeLimit);
+                float fr = CargoState.Freshness(job, state, elapsed, TimeLimit);
                 GUILayout.Label(Gauge("鮮度", fr, fr < 70f, "%"), sHud);
             }
             GUILayout.Label(Gauge("疲労", state.fatigue, state.fatigue >= Tuning.FatigueEffectStart, "%"), sHud);
@@ -1873,12 +1873,12 @@ namespace DekotoraLegend
             string help;
             if (GameInput.PadConnected)
             {
-                help = "ZR：アクセル　ZL：ブレーキ・バック　左スティック：ハンドル　B：サイドブレーキ\nY：ホーン　L/R：左右ウインカー　十字←：ハザード　十字↑：電飾パターン\nX：視点　十字↓：ミラー　十字→：カセット　＋：撮影モード　−：自動運転（テスト用）";
+                help = DriveScene.DriveHelp(true);
                 if (cabin) help += "\n右スティック：見回す";
             }
             else
             {
-                help = "W/S：アクセル・ブレーキ　A/D：ハンドル　Space：サイドブレーキ\nH：ホーン　Z/X：左右ウインカー　B：ハザード\nC：視点　V：ミラー　M：カセット　L：電飾パターン　F：撮影モード\nP：自動運転（テスト用）　Backspace：断念";
+                help = DriveScene.DriveHelp(false);
                 if (cabin) help += "\nマウス：見回す　Q/E：左右を見る　ホイール：ズーム";
             }
             // 運転席の視点では、前が見えるよう操作説明は切り替えてから数秒だけ出す

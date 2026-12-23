@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace DekotoraLegend
 {
@@ -23,9 +23,30 @@ namespace DekotoraLegend
         int lastTape = -1;              // ランダムで最後に流した曲（続けて同じ曲にしない）
         bool waitingNext;               // ランダムで、今の曲が終わるのを待っている
         const string PrefKey = "DekotoraLegend.Cassette";
+        const float BgmVolume = 0.45f;  // 設定の音量を掛ける前の、BGM の大きさ
 
         /// <summary>カセットを替えたとき（曲名。止めたときは空）。</summary>
         public static System.Action<string> NowPlaying;
+
+        // ---- 今かけているもの（デジタコの下のカセットの行 CassetteLine が見る）----
+        /// <summary>曲の番号（1 から。止めているとき・曲が無いときは 0）。</summary>
+        public static int NowNumber { get; private set; }
+        /// <summary>曲名（止めているとき・曲が無いときは空）。</summary>
+        public static string NowTitle { get; private set; }
+        /// <summary>ランダムで流しているか（false なら、選んだ曲のくり返し）。</summary>
+        public static bool NowShuffle { get; private set; }
+        /// <summary>カセットの曲があるか。</summary>
+        public static bool HasTapes { get; private set; }
+        /// <summary>上のどれかが変わるたびに増える（見る側が変わったかを知るため）。</summary>
+        public static int NowVersion { get; private set; }
+
+        static void SetNow(int number, string title, bool shuffle)
+        {
+            NowNumber = number;
+            NowTitle = title ?? "";
+            NowShuffle = shuffle;
+            NowVersion++;
+        }
 
         public bool HasBgm { get { return bgm != null && bgm.clip != null; } }
 
@@ -43,10 +64,12 @@ namespace DekotoraLegend
             AudioClip[] more = Resources.LoadAll<AudioClip>("Cassette");
             System.Array.Sort(more, (a, b) => string.CompareOrdinal(a.name, b.name));
             tapes.AddRange(more);
+            HasTapes = tapes.Count > 0;
+            SetNow(0, "", false);
             if (tapes.Count == 0) return;
 
             bgm = gameObject.AddComponent<AudioSource>();
-            bgm.volume = 0.45f;
+            GameSettings.UseBgmVolume(bgm, BgmVolume);   // 設定画面の BGM の音量を掛ける（効果音の音量は受けない）
             bgm.spatialBlend = 0f;
             mode = LoadMode();
             ApplyMode();
@@ -75,12 +98,21 @@ namespace DekotoraLegend
             ApplyMode();
         }
 
+        void PrevTape()
+        {
+            mode--;
+            if (mode < Shuffle) mode = tapes.Count;   // ランダム → 止める
+            SaveMode();
+            ApplyMode();
+        }
+
         void ApplyMode()
         {
             waitingNext = false;
             if (mode >= tapes.Count)
             {
                 bgm.Stop();
+                SetNow(0, "", false);
                 if (NowPlaying != null) NowPlaying("");
                 return;
             }
@@ -88,6 +120,7 @@ namespace DekotoraLegend
             bgm.clip = tapes[mode];
             bgm.loop = true;
             bgm.Play();
+            SetNow(mode + 1, TapeName(tapes[mode]), false);
             if (NowPlaying != null) NowPlaying(TapeName(tapes[mode]) + "（くり返し）");
         }
 
@@ -104,6 +137,7 @@ namespace DekotoraLegend
             bgm.loop = false;
             bgm.Play();
             waitingNext = true;
+            SetNow(pick + 1, TapeName(tapes[pick]), true);
             if (NowPlaying != null) NowPlaying("ランダム ─ " + TapeName(tapes[pick]));
         }
 
@@ -139,7 +173,9 @@ namespace DekotoraLegend
 
         void Update()
         {
+            if (bgm != null) GameSettings.UseBgmVolume(bgm, BgmVolume);   // 設定画面で変えたらすぐ効くように
             if (GameInput.MusicPressed && bgm != null) NextTape();
+            else if (GameInput.MusicPrevPressed && bgm != null) PrevTape();
             // ランダムのとき、曲が最後まで流れたら次の曲へ（一時停止中は位置が 0 に戻らないので進まない）
             if (waitingNext && bgm != null && !bgm.isPlaying && bgm.timeSamples == 0) PlayRandom();
 

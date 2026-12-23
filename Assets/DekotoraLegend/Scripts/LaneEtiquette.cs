@@ -25,6 +25,9 @@ namespace DekotoraLegend
         /// <summary>見せ場の印（RunDigest.Mark）：kind・説明。</summary>
         public System.Action<string, string> Moment;
 
+        /// <summary>譲る確率に足す分（注目度。Attention.yieldBonus）。</summary>
+        public float YieldBonus;
+
         // 便ごとの成績
         public int Yielded { get; private set; }
         public int Thanked { get; private set; }
@@ -160,6 +163,7 @@ namespace DekotoraLegend
                         float dv = car.Speed - truckSpeed;
                         if (dv > 5f) p -= 0.2f;
                         else if (Mathf.Abs(dv) < 3f) p += 0.1f;
+                        p += YieldBonus;
                         if (late) p *= 0.3f;
                         st.decided = true;
                         // 譲るかは車（運転手の性格）が決める。譲らない我の強い車は、速さを上げて車間を詰めることもある

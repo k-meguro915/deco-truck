@@ -103,13 +103,20 @@ public static partial class GarageSceneBuilder
         if (EnsureLoadingGui(canvasGo.transform, controller)) changed = true;
         if (TidyLoading(canvasGo.transform, controller)) changed = true;
         if (EnsureReplayList(canvasGo.transform)) changed = true;
+        if (EnsureSettings(canvasGo.transform)) changed = true;
         if (TrimStatusCard(canvasGo.transform)) changed = true;
         if (NarrowHub(canvasGo.transform, controller)) changed = true;
         if (RemoveChapterGoal(canvasGo.transform)) changed = true;
         if (RemoveCardGauges(canvasGo.transform)) changed = true;
         if (RemoveStatusBar(canvasGo.transform, controller)) changed = true;
         if (TidyJobsLayout(canvasGo.transform)) changed = true;
+        if (EnsureAreaHeader(canvasGo.transform)) changed = true;
         if (RelayoutJobDetail(canvasGo.transform)) changed = true;
+        EnlargeJobRows();   // プレハブ（シーンではない）
+        DetailJobRows();
+        if (EnsureJobSections(controller)) changed = true;
+        if (EnsureJobPanel(canvasGo.transform, controller)) changed = true;
+        if (RemoveJobPanelBridge(canvasGo.transform)) changed = true;
         if (EnsureHubGauges(canvasGo.transform, controller)) changed = true;
 
         SerializedObject so = new SerializedObject(controller);
@@ -1353,6 +1360,21 @@ public static partial class GarageSceneBuilder
             changed = true;
         }
         return changed;
+    }
+
+    /// <summary>
+    /// 設定画面（プレハブ）と、ハブの右上の「設定」ボタン（「リプレイ」の左）が無ければ置く。置いたら true。
+    /// </summary>
+    static bool EnsureSettings(Transform canvas)
+    {
+        bool added;
+        SettingsPanel panel = SettingsUiBuilder.EnsureIn(canvas, out added);
+        Transform hub = canvas.Find("HubPanel");
+        if (hub == null || hub.Find(SettingsUiBuilder.ButtonName) != null) return added;
+        UnityEngine.UI.Button b = SettingsUiBuilder.MakeOpenButton(hub, panel, 52f, 24);
+        b.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;   // 見出し「車庫」の右、「リプレイ」の左に置く
+        UiFactory.Anchor((RectTransform)b.transform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-224f, -28f), new Vector2(130f, 52f));
+        return true;
     }
 
     static readonly Color ReplayCoverColor = new Color(0f, 0f, 0f, 0.78f);

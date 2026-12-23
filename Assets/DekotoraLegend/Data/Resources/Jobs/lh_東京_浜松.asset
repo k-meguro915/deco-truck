@@ -13,7 +13,6 @@ MonoBehaviour:
   m_Name: "lh_\u6771\u4EAC_\u6D5C\u677E"
   m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
   displayName: "\u6D5C\u677E\u3078\u5730\u65B9\u306E\u9298\u83D3"
-  cargoName: "\u5730\u65B9\u306E\u9298\u83D3"
   description: "\u9996\u90FD\u9AD8\u30FB\u6771\u540D\u30FB\u540D\u795E\u3092 \u6771\u4EACIC
     \u304B\u3089 \u6D5C\u677EIC \u307E\u3067\u8D70\u308B\u9577\u8DDD\u96E2\u4FBF\u3002"
   sortOrder: 100
@@ -26,8 +25,10 @@ MonoBehaviour:
   autoTimeLimit: 1
   reward: 116000
   penalty: 58000
+  cargoId: local_sweets
+  legacyCargoName: 
   cargoKg: 3200
-  fragility: 0.7
   timeLimitSec: 711
   requiredPopularity: 0
+  requiredTrust: 0
   available: 1

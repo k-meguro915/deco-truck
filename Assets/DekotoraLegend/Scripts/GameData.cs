@@ -45,7 +45,7 @@ namespace DekotoraLegend
         /// <summary>0〜1 に直した値（画面のバー用）。</summary>
         public float SpeedBar { get { return Mathf.InverseLerp(90f, 160f, topSpeedKmh); } }
         public float MassBar { get { return Mathf.InverseLerp(6000f, 18000f, massKg); } }
-        public float LooksBar { get { return Mathf.Clamp01(looks / 130f); } }
+        public float LooksBar { get { return Mathf.Clamp01(looks / 210f); } }
         public float TankBar { get { return Mathf.InverseLerp(0f, 80f, tankLiters); } }
     }
 
@@ -59,14 +59,20 @@ namespace DekotoraLegend
     {
         public string id;               // 元の JobData の ID（高速の便は区間から作る）
         public string name;
+        // 荷物の性質は CargoData（Resources/Cargo）から写したもの
+        public string cargoId;
         public string cargoName;
+        public CargoKind cargoKind;    // 種類（一覧の絵）
         public string description;
         public int reward;
         public float cargoKg;
-        public float fragility;        // 荷物の壊れやすさ（1.0 が標準）
+        public float fragility = 1f;   // 荷物の壊れやすさ（1.0 が標準）
         public float timeLimitSec;     // 納期
         public int penalty;            // 荷物が全損したときの違約金
         public int requiredPopularity; // 受注に必要な人気
+        public int requiredTrust;      // 受注に必要な信頼（全エリアの合計）
+        public bool delicate;          // 揺れに弱い（急ブレーキ・急ハンドルでも傷む）
+        public float freshRate;        // 鮮度の落ちる速さ（0 は鮮度なし、1 が標準）
         public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）
         public string areaId = AreaDefaults.Home;   // 依頼のエリアの ID（AreaData。依頼一覧のタブ）
 
@@ -249,6 +255,9 @@ namespace DekotoraLegend
         readonly HashSet<string> owned = new HashSet<string>();
         readonly Dictionary<PartCategory, CustomPart> equipped = new Dictionary<PartCategory, CustomPart>();
 
+        /// <summary>これまでに届けた便の、いちばん高い注目度の段階（Attention.level）。上がったとき、結果画面で祝う。</summary>
+        public int bestAttention;
+
         /// <summary>内装の小物（シャンデリア・コサージュ）のかっこよさ。TruckLook.Coolness を GameManager が入れる。</summary>
         public int lookPopularity = 0;
 
@@ -286,6 +295,7 @@ namespace DekotoraLegend
                 money = money, fuel = fuel, damage = damage, fatigue = fatigue,
                 deliveries = deliveries, day = day,
                 rivalWins = rivalWins, rivalLosses = rivalLosses, rivalStreak = rivalStreak,
+                bestAttention = bestAttention,
             };
             foreach (AreaProgress p in areaProgress) d.areas.Add(new AreaProgress { areaId = p.areaId, trust = p.trust, fame = p.fame });
             d.clearedJobs.AddRange(clearedJobs);
@@ -308,6 +318,7 @@ namespace DekotoraLegend
             s.deliveries = d.deliveries;
             s.day = d.day;
             s.rivalWins = d.rivalWins; s.rivalLosses = d.rivalLosses; s.rivalStreak = d.rivalStreak;
+            s.bestAttention = Mathf.Clamp(d.bestAttention, 0, Attention.MaxLevel);
             if (d.areas != null)
                 foreach (AreaProgress p in d.areas)
                     if (p != null && !string.IsNullOrEmpty(p.areaId)) s.areaProgress.Add(new AreaProgress { areaId = p.areaId, trust = Mathf.Max(0, p.trust), fame = Mathf.Max(0, p.fame) });
@@ -327,6 +338,17 @@ namespace DekotoraLegend
 
         /// <summary>見た目（かっこよさ）：パーツ＋内装の小物。配送実績の評判（fame）は含まない。</summary>
         public int Looks { get { return PartsPopularity + lookPopularity; } }
+
+        /// <summary>鮮度の落ち方の倍率（冷凍装置で小さくなる。何も無ければ 1）。</summary>
+        public float FreshFallMul
+        {
+            get
+            {
+                float m = 1f;
+                foreach (CustomPart p in equipped.Values) m *= Mathf.Clamp01(1f - p.stats.coolPercent / 100f);
+                return m;
+            }
+        }
 
         /// <summary>燃料タンクの容量（大型タンクで増える）。</summary>
         public float TankLiters

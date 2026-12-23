@@ -50,11 +50,8 @@ namespace DekotoraLegend
 
 		public bool ControlEnabled;
 
-		public float CargoIntegrity = 100f;
-
-		public float CargoFragility = 1f;
-
-		public bool CargoStrapped;
+		/// <summary>積んでいる荷物の状態（傷みの計算もここ）。</summary>
+		public readonly CargoState Cargo = new CargoState();
 
 		public float Clearance = 0.3f;
 
@@ -518,6 +515,8 @@ namespace DekotoraLegend
 			AddGlow(decoLights.transform, new Vector3(0f, 0.5f, -1f), new Color(0.5f, 0.3f, 1f), 6f, 12f);
 			AddGlow(decoLights.transform, new Vector3(0f, 2f, MapZ(-6.2f)), new Color(1f, 0.15f, 0.1f), 7f, 10f);
 			decoLights.SetActive(value: false);
+			// 電飾の光の色を、路面にも落とす（点光源の色・強さを毎フレーム読む）
+			GroundGlow.Attach(this, decoLights);
 			for (int l = 0; l < partRoots.Length; l++)
 			{
 				partRoots[l].SetActive(value: false);
@@ -1264,9 +1263,7 @@ namespace DekotoraLegend
 			}
 			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f + num2);
 			ApplySuspension();
-			CargoIntegrity = 100f;
-			CargoFragility = job?.fragility ?? 1f;
-			CargoStrapped = strapped;
+			Cargo.Load(job, strapped);
 			LightPart lightPart = state.Equipped<LightPart>(PartCategory.DecoLights);
 			bool flag = state.IsEquipped(PartCategory.DecoLights);
 			float range = (lightPart != null ? lightPart.headlightRange : (flag ? 110f : 80f));
@@ -1615,10 +1612,8 @@ namespace DekotoraLegend
 			if (hasLastVelocity)
 			{
 				float num11 = Mathf.Min(((linearVelocity - lastVelocity) / fixedDeltaTime).magnitude, 30f);
-				if (num11 > 7f && Time.time >= joltGraceUntil)
+				if (Time.time >= joltGraceUntil && Cargo.Jolt(num11, fixedDeltaTime))
 				{
-					float num12 = (num11 - 7f) * 1.2f * CargoFragility * (CargoStrapped ? 0.5f : 1f) * fixedDeltaTime;
-					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num12);
 					// 自動運転（テスト用）のときだけ記録する
 					if (Autopilot && Time.time - lastJoltLog > 1f)
 					{
@@ -1626,6 +1621,13 @@ namespace DekotoraLegend
 						Debug.Log("[Incident] 急な揺れ " + num11.ToString("F1") + " m/s²  位置 " + transform.position.ToString("F0") + "  " + SpeedKmh.ToString("F0") + " km/h" + (Autopilot ? "（自動運転）" : "") + AutoInfo());
 					}
 				}
+			}
+			// 揺れに弱い荷物（精密機器など）：急ブレーキ・急ハンドルでも傷む
+			if (!hasLastVelocity || Time.time < joltGraceUntil) Cargo.ResetSway();
+			else
+			{
+				float sway = Cargo.Sway((linearVelocity - lastVelocity) / fixedDeltaTime, fixedDeltaTime);
+				if (sway > 0f) Raise("急な動きで荷物が揺れた！ 荷物 -" + sway.ToString("F0") + "%");
 			}
 			lastVelocity = linearVelocity;
 			hasLastVelocity = true;
@@ -1733,8 +1735,7 @@ namespace DekotoraLegend
 				{
 					float num2 = Mathf.Clamp(num * 5f, 0.5f, 40f);
 					State.damage = Mathf.Min(100f, State.damage + num2);
-					float num3 = num * 3f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
-					CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num3);
+					Cargo.Hit(num);
 					string text = (flag2 ? "銀河丸と接触！" : (flag ? "一般車と接触！" : "接触！"));
 					Raise(text + " 車両損傷 +" + num2.ToString("F0") + "%");
 				}
@@ -1764,20 +1765,18 @@ namespace DekotoraLegend
 			bool flag = false;
 			if (Clearance < component.requiredClearance && speedKmh > component.lowCarSafeKmh)
 			{
-				float num = Mathf.Clamp((speedKmh - component.lowCarSafeKmh) * 0.25f, 1f, 20f);
+				// 低いほど大きく傷む（15cm 足りないときを 1 とする）
+				float depth = Mathf.Clamp((component.requiredClearance - Clearance) / 0.15f, 0.2f, 1.4f);
+				float num = Mathf.Clamp((speedKmh - component.lowCarSafeKmh) * 0.25f * depth, 1f, 20f);
 				State.damage = Mathf.Min(100f, State.damage + num);
 				Body.linearVelocity *= 0.8f;
 				Raise(component.label + "で底を擦った！ 車両損傷 +" + num.ToString("F0") + "%（車高が低い車は徐行）");
 				flag = true;
 			}
-			if (speedKmh > component.cargoSafeKmh)
+			float num2 = Cargo.Bump(speedKmh, component.cargoSafeKmh);
+			if (num2 > 0f && !flag)
 			{
-				float num2 = (speedKmh - component.cargoSafeKmh) * 0.4f * CargoFragility * (CargoStrapped ? 0.5f : 1f);
-				CargoIntegrity = Mathf.Max(0f, CargoIntegrity - num2);
-				if (!flag)
-				{
-					Raise(component.label + "で荷物が跳ねた！ 荷物 -" + num2.ToString("F0") + "%");
-				}
+				Raise(component.label + "で荷物が跳ねた！ 荷物 -" + num2.ToString("F0") + "%");
 			}
 			float num3 = component.kick * Mathf.Clamp01(speedKmh / 40f);
 			if (num3 > 0.01f)

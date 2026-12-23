@@ -132,7 +132,7 @@ public static partial class GarageSceneBuilder
             detail.sizeDelta = new Vector2(detail.sizeDelta.x, JobsDetailHeight);
             changed = true;
         }
-        if (map != null && map.offsetMin.y != JobsDetailHeight + 14f)
+        if (detail != null && map != null && map.offsetMin.y != JobsDetailHeight + 14f)   // 詳細を地図の上の枠にした版では、地図は下まで
         {
             map.offsetMin = new Vector2(map.offsetMin.x, JobsDetailHeight + 14f);
             changed = true;
@@ -229,11 +229,7 @@ public static partial class GarageSceneBuilder
 
         // ---- 見出し：エリア名・依頼数・信頼度・人気度 ----
         UnityEngine.UI.Image hdr = Box(left, "AreaHeader", 0f, AreaTabsHeight + 12f, AreaColumnWidth, AreaHeaderHeight, UiFactory.ItemColor, true);
-        v.nameText = Txt(hdr.transform, "AreaName", "東京", 22f, 12f, 360f, 48f, 36, FontStyle.Bold, Color.white);
-        v.countText = Txt(hdr.transform, "AreaCount", "依頼 0 / 0", 0f, 0f, 0f, 0f, 24, FontStyle.Normal, Color.white, TextAnchor.MiddleRight);
-        PlaceRight(v.countText.rectTransform, 22f, 18f, 220f, 40f);
-        v.trustText = MeterRowFor(hdr.transform, "Trust", "信頼度", 72f, new Color(0.35f, 0.85f, 1f), out v.trustFill);
-        v.popularityText = MeterRowFor(hdr.transform, "Popularity", "人気度", 104f, new Color(1f, 0.62f, 0.88f), out v.popularityFill);
+        FillAreaHeader(hdr.transform, v);
 
         // ---- 依頼が無いときの文 ----
         v.emptyText = Txt(left, "EmptyText", "このエリアの依頼はまだありません", 0f, AreaListTop + 24f, AreaColumnWidth, 40f, 21, FontStyle.Normal, small, TextAnchor.MiddleCenter);
@@ -253,17 +249,51 @@ public static partial class GarageSceneBuilder
         return b;
     }
 
-    /// <summary>見出しの中の「名前・メーター・値」の1行。値の Text を返す。</summary>
-    static Text MeterRowFor(Transform parent, string key, string label, float y, Color on, out RectTransform fill)
+    /// <summary>
+    /// 見出しの中身：左にエリア名と依頼数、右に信頼度・人気度の列（印と項目名・大きい数字・棒）。
+    /// 高さは AreaHeaderHeight のまま（一覧の広さを変えない）。
+    /// </summary>
+    static void FillAreaHeader(Transform hdr, AreaPanelView v)
     {
-        Txt(parent, key + "Name", label, 22f, y, 90f, 28f, 19, FontStyle.Normal, UiFactory.SmallColor);
-        UnityEngine.UI.Image meter = Box(parent, key + "Meter", 116f, y + 9f, AreaColumnWidth - 116f - 100f, 10f, MeterBack, true);
+        v.nameText = Txt(hdr, "AreaName", "東京", 22f, 16f, 176f, 48f, 36, FontStyle.Bold, Color.white);
+        v.countText = Txt(hdr, "AreaCount", "依頼 0 / 0", 22f, 82f, 176f, 40f, 24, FontStyle.Normal, Color.white);
+        v.trustText = StatColumn(hdr, "Trust", "信頼度", StatIcon.Kind.Shield, 204f, new Color(0.35f, 0.85f, 1f), out v.trustFill);
+        v.popularityText = StatColumn(hdr, "Popularity", "人気度", StatIcon.Kind.Star, 400f, new Color(1f, 0.62f, 0.88f), out v.popularityFill);
+    }
+
+    /// <summary>見出しの中の1列（左の仕切り・印・項目名・大きい数字・棒）。x は仕切りの位置。値の Text を返す。</summary>
+    static Text StatColumn(Transform parent, string key, string label, StatIcon.Kind kind, float x, Color on, out RectTransform fill)
+    {
+        Box(parent, key + "Line", x, 18f, 2f, 104f, StatBack);
+        float left = x + 18f, w = 164f;
+        RectTransform iconRt = UiFactory.Child(key + "Icon", parent);
+        Place(iconRt, left, 18f, 26f, 26f);
+        StatIcon icon = iconRt.gameObject.AddComponent<StatIcon>();
+        icon.kind = kind;
+        icon.color = on;
+        icon.raycastTarget = false;
+        Txt(parent, key + "Name", label, left + 34f, 14f, w - 34f, 34f, 23, FontStyle.Bold, Color.white);
+        Text value = Txt(parent, key + "Value", "0", left, 46f, w, 60f, 46, FontStyle.Bold, on);
+        UnityEngine.UI.Image meter = Box(parent, key + "Meter", left, 112f, w, 12f, StatBack, true);
         fill = UiFactory.Child("Fill", meter.transform);
         UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0.3f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
         UiFactory.Fill(fill, on, true);
-        Text value = Txt(parent, key + "Value", "0", 0f, 0f, 0f, 0f, 21, FontStyle.Bold, on, TextAnchor.MiddleRight);
-        PlaceRight(value.rectTransform, 22f, y, 70f, 28f);
         return value;
+    }
+
+    static readonly Color StatBack = new Color(0.19f, 0.21f, 0.29f, 1f);   // 見出しの仕切りと、棒の下地
+
+    /// <summary>前の版の見出し（細い棒が2行）を、信頼度・人気度を大きく並べた形に作り替える。替えたら true。</summary>
+    static bool EnsureAreaHeader(Transform canvas)
+    {
+        AreaPanelView v = canvas.GetComponentInChildren<AreaPanelView>(true);
+        Transform hdr = v != null ? v.transform.Find("AreaHeader") : null;
+        if (hdr == null || hdr.Find("TrustIcon") != null) return false;
+        for (int i = hdr.childCount - 1; i >= 0; i--) Object.DestroyImmediate(hdr.GetChild(i).gameObject);
+        FillAreaHeader(hdr, v);
+        EditorUtility.SetDirty(v);
+        Debug.Log("[GarageSceneBuilder] 依頼一覧のエリアの見出しを、信頼度・人気度を大きく並べた形にしました。");
+        return true;
     }
 
     /// <summary>右の地図（エリアの形と名前は再生時に並べる）。</summary>

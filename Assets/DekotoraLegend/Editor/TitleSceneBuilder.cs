@@ -34,11 +34,14 @@ public static class TitleSceneBuilder
         if (existing != null)
         {
             bool upgraded = UpgradeForSave(scene, existing.transform);
+            bool settings = EnsureSettings(existing.transform);
+            if (settings) EditorSceneManager.MarkSceneDirty(scene);
             Debug.Log("[TitleSceneBuilder] " + CanvasName + " はもうあります（作り直しません）。"
                 + (hadEnvironment ? "" : "環境（Environment）だけ足しました。")
-                + (upgraded ? "「続きから」をセーブに合わせて直しました。" : ""));
+                + (upgraded ? "「続きから」をセーブに合わせて直しました。" : "")
+                + (settings ? "設定画面と「設定」ボタンを足しました。" : ""));
             Selection.activeGameObject = existing;
-            return !hadEnvironment || upgraded;
+            return !hadEnvironment || upgraded || settings;
         }
 
         TitleScene controller = UiFactory.FindOrCreateRoot<TitleScene>(scene, GameScenes.Title);
@@ -100,9 +103,30 @@ public static class TitleSceneBuilder
         UiFactory.SetRef(so, "startButton", start);
         so.ApplyModifiedPropertiesWithoutUndo();
 
+        // ---- 設定画面と、それを開くボタン ----
+        EnsureSettings(canvas);
+
         EditorSceneManager.MarkSceneDirty(scene);
         Selection.activeGameObject = canvas.gameObject;
         Debug.Log("[TitleSceneBuilder] タイトル画面の UI を " + scene.path + " に作りました。");
+        return true;
+    }
+
+    /// <summary>
+    /// 設定画面（プレハブ）と、メニューの「設定」ボタン（「終わる」の上）が無ければ置く。置いたら true。
+    /// </summary>
+    static bool EnsureSettings(Transform canvas)
+    {
+        bool added;
+        SettingsPanel panel = SettingsUiBuilder.EnsureIn(canvas, out added);
+        RectTransform menu = canvas.Find("Menu") as RectTransform;
+        if (menu == null || menu.Find(SettingsUiBuilder.ButtonName) != null) return added;
+        UnityEngine.UI.Button b = SettingsUiBuilder.MakeOpenButton(menu, panel, 68f, 32);
+        Transform quit = menu.Find("QuitButton");
+        if (quit != null) b.transform.SetSiblingIndex(quit.GetSiblingIndex());
+        b.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.Vertical, wrapAround = true };
+        // ボタンが 1 つ増えた分、メニューの枠を下に伸ばす
+        if (menu.sizeDelta.y < 420f) menu.sizeDelta = new Vector2(menu.sizeDelta.x, 420f);
         return true;
     }
 

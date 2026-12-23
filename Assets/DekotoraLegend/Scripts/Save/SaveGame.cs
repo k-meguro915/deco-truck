@@ -31,6 +31,7 @@ namespace DekotoraLegend
         public List<string> seenEvents = new List<string>();
         public List<string> storyFlags = new List<string>();
         public int rivalWins, rivalLosses, rivalStreak;
+        public int bestAttention;           // これまでの便の、いちばん高い注目度（Attention.level）
         public string lookJson = "";         // トラックの見た目（TruckLook の JSON）
     }
 

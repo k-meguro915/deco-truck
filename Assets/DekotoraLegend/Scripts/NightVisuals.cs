@@ -19,6 +19,16 @@ namespace DekotoraLegend
 
         static readonly Color Night = new Color(0.035f, 0.04f, 0.085f);
 
+        // ---- 描画の負荷の調整（見た目が物足りなければここを戻す） ----
+        /// <summary>トラックの反射プローブ（メッキ・ガラスの映り込み）が写す距離（m）。もとは 500。</summary>
+        public static float ProbeFar = 150f;
+        /// <summary>反射プローブを描き直す間隔（秒）。もとは 2 フレームごと（60fps で約 0.033 秒）。</summary>
+        public static float ProbeInterval = 0.2f;
+        /// <summary>濡れた路面の映り込みが写す距離（m）。もとは 700。</summary>
+        public static float ReflFar = 300f;
+        /// <summary>この明るさ（0 夜〜1 昼）以上で、路面が乾いているときは、路面の映り込みを描かない（照り返しがごく弱いので）。1 より大きくすると、いつも描く。</summary>
+        public static float ReflSkipDaylight = 0.7f;
+
         static Material wetMaterial;
         static ReflectionProbe sProbe;
 
@@ -55,6 +65,8 @@ namespace DekotoraLegend
         /// <summary>雨の夜は路面の照り返しを強くする（0：ふだん、1：雨）。</summary>
         /// <summary>今の路面の濡れ（0：ふだん、1：雨）。</summary>
         public static float Wetness { get { return wetness; } }
+        /// <summary>今の明るさ（0 夜〜1 昼）。</summary>
+        public static float Daylight { get { return daylight; } }
 
         /// <summary>
         /// あとから作った道（実在の高速など）の路面にも、濡れた照り返しを重ねる。
@@ -233,7 +245,7 @@ namespace DekotoraLegend
             rp.boxProjection = false;
             rp.importance = 10;
             rp.nearClipPlane = 0.5f;
-            rp.farClipPlane = 500f;
+            rp.farClipPlane = ProbeFar;
             rp.clearFlags = ReflectionProbeClearFlags.SolidColor;
             rp.backgroundColor = Night;
             rp.cullingMask = ~((1 << TruckLayer) | (1 << WetLayer) | (1 << NaviMap.NaviLayer));
@@ -361,12 +373,17 @@ namespace DekotoraLegend
     {
         public ReflectionProbe probe;
         int renderId = -1;
+        float nextAt;
 
         void Update()
         {
             if (probe == null) return;
-            // 6 面を同じフレームで描く（2 フレームに 1 回）
-            if (Time.frameCount % 2 == 0 && (renderId == -1 || probe.IsFinishedRendering(renderId))) renderId = probe.RenderProbe();
+            // 6 面を同じフレームで描く（面ごとに時間をずらすとチラつく）。毎回は重いので、決めた間隔ごとに
+            if (Time.unscaledTime < nextAt) return;
+            if (renderId != -1 && !probe.IsFinishedRendering(renderId)) return;
+            nextAt = Time.unscaledTime + NightVisuals.ProbeInterval;
+            if (probe.farClipPlane != NightVisuals.ProbeFar) probe.farClipPlane = NightVisuals.ProbeFar;
+            renderId = probe.RenderProbe();
         }
     }
 
@@ -435,13 +452,21 @@ namespace DekotoraLegend
             rt.wrapMode = TextureWrapMode.Clamp;
             rt.Create();
             refl.targetTexture = rt;
-            Shader.SetGlobalTexture(ReflTexId, rt);
+            Shader.SetGlobalTexture(ReflTexId, refl.enabled ? (Texture)rt : Texture2D.blackTexture);
         }
 
         void LateUpdate()
         {
             if (refl == null) return;
             EnsureTarget();
+            // 晴れの昼は照り返しがごく弱いので、映り込みを描かない（真っ黒を渡す＝加算する反射なし）
+            bool need = !(NightVisuals.Wetness < 0.05f && NightVisuals.Daylight >= NightVisuals.ReflSkipDaylight);
+            if (refl.enabled != need)
+            {
+                refl.enabled = need;
+                Shader.SetGlobalTexture(ReflTexId, need ? (Texture)rt : Texture2D.blackTexture);
+            }
+            if (!need) return;
             // 真下の路面の高さと傾きを調べる（坂でも合うように）
             RaycastHit hit;
             if (Physics.Raycast(main.transform.position + Vector3.up * 2f, Vector3.down, out hit, 120f, 1 << NightVisuals.RoadLayer, QueryTriggerInteraction.Ignore))
@@ -457,7 +482,7 @@ namespace DekotoraLegend
             refl.fieldOfView = main.fieldOfView;
             refl.aspect = main.aspect;
             refl.nearClipPlane = main.nearClipPlane;
-            refl.farClipPlane = Mathf.Min(main.farClipPlane, 700f);
+            refl.farClipPlane = Mathf.Min(main.farClipPlane, NightVisuals.ReflFar);
 
             Vector3 n = planeNormal;
             float d = -Vector3.Dot(n, planePos);
