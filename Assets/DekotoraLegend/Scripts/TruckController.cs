@@ -796,7 +796,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Aluminum"))
 					{
-						material = Surf(new Color(0.42f, 0.44f, 0.47f), 0.75f, 0.5f, InteriorSurfaces.Kind.Brushed, 0.25f, 4f, 0.55f);
+						material = Surf(new Color(0.64f, 0.66f, 0.7f), 0.7f, 0.55f, InteriorSurfaces.Kind.Brushed, 0.25f, 4f, 0.45f);
 					}
 					else if (text.StartsWith("DT_GlassCab"))
 					{
@@ -1221,13 +1221,13 @@ namespace DekotoraLegend
 			GameObject obj = new GameObject(name);
 			obj.transform.SetParent(base.transform, worldPositionStays: false);
 			obj.transform.localPosition = new Vector3(x, 1.1f, 5.15f);
-			obj.transform.localRotation = Quaternion.Euler(6f, 0f, 0f);
+			obj.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
 			Light obj2 = obj.AddComponent<Light>();
 			obj2.type = LightType.Spot;
-			obj2.spotAngle = 70f;
-			obj2.innerSpotAngle = 35f;
+			obj2.spotAngle = 55f;
+			obj2.innerSpotAngle = 30f;
 			obj2.range = 80f;
-			obj2.intensity = 60f;
+			obj2.intensity = 22f;
 			obj2.color = new Color(1f, 0.95f, 0.85f);
 			obj2.shadows = LightShadows.None;
 			return obj2;
@@ -1274,8 +1274,9 @@ namespace DekotoraLegend
 			SetGrip(weatherGrip);
 			headL.range = range;
 			headR.range = range;
-			headL.intensity = intensity;
-			headR.intensity = intensity;
+			// 近い車の後ろが白く飛ばないよう、パーツの明るさは控えめに効かせる
+			headL.intensity = intensity * 0.35f;
+			headR.intensity = intensity * 0.35f;
 			if (decoLights != null)
 			{
 				decoLights.SetActive(flag);

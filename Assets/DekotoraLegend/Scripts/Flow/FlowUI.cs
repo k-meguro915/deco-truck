@@ -19,7 +19,7 @@ namespace DekotoraLegend
             font = Font.CreateDynamicFontFromOSFont(
                 new[] { "Yu Gothic UI", "Meiryo UI", "Meiryo", "MS Gothic", "Hiragino Sans", "Noto Sans CJK JP" }, 28);
             panelTex = new Texture2D(1, 1);
-            panelTex.SetPixel(0, 0, new Color(0.02f, 0.02f, 0.04f, 0.82f));
+            panelTex.SetPixel(0, 0, new Color(0.04f, 0.06f, 0.11f, 0.9f));
             panelTex.Apply();
             white = Texture2D.whiteTexture;
 
@@ -28,11 +28,26 @@ namespace DekotoraLegend
             Small = new GUIStyle(Label) { fontSize = 21 };
             Small.normal.textColor = new Color(0.8f, 0.82f, 0.88f);
             Head = new GUIStyle(Label) { fontSize = 30, fontStyle = FontStyle.Bold };
+            Head.normal.textColor = new Color(1f, 0.82f, 0.45f);
             Title = new GUIStyle(Label) { fontSize = 44, fontStyle = FontStyle.Bold };
             Big = new GUIStyle(Label) { fontSize = 96, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = false };
             Button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 26, richText = true, padding = new RectOffset(18, 18, 10, 10) };
+            Button.normal.background = Solid(new Color(0.07f, 0.09f, 0.16f, 0.95f));
+            Button.normal.textColor = Color.white;
+            Button.hover.background = Solid(new Color(0.45f, 0.08f, 0.1f, 1f));
+            Button.hover.textColor = Color.white;
+            Button.active.background = Solid(new Color(0.75f, 0.12f, 0.14f, 1f));
+            Button.active.textColor = Color.white;
             Panel = new GUIStyle(GUI.skin.box);
             Panel.normal.background = panelTex;
+        }
+
+        static Texture2D Solid(Color c)
+        {
+            Texture2D t = new Texture2D(1, 1);
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            return t;
         }
 
         /// <summary>1080p 基準で描く準備。戻り値は基準座標での画面の幅と高さ。</summary>

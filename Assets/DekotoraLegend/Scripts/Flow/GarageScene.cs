@@ -863,11 +863,13 @@ namespace DekotoraLegend
             if (timeNote != null) timeNote.text = TimeNotes[Mathf.Clamp(cur, 0, TimeNotes.Length - 1)];
         }
 
-        /// <summary>走るときの時間帯を決めて保存する（走る画面はこの時間帯で始まる）。</summary>
+        /// <summary>走るときの時間帯を決めて保存し、車庫の空にもすぐ反映する（選んだ時間帯をその場で確かめられる）。</summary>
         void SetTimeOfDay(TimeOfDay.Mode m)
         {
             TimeOfDay.Save(m);
             RefreshTimeOfDay();
+            SceneEnvironment env = SceneEnvironment.Active;
+            if (env != null) env.TransitionTo(EnvironmentCatalog.ForTime(m));
         }
 
         void SetBalance(LoadBalance b, bool on)

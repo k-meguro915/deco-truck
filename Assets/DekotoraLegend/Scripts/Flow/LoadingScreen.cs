@@ -46,12 +46,60 @@ namespace DekotoraLegend
         public float MinShowSeconds { get { return minShowSeconds; } }
 
         int lastTip = -1;
+        bool styled;
+
+        void Awake() { Restyle(); }
+
+        /// <summary>表紙絵を背景に敷き、見出し・バー・ヒントを表紙の配色に合わせる。</summary>
+        void Restyle()
+        {
+            if (styled) return;
+            styled = true;
+            // 元の背景パネルを隠して表紙を見せる
+            Canvas c0 = GetComponentInParent<Canvas>();
+            Transform r0 = c0 != null ? c0.transform : transform;
+            foreach (UnityEngine.UI.Image im in r0.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+            {
+                if (im == null) continue;
+                RectTransform irt = im.transform as RectTransform;
+                if (irt != null && irt.rect.width > 1200f && irt.rect.height > 600f)
+                    im.gameObject.SetActive(false);
+            }
+            Canvas canvas = GetComponentInParent<Canvas>();
+            Transform root = canvas != null ? canvas.transform : transform;
+            Texture2D tex = Resources.Load<Texture2D>("Title/title_cover");
+            if (tex != null && root.Find("LoadingCover") == null)
+            {
+                GameObject go = new GameObject("LoadingCover", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
+                RectTransform rt = go.GetComponent<RectTransform>();
+                rt.SetParent(root, false);
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                UnityEngine.UI.RawImage img = go.GetComponent<UnityEngine.UI.RawImage>();
+                img.texture = tex;
+                img.color = new Color(0.55f, 0.55f, 0.62f, 1f);   // 文字が読めるよう少し暗く
+                img.raycastTarget = false;
+                go.transform.SetAsFirstSibling();
+            }
+            if (headingText != null) { headingText.color = new Color(1f, 0.82f, 0.45f); headingText.fontStyle = FontStyle.Bold; }
+            if (tipText != null) tipText.color = Color.white;
+            if (loadingText != null) loadingText.color = Color.white;
+            if (percentText != null) { percentText.color = new Color(1f, 0.82f, 0.45f); percentText.fontStyle = FontStyle.Bold; }
+            if (progressFill != null)
+            {
+                UnityEngine.UI.Image fill = progressFill.GetComponent<UnityEngine.UI.Image>();
+                if (fill != null) fill.color = new Color(0.92f, 0.3f, 0.16f, 1f);
+            }
+        }
         float dotsAt;
         int dots;
 
         /// <summary>ロード画面を出す（フェードイン）。</summary>
         public IEnumerator Show(string heading)
         {
+            Restyle();
             if (headingText != null) headingText.text = heading;
             if (tipText != null && tips != null && tips.Length > 0)
             {

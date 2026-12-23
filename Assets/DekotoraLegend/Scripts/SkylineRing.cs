@@ -6,6 +6,7 @@ namespace DekotoraLegend
     /// <summary>
     /// 遠景の街並み。カメラを囲む大きな筒の内側に、ビルのシルエットと窓明かりを描いて
     /// 地平線まで街が続いているように見せる。筒はカメラの水平位置に付いていく。
+    /// 空の部分は透明にして本物の空を見せ、ビルの色と窓明かりは時間帯（昼の明るさ）に合わせる。
     /// </summary>
     public class SkylineRing : MonoBehaviour
     {
@@ -13,6 +14,8 @@ namespace DekotoraLegend
         const float Bottom = -20f, Top = 260f;
         const int Segments = 64;
         const float Repeats = 5f;
+
+        Material mat;
 
         public static SkylineRing Create(Transform parent, Color skyColor)
         {
@@ -22,10 +25,49 @@ namespace DekotoraLegend
             Texture2D emission;
             Texture2D tex = BuildTexture(skyColor, out emission);
             MeshRenderer r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterial = Prim.MatTex(tex, Color.white, 3.5f, 0f, 0f, emission);
+            Material m = Prim.MatTex(tex, Color.white, 3.5f, 0f, 0f, emission);
+            // 空の部分（透明）を切り抜いて、本物の空（スカイボックス）を見せる
+            if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 1f);
+            if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0.5f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            r.sharedMaterial = m;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
-            return go.AddComponent<SkylineRing>();
+            SkylineRing ring = go.AddComponent<SkylineRing>();
+            ring.mat = m;
+            ring.ApplyEnvironment(SceneEnvironment.Active != null ? SceneEnvironment.Active.Current : null);
+            return ring;
+        }
+
+        SceneEnvironment subscribed;
+
+        void OnEnable() { Subscribe(); }
+        void OnDisable()
+        {
+            if (subscribed != null) subscribed.Changed -= ApplyEnvironment;
+            subscribed = null;
+        }
+
+        void Subscribe()
+        {
+            SceneEnvironment env = SceneEnvironment.Active;
+            if (env == null || env == subscribed) return;
+            if (subscribed != null) subscribed.Changed -= ApplyEnvironment;
+            subscribed = env;
+            subscribed.Changed += ApplyEnvironment;
+            ApplyEnvironment(subscribed.Current);
+        }
+
+        /// <summary>時間帯に合わせる：昼は霞んだ青灰色のビルで窓明かりなし、夜は暗いシルエットに窓明かり。</summary>
+        void ApplyEnvironment(EnvironmentPreset preset)
+        {
+            if (mat == null) return;
+            float day = preset != null ? Mathf.Clamp01(preset.daylight) : 0f;
+            Color night = new Color(0.16f, 0.17f, 0.22f);
+            Color noon = new Color(0.95f, 1f, 1.08f);
+            mat.color = Color.Lerp(night, noon, day);
+            if (mat.HasProperty("_EmissionColor"))
+                mat.SetColor("_EmissionColor", Color.white * (3.5f * (1f - day) + 0.05f));
         }
 
         static Mesh BuildMesh()
@@ -73,9 +115,8 @@ namespace DekotoraLegend
             }
             Color32[] px = new Color32[w * h];
             Color32[] em = new Color32[w * h];
-            const float EmissionScale = 3.5f;
-            // 空の部分は光で照らされない色にして、背景色と同じ明るさを自発光で出す（境目を見せない）
-            Color32 skyEm = new Color(sky.r / EmissionScale, sky.g / EmissionScale, sky.b / EmissionScale, 1f);
+            // 空の部分は透明（切り抜き）。時間帯が変わっても本物の空が見える
+            Color32 clear = new Color32(0, 0, 0, 0);
             Color32 black = new Color32(0, 0, 0, 255);
             for (int yy = 0; yy < h; yy++)
             {
@@ -85,12 +126,12 @@ namespace DekotoraLegend
                     int idx = yy * w + xx;
                     if (fy > heights[xx])
                     {
-                        px[idx] = black;
-                        em[idx] = skyEm;
+                        px[idx] = clear;
+                        em[idx] = clear;
                         continue;
                     }
-                    // ビル：暗いシルエットに小さな窓明かり
-                    px[idx] = new Color32(6, 7, 10, 255);
+                    // ビル：中間の青灰色（時間帯の色はマテリアル側で掛ける）に小さな窓明かり
+                    px[idx] = new Color32(96, 106, 124, 255);
                     em[idx] = black;
                     bool windowCell = (xx % 4) < 2 && (yy % 6) < 3;
                     if (windowCell)
@@ -131,6 +172,7 @@ namespace DekotoraLegend
 
         void LateUpdate()
         {
+            if (subscribed == null) Subscribe();
             Camera cam = Camera.main;
             if (cam == null) return;
             Vector3 p = cam.transform.position;
