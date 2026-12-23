@@ -69,6 +69,7 @@ namespace DekotoraLegend
                 + (j.highway && j.realKm > 0f ? "<size=19><color=#ccd1e0>　約 " + j.realKm.ToString("F0") + "km</color></size>" : "")
                 + TollNote(j) + DifficultyNote(j);
             if (j.kind == JobKind.Promo && destText != null) destText.text = "町のどこを走ってもよい";
+            if (j.kind == JobKind.Petal && destText != null) destText.text = "川沿いの桜並木　<size=19><color=#ccd1e0>祭り会場 → 神社の大鳥居</color></size>";
             if (cargoText != null) cargoText.text = j.cargoName;
 
             if (weightText != null) weightText.text = (j.cargoKg / 1000f).ToString("F1") + "t";
@@ -102,6 +103,8 @@ namespace DekotoraLegend
             string t = "";
             if (j.kind == JobKind.Promo)
                 t += "<color=#ff9ed8>" + PromoRules.GoalList(j.viewerGoal) + "\n報酬は人数分。多いほど増えて、上限なし</color>\n";
+            if (j.kind == JobKind.Petal)
+                t += "<color=#ff9ed8>" + PetalRules.GoalList(j.viewerGoal) + "\n報酬は枚数分。多いほど増えて、上限なし</color>\n";
             if (j.delicate) t += "<color=#ffb030>揺れに弱い：急ブレーキ・急ハンドルでも傷む</color>\n";
             if (CargoState.IsFresh(j))
                 t += s != null && s.FreshFallMul < 1f

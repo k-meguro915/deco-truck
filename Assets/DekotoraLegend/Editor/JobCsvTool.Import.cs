@@ -94,11 +94,12 @@ public static partial class JobCsvTool
                 JobKind kind = JobKind.Delivery;
                 string kindText = get("kind").ToLowerInvariant();
                 if (kindText == "promo") kind = JobKind.Promo;
-                else if (kindText.Length > 0 && kindText != "delivery") bad.Add("kind「" + get("kind") + "」は delivery か promo");
+                else if (kindText == "petal") kind = JobKind.Petal;
+                else if (kindText.Length > 0 && kindText != "delivery") bad.Add("kind「" + get("kind") + "」は delivery・promo・petal のどれか");
                 int viewers = Int(get("viewer_goal"), 0, "viewer_goal", bad);
                 int fame = Int(get("required_fame"), 0, "required_fame", bad);
-                if (kind == JobKind.Promo && viewers <= 0) bad.Add("宣伝走行は viewer_goal（目標の人数）を 1 以上に");
-                if (kind == JobKind.Promo && highway) bad.Add("宣伝走行は町の届け先だけ");
+                if (kind != JobKind.Delivery && viewers <= 0) bad.Add("宣伝走行・花吹雪走行は viewer_goal（目標の人数・枚数）を 1 以上に");
+                if (kind != JobKind.Delivery && highway) bad.Add("宣伝走行・花吹雪走行は町の届け先だけ");
                 int order = Int(get("sort_order"), 0, "sort_order", bad);
                 bool available = Bool(get("available"), true, "available", bad);
                 if (timeSec <= 0f && !(autoTime && hc == null)) bad.Add("time_limit_sec は 0 より大きく");
@@ -192,7 +193,7 @@ public static partial class JobCsvTool
                 j.autoTimeLimit ? "auto" : j.timeLimitSec.ToString(ci), j.requiredPopularity.ToString(ci),
                 j.requiredTrust.ToString(ci), j.sortOrder.ToString(ci),
                 j.available ? "TRUE" : "FALSE", j.description,
-                j.kind == JobKind.Promo ? "promo" : "", j.viewerGoal > 0 ? j.viewerGoal.ToString(ci) : "",
+                j.kind == JobKind.Promo ? "promo" : j.kind == JobKind.Petal ? "petal" : "", j.viewerGoal > 0 ? j.viewerGoal.ToString(ci) : "",
                 j.requiredFame > 0 ? j.requiredFame.ToString(ci) : "",
             };
             for (int i = 0; i < v.Length; i++) v[i] = Quote(v[i]);

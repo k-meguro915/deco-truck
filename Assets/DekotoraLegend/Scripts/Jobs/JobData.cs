@@ -65,9 +65,9 @@ namespace DekotoraLegend
         public float cargoKg = 2000f;
 
         [Header("遊び方")]
-        [Tooltip("Delivery：荷物を届ける　Promo：宣伝走行（町を自由に走って、見てもらえた人数で決まる。納期は、全体の制限時間になる）")]
+        [Tooltip("Delivery：荷物を届ける　Promo：宣伝走行（町を自由に走って、見てもらえた人数で決まる。納期は、全体の制限時間になる）　Petal：花吹雪走行（桜並木をゴールまで走り、舞わせた花びらの枚数で決まる）")]
         public JobKind kind = JobKind.Delivery;
-        [Tooltip("宣伝走行：上の報酬どおりになる人数（それより多いと、その分だけ報酬が増える。上限なし）")]
+        [Tooltip("宣伝走行：上の報酬どおりになる人数。花吹雪走行：同じく枚数（それより多いと、その分だけ報酬が増える。上限なし）")]
         public int viewerGoal = 0;
 
         [Header("条件")]

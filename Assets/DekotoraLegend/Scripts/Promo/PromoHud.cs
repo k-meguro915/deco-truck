@@ -53,7 +53,11 @@ namespace DekotoraLegend
             if (countFill != null)
             {
                 countFill.anchorMax = new Vector2(Mathf.Clamp01(count / top), 1f);
-                if (ticksFor != goal) PlaceTicks(goal, top);
+                if (ticksFor != goal)
+                {
+                    ticksFor = goal;
+                    PlaceTicks((RectTransform)countFill.parent, goal, top);
+                }
             }
             Color c;
             if (countFillImage != null && ColorUtility.TryParseHtmlString(PromoRules.RankColor(rank), out c)) countFillImage.color = c;
@@ -76,19 +80,18 @@ namespace DekotoraLegend
         }
 
         /// <summary>帯の上に、1・2 段階目の位置の区切りを置く。</summary>
-        void PlaceTicks(int goal, float top)
+        internal static void PlaceTicks(RectTransform bar, int goal, float top)
         {
-            ticksFor = goal;
             for (int r = 1; r < PromoRules.MaxRank; r++)
             {
                 string name = "RankTick" + r;
-                RectTransform t = countFill.parent.Find(name) as RectTransform;
+                RectTransform t = bar.Find(name) as RectTransform;
                 if (t == null)
                 {
                     GameObject go = new GameObject(name, typeof(RectTransform));
-                    go.layer = gameObject.layer;
+                    go.layer = bar.gameObject.layer;
                     t = (RectTransform)go.transform;
-                    t.SetParent(countFill.parent, false);
+                    t.SetParent(bar, false);
                     UnityEngine.UI.Image img = go.AddComponent<UnityEngine.UI.Image>();
                     img.color = Color.white;
                     img.raycastTarget = false;

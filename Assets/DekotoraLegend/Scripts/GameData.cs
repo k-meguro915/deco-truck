@@ -50,7 +50,7 @@ namespace DekotoraLegend
     }
 
     /// <summary>依頼の種類（遊び方）。アセットが番号で覚えているので、足すときは最後に。</summary>
-    public enum JobKind { Delivery, Promo }
+    public enum JobKind { Delivery, Promo, Petal }
 
     /// <summary>配送案件。</summary>
     /// <summary>
@@ -75,8 +75,8 @@ namespace DekotoraLegend
         public int requiredPopularity; // 受注に必要な人気
         public int requiredTrust;      // 受注に必要な信頼（全エリアの合計）
         public int requiredFame;       // 受注に必要な評判（依頼のエリアで積み上げた分だけ。見た目の分は入らない）
-        public JobKind kind;           // 遊び方（配送・宣伝走行）
-        public int viewerGoal;         // 宣伝走行：見てもらう人数の目標（3 段階のまんなか。PromoRules）
+        public JobKind kind;           // 遊び方（配送・宣伝走行・花吹雪走行）
+        public int viewerGoal;         // 宣伝走行：見てもらう人数／花吹雪走行：舞わせる枚数の目標（3 段階のまんなか。PromoRules）
         public bool delicate;          // 揺れに弱い（急ブレーキ・急ハンドルでも傷む）
         public float freshRate;        // 鮮度の落ちる速さ（0 は鮮度なし、1 が標準）
         public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）

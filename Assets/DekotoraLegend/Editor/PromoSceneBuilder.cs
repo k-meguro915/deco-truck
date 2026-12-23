@@ -15,8 +15,8 @@ using Text = UnityEngine.UI.Text;
 public static class PromoSceneBuilder
 {
     const string CanvasName = "PromoCanvas";
-    static readonly Color NightSky = new Color(0.035f, 0.04f, 0.085f);
-    static readonly Vector2 TopLeft = new Vector2(0f, 1f), TopRight = new Vector2(1f, 1f), Top = new Vector2(0.5f, 1f),
+    internal static readonly Color NightSky = new Color(0.035f, 0.04f, 0.085f);
+    internal static readonly Vector2 TopLeft = new Vector2(0f, 1f), TopRight = new Vector2(1f, 1f), Top = new Vector2(0.5f, 1f),
         Bottom = new Vector2(0.5f, 0f), Center = new Vector2(0.5f, 0.5f);
 
     [DekoTool(DekoToolKind.Scene, "宣伝走行", "シーンと UI を作る", 55,
@@ -229,7 +229,7 @@ public static class PromoSceneBuilder
     // 置き方
     // =====================================================================
     /// <summary>画面いっぱいの暗い幕（後ろを押せないようにする）。</summary>
-    static RectTransform Dim(string name, Transform parent, float alpha)
+    internal static RectTransform Dim(string name, Transform parent, float alpha)
     {
         RectTransform rt = UiFactory.Child(name, parent);
         UiFactory.Stretch(rt);
@@ -238,7 +238,7 @@ public static class PromoSceneBuilder
     }
 
     /// <summary>角（corner）に付ける半透明の箱。</summary>
-    static RectTransform Box(string name, Transform parent, Vector2 corner, Vector2 pos, Vector2 size)
+    internal static RectTransform Box(string name, Transform parent, Vector2 corner, Vector2 pos, Vector2 size)
     {
         RectTransform rt = UiFactory.Child(name, parent);
         UiFactory.Anchor(rt, corner, corner, corner, pos, size);
@@ -247,18 +247,18 @@ public static class PromoSceneBuilder
     }
 
     /// <summary>親の左上から（x, y）に置く。</summary>
-    static void Place(RectTransform rt, float x, float y, float w, float h)
+    internal static void Place(RectTransform rt, float x, float y, float w, float h)
     {
         UiFactory.Anchor(rt, TopLeft, TopLeft, TopLeft, new Vector2(x, -y), new Vector2(w, h));
     }
 
-    static Text At(Text t, float x, float y, float w, float h)
+    internal static Text At(Text t, float x, float y, float w, float h)
     {
         Place(t.rectTransform, x, y, w, h);
         return t;
     }
 
-    static Text Fit(Text t)
+    internal static Text Fit(Text t)
     {
         UiFactory.Stretch(t.rectTransform);
         return t;

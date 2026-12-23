@@ -151,11 +151,11 @@ namespace DekotoraLegend
             return Board(state).Find(j => j.kind == JobKind.Delivery);
         }
 
-        /// <summary>動作確認用：宣伝走行の依頼（Garage を通らずに Drive_Promo から再生したとき）。アセットが無ければ標準の依頼。</summary>
-        public static JobDef FirstPromo(PlayerState state)
+        /// <summary>動作確認用：宣伝走行・花吹雪走行の依頼（Garage を通らずに、そのシーンから再生したとき）。アセットが無ければ標準の依頼。</summary>
+        public static JobDef FirstOf(PlayerState state, JobKind kind)
         {
-            JobDef j = Board(state).Find(x => x.kind == JobKind.Promo);
-            return j ?? JobDefaults.Create().Find(x => x.kind == JobKind.Promo).ToJob();
+            JobDef j = Board(state).Find(x => x.kind == kind);
+            return j ?? JobDefaults.Create().Find(x => x.kind == kind).ToJob();
         }
 
         /// <summary>雨の夜の条件を入れた依頼（報酬が上がり、荷物が崩れやすい）。晴れなら元の依頼をそのまま返す。</summary>

@@ -147,7 +147,7 @@ namespace DekotoraLegend
             if (job == null || job.kind != JobKind.Promo)
             {
                 // Garage を通らずに再生したとき（動作確認用）
-                job = JobGenerator.FirstPromo(state);
+                job = JobGenerator.FirstOf(state, JobKind.Promo);
                 gm.AcceptJob(job, LoadBalance.Center, false);
             }
             if (gm.Strapped) state.money -= Tuning.StrapPrice;

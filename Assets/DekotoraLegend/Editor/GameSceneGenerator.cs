@@ -25,6 +25,7 @@ public static class GameSceneGenerator
         { GameScenes.Shop, typeof(ShopScene) },
         { GameScenes.DriveTown, typeof(DriveScene) },
         { GameScenes.DrivePromo, typeof(PromoScene) },
+        { GameScenes.DrivePetal, typeof(PetalScene) },
     };
 
     static GameSceneGenerator()
@@ -33,8 +34,8 @@ public static class GameSceneGenerator
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             foreach (string name in Controllers.Keys)
-                // 宣伝走行だけが無いときは自動では作らない（ほかのシーンまで開き直さないように。「宣伝走行 → シーンと UI を作る」で作る）
-                if (name != GameScenes.DrivePromo && !File.Exists(PathOf(name)))
+                // 宣伝走行・花吹雪走行だけが無いときは自動では作らない（ほかのシーンまで開き直さないように。それぞれの「シーンと UI を作る」で作る）
+                if (name != GameScenes.DrivePromo && name != GameScenes.DrivePetal && !File.Exists(PathOf(name)))
                 {
                     // 保存していない無題のシーンがあると作れないので、自動では作らずに知らせるだけにする
                     if (HasUntitledScene())
@@ -184,6 +185,7 @@ public static class GameSceneGenerator
             }
             if (name == GameScenes.DriveTown) changed |= DriveSceneBuilder.Build(scene);
             if (name == GameScenes.DrivePromo) changed |= PromoSceneBuilder.Build(scene);
+            if (name == GameScenes.DrivePetal) changed |= PetalSceneBuilder.Build(scene);
 
             if (changed)
             {

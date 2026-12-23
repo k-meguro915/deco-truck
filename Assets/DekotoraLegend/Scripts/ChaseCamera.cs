@@ -154,8 +154,22 @@ namespace DekotoraLegend
             bool hide = mode == CameraMode.Cabin;
             hideCheck -= Time.deltaTime;
             if (hide == exteriorHidden && hideCheck > 0f) return;
-            exteriorHidden = hide;
             hideCheck = 1f;     // 見た目を作り直したときにも効くよう、ときどき掛け直す
+            HideExterior(hide);
+        }
+
+        /// <summary>外から写真を撮る直前に呼ぶ：運転席視点で隠している物を、いったん全部出す（同じフレームの LateUpdate がまた隠す）。</summary>
+        public void ShowExterior()
+        {
+            if (target == null || mode != CameraMode.Cabin) return;
+            HideExterior(false);
+            RestoreCabCut();
+            cutOn = false;
+        }
+
+        void HideExterior(bool hide)
+        {
+            exteriorHidden = hide;
             foreach (Renderer r in target.GetComponentsInChildren<Renderer>(true))
             {
                 string n = r.gameObject.name;
