@@ -166,6 +166,7 @@ namespace DekotoraLegend
             public int[] stopAxis;
             public Vector3 goal;
             public Material roadMaterial;
+            public Material plainMaterial;
             public Dest[] dests;            // 届け先ごとの道筋（Destination の順）
             public GameObject shopZone;
         }
@@ -195,17 +196,25 @@ namespace DekotoraLegend
             root.SetParent(parent, false);
 
             // ---- マテリアル ----
-            Texture2D roadEm, unusedNrm;
-            Texture2D roadTex = BakedTextures.Road("town_road", out roadEm, out unusedNrm);
-            Material road = Prim.MatTex(roadTex, Color.white, 1f, 0f, 0.22f, roadEm);
-            Texture2D plainEm;
-            Texture2D plainTex = BakedTextures.Road("town_plain", out plainEm, out unusedNrm);
-            Material plain = Prim.MatTex(plainTex, Color.white, 1f, 0f, 0.22f, plainEm);
+            Texture2D roadEm, roadNrm;
+            Texture2D roadTex = BakedTextures.Road("town_road", out roadEm, out roadNrm);
+            Material road = MeshGen.ApplyRoadSurface(Prim.MatTex(roadTex, Color.white, 1f, 0f, 0.22f, roadEm), roadNrm);
+            RealHighwayBuilder.AsphaltDetail(road, "asphalt_st", 2.8f, 5.7f, 1.5f);
+            Texture2D plainEm, plainNrm;
+            Texture2D plainTex = BakedTextures.Road("town_plain", out plainEm, out plainNrm);
+            Material plain = MeshGen.ApplyRoadSurface(Prim.MatTex(plainTex, Color.white, 1f, 0f, 0.22f, plainEm), plainNrm);
+            RealHighwayBuilder.AsphaltDetail(plain, "asphalt_st", 2.8f, 5.7f, 1.5f);
             res.roadMaterial = road;
-            Material walk = Prim.MatTex(MeshGen.ConcreteTexture(21, new Color(0.36f, 0.35f, 0.34f)), Color.white, 0f, 0f, 0.35f);
-            Material curb = Prim.Mat(new Color(0.55f, 0.55f, 0.53f), 0f, 0f, 0.3f);
+            res.plainMaterial = plain;
+            Material walk = Prim.MatTex(MeshGen.ConcreteTexture(21, new Color(0.27f, 0.26f, 0.25f)), Color.white, 0f, 0f, 0.35f);
+            Material curb = Prim.Mat(new Color(0.42f, 0.42f, 0.4f), 0f, 0f, 0.3f);
             Material paint = Prim.Mat(new Color(0.85f, 0.85f, 0.82f), 0.25f, 0f, 0.4f);
-            Material lot = Prim.Mat(new Color(0.05f, 0.05f, 0.055f), 0f, 0f, 0.15f);
+            Material lot = new Material(ShutoMats.CityLot());
+            Color lotTint = TimeOfDay.IsDay ? new Color(0.72f, 0.74f, 0.77f) : new Color(0.18f, 0.21f, 0.27f);
+            lot.color = lotTint;
+            if (lot.HasProperty("_BaseColor")) lot.SetColor("_BaseColor", lotTint);
+            lot.mainTextureScale = new Vector2(420f / 24f, 600f / 24f);
+            if (lot.HasProperty("_BaseMap")) lot.SetTextureScale("_BaseMap", lot.mainTextureScale);
 
             // 町の地面（道路より少し下）
             Prim.Box("TownGround", root, new Vector3(-20f, -0.25f, 2800f), new Vector3(420f, 0.4f, 600f), lot, true);
@@ -277,6 +286,20 @@ namespace DekotoraLegend
                 BuildStreet(root, st, road, walk, curb);
                 NaviMap.AddRoad(new[] { st.a, st.b }, RoadHalf * 2f);
             }
+            // 下道の路面の汚れ・補修跡・マンホール（全街道で1オブジェクト）
+            {
+                RoadDecals dec = new RoadDecals();
+                System.Random rngD = new System.Random(1957);
+                foreach (Street st in streets)
+                {
+                    RoadPath path = new RoadPath(new[] { st.a, st.b }, 2f);
+                    for (float s = 14f; s < path.Length - 14f; s += 11f + (float)rngD.NextDouble() * 13f)
+                        dec.AddRandom(path, s, -RoadHalf + 0.8f, RoadHalf - 0.8f, x => 0.02f, rngD, true);
+                }
+                dec.Build("TownRoadDecals", root, RealHighwayBuilder.DecalMat());
+            }
+            // 下道の歩道まわり（電柱・電線・ガードパイプ・植え込み・自販機・のぼり）
+            TownStreetDress(root, streets, shopStreet);
             foreach (Junction j in js)
                 NaviMap.AddRoad(new[] { j.c - Vector3.forward * j.half, j.c + Vector3.forward * j.half }, j.half * 2f);
             // I6 の北側と I1 の東側は行き止まり：歩道でふさぐ
@@ -304,7 +327,7 @@ namespace DekotoraLegend
                 {
                     name = "夜街道商店街", roadHalf = RoadHalf, walk = Walk, seed = 1957,
                     gateStart = false, gateEnd = false,   // 南の入口のアーチと、吊り提灯は BuildShoppingStreet にある
-                    pennants = false, lightEvery = 2,
+                    pennants = false, lightEvery = 3,
                     canPlace = (face, dir, side, w, d) =>
                     {
                         Vector3 rgt = Vector3.Cross(Vector3.up, dir).normalized;
@@ -450,10 +473,14 @@ namespace DekotoraLegend
             MeshGen.Strip("TownRoad", root, path, 0f, len, -RoadHalf, RoadHalf, -RoadHalf, RoadHalf, 0f, 20f, road, true);
             Quaternion rot = Quaternion.LookRotation(st.Dir, Vector3.up);
             Vector3 mid = (st.a + st.b) * 0.5f;
+            // 歩道のコンクリート絵が街道の長さ方向へ引き伸ばされないよう、街道ごとに複製して縮尺を合わせる
+            Material walkScaled = new Material(walk);
+            walkScaled.mainTextureScale = new Vector2(0.75f, len / 4f);
+            if (walkScaled.HasProperty("_BaseMap")) walkScaled.SetTextureScale("_BaseMap", walkScaled.mainTextureScale);
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 c = mid + st.Right * side * (RoadHalf + Walk * 0.5f) + Vector3.up * 0.075f;
-                Prim.Box("Sidewalk", root, c, rot, new Vector3(Walk, 0.15f, len), walk, true);
+                Prim.Box("Sidewalk", root, c, rot, new Vector3(Walk, 0.15f, len), walkScaled, true);
                 Vector3 k = mid + st.Right * side * (RoadHalf + 0.08f) + Vector3.up * 0.09f;
                 Prim.Box("Curb", root, k, rot, new Vector3(0.16f, 0.18f, len), curb);
             }
@@ -506,7 +533,8 @@ namespace DekotoraLegend
                     if (st.maxDepth > 0f && side > 0) depth = Mathf.Min(depth, st.maxDepth);
                     float center = s + frontage * 0.5f;
                     if (center + frontage * 0.5f > len) break;
-                    Vector3 front = st.a + dir * center + right * side * FrontSetback;
+                    float setback = FrontSetback + ((Mathf.RoundToInt(center * 10f) * 37 + (side > 0 ? 17 : 0)) % 5) * 0.35f;
+                    Vector3 front = st.a + dir * center + right * side * setback;
                     Vector3 basePos = front + right * side * (depth * 0.5f);
                     // 道路はすべて東西か南北なので、建物の敷地は x-z の長方形で重なりを調べる
                     bool alongZ = Mathf.Abs(dir.z) > 0.5f;
@@ -534,6 +562,115 @@ namespace DekotoraLegend
                     s += frontage + 0.4f + (float)rng.NextDouble() * 1.2f;
                 }
             }
+        }
+
+
+        /// <summary>
+        /// 下道が寂しくならないよう、歩道まわりに日本の生活感のある物を置く。
+        /// 電柱・電線・ガードパイプ・植え込み・木箱は材質ごとに1メッシュへまとめ、
+        /// 自販機とのぼり・立て看板は実在高速側の部品を流用する。
+        /// </summary>
+        static void TownStreetDress(Transform root, List<Street> streets, Street shopStreet)
+        {
+            BoxBatch concrete = new BoxBatch();
+            BoxBatch dark = new BoxBatch();
+            BoxBatch guard = new BoxBatch();
+            BoxBatch green = new BoxBatch();
+            BoxBatch crate = new BoxBatch();
+            System.Random rng = new System.Random(777);
+
+            for (int si = 0; si < streets.Count; si++)
+            {
+                Street st = streets[si];
+                if (st == shopStreet) continue;   // 商店街は ShotengaiKit 側に電柱・のぼりがある
+                Vector3 dir = st.Dir, right = st.Right;
+                Quaternion rot = Quaternion.LookRotation(dir, Vector3.up);
+                float len = st.Length;
+                RoadPath path = new RoadPath(new[] { st.a, st.b }, 2f);
+
+                // 自販機と街灯の光だまり、のぼり旗と立て看板
+                RealHighwayBuilder.NightDress(root, path, 0f, len,
+                    s => -(RoadHalf + Walk - 0.6f), s => RoadHalf + Walk - 0.6f,
+                    s => 0.15f, s => side => side * (RoadHalf + 0.6f), new System.Random(4000 + si));
+                RealHighwayBuilder.ShopFronts(root, path, 0f, len, s => -3.4f, s => 3.4f, s => 0.15f);
+
+                // 電柱と電線（片側。通りごとに反対側へ）
+                int poleSide = si % 2 == 0 ? 1 : -1;
+                Vector3 prevTop = Vector3.zero;
+                bool havePrev = false;
+                for (float s = 16f; s < len - 8f; s += 30f)
+                {
+                    Vector3 b = st.a + dir * s + right * poleSide * (RoadHalf + Walk - 0.45f) + Vector3.up * 0.15f;
+                    concrete.Add(b + Vector3.up * 5.25f, rot, new Vector3(0.34f, 10.5f, 0.34f));
+                    concrete.Add(b + Vector3.up * 9.9f, rot, new Vector3(1.8f, 0.12f, 0.12f));
+                    if (rng.NextDouble() < 0.45)
+                        dark.Add(b - right * poleSide * 0.5f + Vector3.up * 8.2f, rot, new Vector3(0.55f, 1.1f, 0.55f));
+                    Vector3 top = b + Vector3.up * 9.9f;
+                    if (havePrev)
+                    {
+                        for (int wi = -1; wi <= 1; wi++)
+                        {
+                            Vector3 p0 = prevTop + right * (wi * 0.5f);
+                            Vector3 p1 = top + right * (wi * 0.5f);
+                            Vector3 q0 = p0;
+                            for (int seg = 1; seg <= 3; seg++)
+                            {
+                                float t = seg / 3f;
+                                Vector3 q1 = Vector3.Lerp(p0, p1, t) + Vector3.down * (Mathf.Sin(t * Mathf.PI) * 0.45f);
+                                Vector3 mid = (q0 + q1) * 0.5f;
+                                dark.Add(mid, Quaternion.LookRotation(q1 - q0, Vector3.up),
+                                    new Vector3(0.03f, 0.03f, Vector3.Distance(q0, q1) + 0.05f));
+                                q0 = q1;
+                            }
+                        }
+                    }
+                    prevTop = top;
+                    havePrev = true;
+                }
+
+                // ガードパイプ（区間を空けながら両側に）
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float start = 10f + ((si + (side > 0 ? 7 : 0)) % 9);
+                    for (float s = start; s < len - 14f; s += 21f)
+                    {
+                        float segLen = Mathf.Min(12f, len - 10f - s);
+                        if (segLen < 5f) break;
+                        Vector3 c = st.a + dir * (s + segLen * 0.5f) + right * side * (RoadHalf + 0.35f);
+                        guard.Add(c + Vector3.up * 0.72f, rot, new Vector3(0.06f, 0.06f, segLen));
+                        guard.Add(c + Vector3.up * 0.42f, rot, new Vector3(0.05f, 0.05f, segLen));
+                        for (float ps = s; ps <= s + segLen + 0.1f; ps += 3f)
+                        {
+                            Vector3 p = st.a + dir * ps + right * side * (RoadHalf + 0.35f);
+                            guard.Add(p + Vector3.up * 0.43f, rot, new Vector3(0.07f, 0.62f, 0.07f));
+                        }
+                    }
+                }
+
+                // 植え込みと木箱（建物側の歩道に、ときどき）
+                int k = 0;
+                for (float s = 22f + (si % 5) * 3f; s < len - 10f; s += 34f, k++)
+                {
+                    int side = (k + si) % 2 == 0 ? 1 : -1;
+                    Vector3 p = st.a + dir * s + right * side * (RoadHalf + Walk - 0.55f) + Vector3.up * 0.15f;
+                    if (rng.NextDouble() < 0.55)
+                    {
+                        crate.Add(p + Vector3.up * 0.25f, rot, new Vector3(0.65f, 0.5f, 1.7f));
+                        green.Add(p + Vector3.up * 0.68f, rot, new Vector3(0.55f, 0.38f, 1.55f));
+                    }
+                    else
+                    {
+                        crate.Add(p + Vector3.up * 0.28f, rot, new Vector3(0.7f, 0.55f, 0.9f));
+                        crate.Add(p + dir * 0.15f + Vector3.up * 0.82f, rot, new Vector3(0.6f, 0.5f, 0.75f));
+                    }
+                }
+            }
+
+            concrete.Build("TownPoles", root, Prim.Mat(new Color(0.5f, 0.49f, 0.46f), 0f, 0f, 0.3f));
+            dark.Build("TownWires", root, Prim.Mat(new Color(0.05f, 0.05f, 0.05f), 0f, 0f, 0.25f));
+            guard.Build("TownGuardPipe", root, Prim.Mat(new Color(0.72f, 0.74f, 0.72f), 0f, 0.35f, 0.5f));
+            green.Build("TownPlanters", root, Prim.Mat(new Color(0.13f, 0.3f, 0.14f), 0f, 0f, 0.25f));
+            crate.Build("TownCrates", root, Prim.Mat(new Color(0.42f, 0.31f, 0.19f), 0f, 0f, 0.3f));
         }
 
         static void StreetLamps(Transform root, Street st, Material steel)

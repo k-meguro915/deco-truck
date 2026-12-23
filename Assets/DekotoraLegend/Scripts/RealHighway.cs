@@ -2706,7 +2706,7 @@ namespace DekotoraLegend
         /// 下道の歩道の店側に、のぼり旗（2〜4 本ひと組）と立て看板を置く。形は 1 つの網にまとめる（当たり判定なし）。
         /// のぼりは車から読めるよう、道に沿って走る向きへ面を向ける（少しずつ角度をずらす）。
         /// </summary>
-        static void ShopFronts(Transform ch, RoadPath M, float s0, float s1, Func<float, float> lo, Func<float, float> hi, Func<float, float> walkY)
+        internal static void ShopFronts(Transform ch, RoadPath M, float s0, float s1, Func<float, float> lo, Func<float, float> hi, Func<float, float> walkY)
         {
             Material mat = ShopSignMat();
             if (mat == null || s1 - s0 < 10f) return;
@@ -2765,7 +2765,7 @@ namespace DekotoraLegend
         /// tx, ty：路面の UV（横は道幅で 0〜1、縦は 20m で 1）に対する繰り返しの数。ファイルが無ければ何もしない。
         /// </summary>
         static readonly HashSet<Material> brightened = new HashSet<Material>();
-        static void AsphaltDetail(Material m, string name, float tx, float ty, float bright)
+        internal static void AsphaltDetail(Material m, string name, float tx, float ty, float bright)
         {
             if (m == null || !m.HasProperty("_DetailAlbedoMap")) return;
             Texture2D a = Resources.Load<Texture2D>("Road/" + name);
@@ -3112,7 +3112,7 @@ namespace DekotoraLegend
             return vendingFronts[Mathf.Clamp(color, 0, 3)];
         }
 
-        static void NightDress(Transform t, RoadPath P, float a, float b, Func<float, float> leftOuter, Func<float, float> rightOuter, Func<float, float> h,
+        internal static void NightDress(Transform t, RoadPath P, float a, float b, Func<float, float> leftOuter, Func<float, float> rightOuter, Func<float, float> h,
             Func<float, Func<int, float>> lampLat, System.Random rng)
         {
             bool night = !TimeOfDay.IsDay;

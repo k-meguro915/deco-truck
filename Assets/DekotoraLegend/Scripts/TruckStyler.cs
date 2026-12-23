@@ -170,7 +170,7 @@ namespace DekotoraLegend
         Material ChromeMat(int i)
         {
             // メッキは鏡に近い艶（ブラックメッキは少し落とす）
-            return Cached("chrome" + i, () => TruckTextures.Chrome(Prim.Mat(LookCatalog.ChromeColors[i], 0f, 1f, i == 2 ? 0.86f : 0.965f)));
+            return Cached("chrome" + i, () => TruckTextures.Chrome(Prim.Mat(LookCatalog.ChromeColors[i], 0f, 0.85f, i == 2 ? 0.82f : 0.9f)));
         }
 
         Material FabricMat(LookCatalog.Fab f)
@@ -367,6 +367,32 @@ namespace DekotoraLegend
                     Prim.Box("MudflapEdge", partsRoot, new Vector3(sx * 1.03f, 0.25f, truck.MapZ(-4.46f)), new Vector3(0.66f, 0.05f, 0.025f), chrome);
                 }
             }
+            // ---- 常時表示の細部：グリル格子・屋根リブ・リア扉の継ぎ目 ----
+            // 実車両はFBXなので、仮モデルのグリルではなく見た目パーツ側へ重ねる。
+            // 購入パーツ（グリルガード等）と被らない、地味な造形だけに絞る。
+            Material detailDark = Prim.Mat(new Color(0.02f, 0.02f, 0.025f), 0f, 0.2f, 0.35f);
+            Material detailAlu = Prim.Mat(new Color(0.55f, 0.57f, 0.6f), 0f, 0.85f, 0.55f);
+
+            Prim.Box("GrilleBack", partsRoot, new Vector3(0f, 1.56f, 5.045f), new Vector3(1.8f, 0.74f, 0.02f), detailDark);
+            for (int i = 0; i < 5; i++)
+                Prim.Box("GrilleSlat", partsRoot, new Vector3(0f, 1.28f + i * 0.14f, 5.075f), new Vector3(1.72f, 0.045f, 0.03f), chrome);
+            for (int sx = -1; sx <= 1; sx += 2)
+                Prim.Box("GrilleFrame", partsRoot, new Vector3(sx * 0.92f, 1.56f, 5.07f), new Vector3(0.05f, 0.78f, 0.03f), chrome);
+            Prim.Box("GrilleCenter", partsRoot, new Vector3(0f, 1.56f, 5.07f), new Vector3(0.06f, 0.74f, 0.03f), chrome);
+
+            float roofZ0 = truck.MapZ(2.85f), roofZ1 = truck.MapZ(-4.85f);
+            foreach (float x in new[] { -0.8f, 0f, 0.8f })
+                Prim.Box("RoofRib", partsRoot, new Vector3(x, 3.665f, (roofZ0 + roofZ1) * 0.5f), new Vector3(0.06f, 0.025f, Mathf.Abs(roofZ1 - roofZ0)), detailAlu);
+            for (float z = 2.6f; z >= -4.61f; z -= 0.9f)
+                Prim.Box("RoofCrossRib", partsRoot, new Vector3(0f, 3.665f, truck.MapZ(z)), new Vector3(2.42f, 0.025f, 0.07f), detailAlu);
+
+            float rearZ = truck.MapZ(-5.04f);
+            Prim.Box("RearSeamV", partsRoot, new Vector3(0f, 2.35f, rearZ), new Vector3(0.035f, 2.3f, 0.025f), detailDark);
+            Prim.Box("RearSeamH", partsRoot, new Vector3(0f, 2.35f, rearZ), new Vector3(2.3f, 0.03f, 0.025f), detailDark);
+            for (int sx = -1; sx <= 1; sx += 2)
+                foreach (float y in new[] { 1.5f, 2.35f, 3.2f })
+                    Prim.Box("RearHinge", partsRoot, new Vector3(sx * 1.18f, y, rearZ), new Vector3(0.09f, 0.16f, 0.04f), chrome);
+
             foreach (Renderer r in partsRoot.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = truck.gameObject.layer;
         }
 

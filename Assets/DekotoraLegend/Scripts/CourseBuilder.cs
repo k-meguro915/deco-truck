@@ -176,6 +176,9 @@ namespace DekotoraLegend
             // 路面：艶は場所ごと（タイヤの通り道・白線・補修跡）、細かい凹凸付き
             Material mainRoad = MeshGen.ApplyRoadSurface(Prim.MatTex(roadTex, Color.white, 1f, 0f, 0.22f, roadEm), roadNrm);
             Material rampRoad = MeshGen.ApplyRoadSurface(Prim.MatTex(rampTex, Color.white, 1f, 0f, 0.22f, rampEm), rampNrm);
+            // 実在高速で使っているアスファルトの細かい模様を、章1の高速にも重ねる
+            RealHighwayBuilder.AsphaltDetail(mainRoad, "asphalt_hw", 4.2f, 5.7f, 1.55f);
+            RealHighwayBuilder.AsphaltDetail(rampRoad, "asphalt_hw", 2.0f, 5.7f, 1.55f);
             RoadMaterials = new[] { mainRoad, rampRoad };
             Material concrete = Prim.MatTex(MeshGen.ConcreteTexture(3, new Color(0.42f, 0.42f, 0.44f)), Color.white, 0f, 0f, 0.25f);
             Material deck = Prim.MatTex(MeshGen.ConcreteTexture(4, new Color(0.24f, 0.24f, 0.26f)), Color.white, 0f, 0f, 0.2f);
@@ -184,7 +187,12 @@ namespace DekotoraLegend
             Material reflectorAmber = Prim.Mat(new Color(1f, 0.55f, 0.05f), 3.5f);
             Material joint = Prim.Mat(new Color(0.18f, 0.18f, 0.2f), 0f, 0.9f, 0.6f);
             Material glare = Prim.Mat(new Color(0.05f, 0.16f, 0.1f), 0f, 0.1f, 0.4f);
-            Material ground = Prim.Mat(new Color(0.035f, 0.04f, 0.045f), 0f, 0f, 0.1f);
+            Material ground = new Material(ShutoMats.CityLot());
+            Color groundTint = TimeOfDay.IsDay ? new Color(0.8f, 0.82f, 0.85f) : new Color(0.19f, 0.22f, 0.29f);
+            ground.color = groundTint;
+            if (ground.HasProperty("_BaseColor")) ground.SetColor("_BaseColor", groundTint);
+            ground.mainTextureScale = new Vector2(3000f / 24f, 4600f / 24f);
+            if (ground.HasProperty("_BaseMap")) ground.SetTextureScale("_BaseMap", ground.mainTextureScale);
             Material workBarrier = Prim.Mat(new Color(1f, 0.38f, 0.05f), 0.9f, 0f, 0.4f);
             Material bumpMat = Prim.Mat(new Color(0.95f, 0.8f, 0.1f), 0.6f);
             Material steel = Prim.Mat(new Color(0.32f, 0.34f, 0.36f), 0f, 0.7f, 0.5f);
@@ -304,6 +312,21 @@ namespace DekotoraLegend
             // 減速車線の始まりは、左の壁（本線の端から斜めに開く）に合わせて路面と桁を細くする（入口と同じ理由）
             MeshGen.Strip("Exit", root, X, xOpen, xTaperEnd, TaperEdge, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
             MeshGen.Strip("Exit", root, X, xTaperEnd, xEnd, -RampHalf, RampHalf, -RampHalf, RampHalf, 0.0f, 20f, rampRoad, true);
+            // 路面の補修跡・ひび・タイヤ跡（実在高速の部品を流用し、全体で1オブジェクトにまとめる）
+            {
+                RoadDecals dec = new RoadDecals();
+                System.Random rngD = new System.Random(771);
+                for (float s = 10f; s < mLen - 10f; s += 12f + (float)rngD.NextDouble() * 14f)
+                {
+                    bool opp = rngD.NextDouble() < 0.4;
+                    dec.AddRandom(M, s, opp ? OppInner + 0.8f : -MainHalf + 0.8f, opp ? OppOuter - 0.8f : MainHalf - 0.8f, x => 0.02f, rngD, false);
+                }
+                for (float s = 10f; s < eLen - 10f; s += 14f + (float)rngD.NextDouble() * 16f)
+                    dec.AddRandom(E, s, -2.4f, 2.4f, x => 0.02f, rngD, false);
+                for (float s = xOpen + 10f; s < xEnd - 10f; s += 14f + (float)rngD.NextDouble() * 16f)
+                    dec.AddRandom(X, s, -2.4f, 2.4f, x => 0.02f, rngD, false);
+                dec.Build("RoadDecals", root, RealHighwayBuilder.DecalMat());
+            }
             TaperDeck(root, X, xOpen, xTaperEnd, TaperEdge - 0.45f, -3.7f, deck);
             MeshGen.Extrude("ExitDeck", root, X, xTaperEnd, xFlat, 0f, 0f, MeshGen.DeckProfile(-3.7f, 3.4f, 1.1f), deck, false, false, -0.02f, 6f);
             MeshGen.Extrude("ExitWallL", root, X, xOpen, xTaperEnd, 2.95f, -RampWall, barrier, concrete, true, true);
@@ -407,7 +430,7 @@ namespace DekotoraLegend
             bt.Mark("ナビの道");
             TownBuilder.Result town = TownBuilder.Build(root, info, steel);
             bt.Mark("下道の町（TownBuilder）");
-            RoadMaterials = new[] { mainRoad, rampRoad, town.roadMaterial };
+            RoadMaterials = new[] { mainRoad, rampRoad, town.roadMaterial, town.plainMaterial };
 
             // ---- 高速の部分の道筋（届け先によらず同じ）----
             List<Vector3> hw = new List<Vector3>();
@@ -787,14 +810,17 @@ namespace DekotoraLegend
 
                 for (int row = 0; row < 3; row++)
                 {
+                    // 配置の規則性を崩す前後のずらし（乱数の並びは変えない）
+                    Vector3 jitter = tan * (Mathf.Sin(s * 0.37f + row * 2.1f) * 4f);
                     // 右側（対向車線の向こう）
-                    PlaceBuilding(city, rng, pal, pos + right * (40f + row * 36f + (float)rng.NextDouble() * 12f), yaw, row, -1);
-                    // 左側。入口・出口の道がある区間は手前の列を空ける
+                    PlaceBuilding(city, rng, pal, pos + jitter + right * (40f + row * 36f + (float)rng.NextDouble() * 12f), yaw, row, -1);
+                    // 左側。出口の道がある区間は手前の列を空ける。入口側は合流の景色が空かないよう寄せる
                     bool nearRoad = nearEntry || nearExit;
                     if (z > 2420f) continue;   // 出口の先は下道の町並み（TownBuilder）
-                    if (row == 0 && nearRoad) continue;
-                    float leftBase = nearRoad ? 78f + (row - 1) * 36f : 26f + row * 36f;
-                    PlaceBuilding(city, rng, pal, pos - right * (leftBase + (float)rng.NextDouble() * 12f), yaw, row, 1);
+                    if (row == 0 && nearExit) continue;
+                    if (row == 0 && nearEntry && z < 20f) continue;   // 車庫・デポと重ねない
+                    float leftBase = nearEntry ? 44f + row * 36f : nearRoad ? 78f + (row - 1) * 36f : 26f + row * 36f;
+                    PlaceBuilding(city, rng, pal, pos - jitter - right * (leftBase + (float)rng.NextDouble() * 12f), yaw, row, 1);
                 }
             }
         }

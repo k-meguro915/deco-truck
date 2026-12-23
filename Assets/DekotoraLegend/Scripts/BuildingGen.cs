@@ -31,11 +31,28 @@ namespace DekotoraLegend
         public static Palette MakePalette()
         {
             Palette p = new Palette();
-            p.facades = new Material[8];
-            for (int i = 0; i < p.facades.Length; i++)
+            List<Material> facades = new List<Material>();
+            for (int i = 0; i < 8; i++) facades.Add(FacadeKit.Make(i % 4, 200 + i));
+            // 実在高速で使っている実写系ファサードも混ぜ、窓の繰り返し感を減らす
+            Material acg;
+            if ((acg = FacadeKit.MakeAcg("f021", 23, 24, 0.0212f)) != null) facades.Add(acg);
+            if ((acg = FacadeKit.MakeAcg("office_g", 6, 6, 0.0136f)) != null) facades.Add(acg);
+            if ((acg = FacadeKit.MakeAcg("f023", 8, 8, 0.0574f)) != null) facades.Add(acg);
+            if ((acg = FacadeKit.MakeAcg("tile_w", 6, 6, 0.1648f)) != null) facades.Add(acg);
+            // 棟ごとの色味の差（発光マップはそのまま）
+            Color[] tints =
             {
-                p.facades[i] = FacadeKit.Make(i % 4, 200 + i);
+                Color.white, new Color(1f, 0.94f, 0.86f), new Color(0.88f, 0.93f, 1f), new Color(0.92f, 0.9f, 0.84f),
+                new Color(0.96f, 0.88f, 0.82f), new Color(0.86f, 0.9f, 0.88f), Color.white, new Color(0.9f, 0.92f, 0.98f),
+                new Color(1f, 0.96f, 0.9f), new Color(0.9f, 0.94f, 1f), new Color(0.94f, 0.9f, 0.86f), new Color(0.88f, 0.88f, 0.84f),
+            };
+            for (int i = 0; i < facades.Count; i++)
+            {
+                Color tint = tints[i % tints.Length];
+                facades[i].color = tint;
+                if (facades[i].HasProperty("_BaseColor")) facades[i].SetColor("_BaseColor", tint);
             }
+            p.facades = facades.ToArray();
             p.trim = Prim.MatTex(MeshGen.ConcreteTexture(31, new Color(0.26f, 0.26f, 0.28f)), Color.white, 0f, 0f, 0.2f);
             Texture2D shopEmission;
             Texture2D shopTex = MeshGen.ShopTexture(77, out shopEmission);

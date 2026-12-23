@@ -133,7 +133,7 @@ namespace DekotoraLegend
                         float t = i / (float)n;
                         Vector3 p = Vector3.Lerp(a, b, t) + Vector3.down * (0.55f * 4f * t * (1f - t));   // たるみ
                         Prim.Box("Pennant", root, p + Vector3.down * 0.22f, Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, 0f, 45f),
-                            new Vector3(0.32f, 0.32f, 0.01f), Prim.Mat(cols[(i + Mathf.RoundToInt(s)) % cols.Length], 0.15f));
+                            new Vector3(0.32f, 0.32f, 0.01f), Prim.Mat(cols[(i + Mathf.RoundToInt(s)) % cols.Length], 0.03f));
                     }
                 }
             }
@@ -152,13 +152,13 @@ namespace DekotoraLegend
         // =====================================================================
         static readonly Color[] Walls =
         {
-            new Color(0.78f, 0.72f, 0.6f), new Color(0.62f, 0.55f, 0.46f), new Color(0.7f, 0.7f, 0.66f), new Color(0.55f, 0.6f, 0.55f),
-            new Color(0.82f, 0.78f, 0.7f), new Color(0.48f, 0.38f, 0.3f), new Color(0.66f, 0.62f, 0.68f), new Color(0.74f, 0.66f, 0.52f),
+            new Color(0.62f, 0.57f, 0.47f), new Color(0.5f, 0.44f, 0.37f), new Color(0.56f, 0.56f, 0.53f), new Color(0.44f, 0.48f, 0.44f),
+            new Color(0.66f, 0.62f, 0.56f), new Color(0.39f, 0.31f, 0.24f), new Color(0.53f, 0.5f, 0.55f), new Color(0.59f, 0.53f, 0.42f),
         };
         static readonly Color[] Tents =
         {
-            new Color(0.78f, 0.12f, 0.1f), new Color(0.1f, 0.42f, 0.22f), new Color(0.12f, 0.28f, 0.62f), new Color(0.92f, 0.55f, 0.1f),
-            new Color(0.85f, 0.75f, 0.15f), new Color(0.45f, 0.12f, 0.35f), new Color(0.2f, 0.55f, 0.6f), new Color(0.6f, 0.3f, 0.15f),
+            new Color(0.62f, 0.11f, 0.09f), new Color(0.09f, 0.34f, 0.18f), new Color(0.11f, 0.23f, 0.5f), new Color(0.74f, 0.44f, 0.09f),
+            new Color(0.68f, 0.6f, 0.13f), new Color(0.37f, 0.11f, 0.29f), new Color(0.17f, 0.44f, 0.48f), new Color(0.48f, 0.25f, 0.13f),
         };
 
         static void Shop(Transform root, Vector3 face, Quaternion rot, float w, float d, System.Random rng)
@@ -175,7 +175,24 @@ namespace DekotoraLegend
             bool closed = rng.NextDouble() < 0.15;   // シャッターが下りた店
 
             // 建物（後ろへ d。路面から少し沈めて、坂でも浮かない）
-            Prim.Box("ShopBody", g, new Vector3(0f, h * 0.5f - 0.3f, -d * 0.5f), new Vector3(w, h + 0.6f, d), wall, true);
+            // 開店中は1階正面を実際に凹ませ、店内の明かりと奥行きが見えるようにする。
+            if (closed)
+            {
+                Prim.Box("ShopBody", g, new Vector3(0f, h * 0.5f - 0.3f, -d * 0.5f), new Vector3(w, h + 0.6f, d), wall, true);
+            }
+            else
+            {
+                float upperBottom = g1 - 0.1f;
+                Prim.Box("ShopBody", g, new Vector3(0f, (upperBottom + h) * 0.5f, -d * 0.5f), new Vector3(w, h - upperBottom, d), wall, true);
+                Prim.Box("ShopCeiling", g, new Vector3(0f, 3.28f, -0.8f), new Vector3(w - 0.6f, 0.08f, 1.7f), Prim.Mat(new Color(0.3f, 0.24f, 0.18f)));
+                // 店内奥の壁（明るい面の後ろを塞ぎ、横から見ても箱の内側が透けない）
+                Prim.Box("ShopBackWall", g, new Vector3(0f, 1.65f, -1.68f), new Vector3(w - 0.5f, 3.3f, 0.08f), wall, true);
+            }
+            // 正面の柱型と巾木で、平らな箱に影の線を付ける
+            Material trim = Prim.Mat(Dim(wallC, 0.62f), 0f, 0f, 0.25f);
+            for (int sx = -1; sx <= 1; sx += 2)
+                Prim.Box("ShopPilaster", g, new Vector3(sx * (w * 0.5f - 0.12f), h * 0.5f, 0.05f), new Vector3(0.24f, h, 0.12f), trim);
+            Prim.Box("ShopSkirting", g, new Vector3(0f, 0.1f, 0.04f), new Vector3(w - 0.1f, 0.2f, 0.08f), Prim.Mat(new Color(0.22f, 0.17f, 0.13f)));
             // 屋根：陸屋根の笠木か、瓦の片流れ
             if (rng.NextDouble() < 0.5)
                 Prim.Box("Parapet", g, new Vector3(0f, h + 0.15f, -0.15f), new Vector3(w + 0.1f, 0.3f, 0.4f), Prim.Mat(Dim(wallC, 0.8f), 0f, 0f, 0.2f));
@@ -187,38 +204,60 @@ namespace DekotoraLegend
             {
                 Material sh = Prim.Mat(new Color(0.6f, 0.62f, 0.64f), 0f, 0.5f, 0.45f);
                 Prim.Box("Shutter", g, new Vector3(0f, 1.45f, 0.03f), new Vector3(w - 0.6f, 2.9f, 0.06f), sh);
-                for (float y = 0.3f; y < 2.9f; y += 0.25f)
+                for (float y = 0.35f; y < 2.9f; y += 0.45f)
                     Prim.Box("ShutterLine", g, new Vector3(0f, y, 0.07f), new Vector3(w - 0.6f, 0.02f, 0.02f), Prim.Mat(new Color(0.45f, 0.46f, 0.48f)));
             }
             else
             {
                 // 奥が明るい店の中と、手前の台・品物
-                Color inside = Color.Lerp(new Color(1f, 0.9f, 0.72f), tentC, 0.15f);
-                Prim.Quad("ShopInside", g, new Vector3(0f, 1.45f, -1.6f), Quaternion.Euler(0f, 180f, 0f), w - 0.6f, 2.9f, Prim.Mat(inside, 1.1f));
-                Prim.Box("ShopFloor", g, new Vector3(0f, 0.02f, -0.8f), new Vector3(w - 0.6f, 0.04f, 1.6f), Prim.Mat(new Color(0.3f, 0.28f, 0.25f)));
+                Color inside = Color.Lerp(new Color(1f, 0.88f, 0.68f), tentC, 0.12f);
+                Prim.Quad("ShopInside", g, new Vector3(0f, 1.6f, -1.6f), Quaternion.Euler(0f, 180f, 0f), w - 0.6f, 3.2f, Prim.Mat(inside, 1.25f));
+                Prim.Box("ShopFloor", g, new Vector3(0f, 0.02f, -0.8f), new Vector3(w - 0.6f, 0.04f, 1.6f), Prim.Mat(new Color(0.26f, 0.24f, 0.21f)));
                 for (int side = -1; side <= 1; side += 2)
                     Prim.Box("ShopJamb", g, new Vector3(side * (w * 0.5f - 0.15f), 1.5f, -0.8f), new Vector3(0.3f, 3f, 1.6f), wall);
-                // 店先の陳列台と品物（色とりどりの小箱）
-                Prim.Box("Stand", g, new Vector3(0f, 0.45f, 0.35f), new Vector3(w * 0.7f, 0.9f, 0.8f), Prim.Mat(new Color(0.45f, 0.32f, 0.2f)));
-                for (float x = -w * 0.32f; x <= w * 0.32f; x += 0.45f)
-                    Prim.Box("Goods", g, new Vector3(x, 0.98f, 0.35f + (float)(rng.NextDouble() - 0.5) * 0.3f), new Vector3(0.36f, 0.16f + (float)rng.NextDouble() * 0.12f, 0.3f),
-                        Prim.Mat(Color.HSVToRGB(rng.Next(12) / 12f, 0.55f, 0.85f), 0.15f));
+                // 明るい店内に対する棚のシルエット
+                Material shelf = Prim.Mat(new Color(0.15f, 0.11f, 0.08f));
+                Prim.Box("ShopShelf", g, new Vector3(-w * 0.08f, 0.95f, -1.42f), new Vector3(w * 0.62f, 0.08f, 0.18f), shelf);
+                Prim.Box("ShopShelf", g, new Vector3(-w * 0.08f, 1.75f, -1.42f), new Vector3(w * 0.62f, 0.08f, 0.18f), shelf);
+                Prim.Box("ShopShelf", g, new Vector3(-w * 0.08f, 2.5f, -1.42f), new Vector3(w * 0.62f, 0.08f, 0.18f), shelf);
+                // 入口側の暖簾（陳列台と反対側に余白を作る）
+                if (rng.NextDouble() < 0.55)
+                    Prim.Box("Noren", g, new Vector3(w * 0.31f, 2.28f, -0.3f), new Vector3(1.0f, 0.55f, 0.03f), Prim.Mat(Dim(tentC, 0.72f), 0.03f));
+                // 店先の陳列台と品物（木箱＋落ち着いた色の商品の塊）
+                Prim.Box("Stand", g, new Vector3(-w * 0.1f, 0.45f, 0.35f), new Vector3(w * 0.56f, 0.9f, 0.8f), Prim.Mat(new Color(0.36f, 0.26f, 0.17f)));
+                Prim.Box("StandApron", g, new Vector3(-w * 0.1f, 0.42f, 0.76f), new Vector3(w * 0.56f, 0.72f, 0.03f), Prim.Mat(Dim(tentC, 0.55f), 0.02f));
+                Color[][] palettes =
+                {
+                    new[] { new Color(0.2f, 0.38f, 0.16f), new Color(0.55f, 0.62f, 0.2f), new Color(0.78f, 0.42f, 0.12f) },
+                    new[] { new Color(0.82f, 0.74f, 0.58f), new Color(0.45f, 0.28f, 0.16f), new Color(0.55f, 0.16f, 0.12f) },
+                    new[] { new Color(0.55f, 0.65f, 0.72f), new Color(0.88f, 0.86f, 0.8f), new Color(0.82f, 0.62f, 0.58f) },
+                    new[] { new Color(0.62f, 0.48f, 0.3f), new Color(0.42f, 0.46f, 0.24f), new Color(0.58f, 0.3f, 0.18f) },
+                };
+                Color[] palette = palettes[rng.Next(palettes.Length)];
+                Material crate = Prim.Mat(new Color(0.48f, 0.36f, 0.22f));
+                int gi = 0;
+                for (float x = -w * 0.3f; x <= w * 0.1f; x += 0.78f, gi++)
+                {
+                    Quaternion gr = Quaternion.Euler(0f, (float)(rng.NextDouble() - 0.5) * 8f, 0f);
+                    Prim.Box("Crate", g, new Vector3(x, 1.06f, 0.35f), gr, new Vector3(0.68f, 0.32f, 0.55f), crate);
+                    Prim.Box("Goods", g, new Vector3(x, 1.29f, 0.35f), gr, new Vector3(0.54f, 0.14f + (float)rng.NextDouble() * 0.1f, 0.42f), Prim.Mat(palette[gi % palette.Length]));
+                }
             }
 
             // 軒先テント（店先の上に、手前へ下がる。のれんのような垂れ付き）
-            Material tent = Prim.Mat(tentC, 0.12f, 0f, 0.35f);
+            Material tent = Prim.Mat(tentC, 0.03f, 0f, 0.35f);
             float tw = w - 0.2f, depth = 1.5f + (float)rng.NextDouble() * 0.5f;
             Prim.Box("Tent", g, new Vector3(0f, 3.0f, depth * 0.5f), Quaternion.Euler(18f, 0f, 0f), new Vector3(tw, 0.06f, depth + 0.1f), tent);
             Prim.Box("TentValance", g, new Vector3(0f, 2.55f, depth + 0.02f), new Vector3(tw, 0.38f, 0.04f), tent);
             if (rng.NextDouble() < 0.5)   // 白い縞
-                for (float x = -tw * 0.5f + 0.35f; x < tw * 0.5f; x += 0.7f)
-                    Prim.Box("TentStripe", g, new Vector3(x, 3.0f, depth * 0.5f + 0.005f), Quaternion.Euler(18f, 0f, 0f), new Vector3(0.3f, 0.07f, depth + 0.11f), Prim.Mat(new Color(0.92f, 0.92f, 0.88f), 0.1f));
+                for (float x = -tw * 0.5f + 0.45f; x < tw * 0.5f; x += 1.1f)
+                    Prim.Box("TentStripe", g, new Vector3(x, 3.0f, depth * 0.5f + 0.005f), Quaternion.Euler(18f, 0f, 0f), new Vector3(0.45f, 0.07f, depth + 0.11f), Prim.Mat(new Color(0.85f, 0.85f, 0.81f), 0.02f));
             Text(g, shopName, 0.26f, Color.white, new Vector3(0f, 2.55f, depth + 0.05f), Quaternion.Euler(0f, 180f, 0f), tw * 0.9f);
 
             // 帯看板（1 階と 2 階の間。店の名前）
             Color boardC = rng.NextDouble() < 0.5 ? new Color(0.95f, 0.93f, 0.86f) : tentC;
             Color textC = boardC.grayscale > 0.6f ? new Color(0.1f, 0.1f, 0.12f) : Color.white;
-            Prim.Box("FasciaSign", g, new Vector3(0f, g1 + 0.35f, 0.12f), new Vector3(w - 0.3f, 0.75f, 0.2f), Prim.Mat(boardC, 0.35f));
+            Prim.Box("FasciaSign", g, new Vector3(0f, g1 + 0.35f, 0.12f), new Vector3(w - 0.3f, 0.75f, 0.2f), Prim.Mat(boardC, 0.28f));
             Text(g, shopName, 0.52f, textC, new Vector3(0f, g1 + 0.35f, 0.235f), Quaternion.Euler(0f, 180f, 0f), (w - 0.6f));
 
             // 2 階・3 階の窓（窓枠と、夜はところどころ明るい窓）
@@ -230,13 +269,26 @@ namespace DekotoraLegend
                 {
                     float x = nw == 1 ? 0f : (i == 0 ? -w * 0.22f : w * 0.22f);
                     bool lit = rng.NextDouble() < 0.45;
-                    Prim.Quad("Window", g, new Vector3(x, y, 0.01f), Quaternion.Euler(0f, 180f, 0f), 1.7f, 1.2f,
-                        lit ? Prim.Mat(new Color(1f, 0.85f, 0.6f), 0.9f) : Prim.Mat(new Color(0.12f, 0.15f, 0.18f), 0f, 0.3f, 0.85f));
-                    Prim.Box("WindowSill", g, new Vector3(x, y - 0.66f, 0.08f), new Vector3(1.9f, 0.08f, 0.16f), Prim.Mat(Dim(wallC, 0.75f)));
+                    Material frame = Prim.Mat(new Color(0.16f, 0.15f, 0.14f), 0f, 0.2f, 0.4f);
+                    Prim.Quad("WindowFrame", g, new Vector3(x, y, 0.008f), Quaternion.Euler(0f, 180f, 0f), 1.86f, 1.36f, frame);
+                    Color litC = rng.NextDouble() < 0.25 ? new Color(0.82f, 0.92f, 0.95f) : new Color(1f, 0.84f, 0.58f);
+                    Prim.Quad("Window", g, new Vector3(x, y, 0.016f), Quaternion.Euler(0f, 180f, 0f), 1.7f, 1.2f,
+                        lit ? Prim.Mat(litC, 0.55f + (float)rng.NextDouble() * 0.45f) : Prim.Mat(new Color(0.07f, 0.1f, 0.14f), 0f, 0.3f, 0.9f));
+                    if (lit && rng.NextDouble() < 0.4)
+                        Prim.Quad("WindowCurtain", g, new Vector3(x - 0.42f, y, 0.022f), Quaternion.Euler(0f, 180f, 0f), 0.82f, 1.18f, Prim.Mat(new Color(0.78f, 0.72f, 0.62f), 0.08f));
+                    Prim.Box("WindowMullionV", g, new Vector3(x, y, 0.03f), new Vector3(0.05f, 1.24f, 0.03f), frame);
+                    Prim.Box("WindowMullionH", g, new Vector3(x, y, 0.03f), new Vector3(1.74f, 0.05f, 0.03f), frame);
+                    Prim.Box("WindowSill", g, new Vector3(x, y - 0.66f, 0.08f), new Vector3(1.9f, 0.08f, 0.16f), Prim.Mat(Dim(wallC, 0.7f)));
                 }
                 // ベランダの手すり・物干し（ときどき）
                 if (rng.NextDouble() < 0.3)
-                    Prim.Box("Balcony", g, new Vector3(0f, y - 0.75f, 0.35f), new Vector3(w * 0.8f, 0.9f, 0.06f), Prim.Mat(new Color(0.5f, 0.52f, 0.5f), 0f, 0.4f, 0.4f));
+                {
+                    Material rail = Prim.Mat(new Color(0.38f, 0.4f, 0.39f), 0f, 0.4f, 0.4f);
+                    Prim.Box("BalconySlab", g, new Vector3(0f, y - 1.18f, 0.35f), new Vector3(w * 0.8f, 0.08f, 0.7f), rail);
+                    Prim.Box("BalconyRail", g, new Vector3(0f, y - 0.35f, 0.68f), new Vector3(w * 0.8f, 0.06f, 0.05f), rail);
+                    for (float bx = -w * 0.36f; bx <= w * 0.36f; bx += 0.45f)
+                        Prim.Box("BalconyBar", g, new Vector3(bx, y - 0.76f, 0.68f), new Vector3(0.035f, 0.82f, 0.035f), rail);
+                }
             }
 
             // 袖看板（道に突き出す縦長の看板。縦書きの名前。夜は光る）
@@ -247,7 +299,7 @@ namespace DekotoraLegend
                 float sx = (rng.NextDouble() < 0.5 ? -1f : 1f) * (w * 0.5f - 0.35f);
                 Vector3 c = new Vector3(sx, g1 + 0.9f + sh * 0.5f, 0.75f);
                 Color sc = Tents[rng.Next(Tents.Length)];
-                Prim.Box("SodeSign", g, c, new Vector3(0.18f, sh, 1.1f), Prim.Mat(new Color(0.96f, 0.95f, 0.9f), 0.9f));
+                Prim.Box("SodeSign", g, c, new Vector3(0.18f, sh, 1.1f), Prim.Mat(new Color(0.94f, 0.9f, 0.82f), 0.8f));
                 Prim.Box("SodeSignCap", g, c + Vector3.up * (sh * 0.5f + 0.04f), new Vector3(0.22f, 0.08f, 1.16f), Prim.Mat(sc, 0.4f));
                 Prim.Box("SodeSignCap", g, c - Vector3.up * (sh * 0.5f + 0.04f), new Vector3(0.22f, 0.08f, 1.16f), Prim.Mat(sc, 0.4f));
                 Prim.Box("SodeSignArm", g, c + new Vector3(0f, sh * 0.5f + 0.06f, -0.55f), new Vector3(0.06f, 0.06f, 1.3f), Prim.Mat(new Color(0.3f, 0.3f, 0.3f), 0f, 0.6f, 0.4f));
@@ -292,8 +344,8 @@ namespace DekotoraLegend
                 go.transform.localPosition = p + Vector3.up * 4.0f;
                 Light l = go.AddComponent<Light>();
                 l.type = LightType.Point;
-                l.range = 11f;
-                l.intensity = 2.2f;
+                l.range = 13f;
+                l.intensity = 16f;
                 l.color = new Color(1f, 0.86f, 0.62f);
                 l.shadows = LightShadows.None;
             }
@@ -306,7 +358,7 @@ namespace DekotoraLegend
             Prim.Cylinder("NoboriPole", root, p + Vector3.up * 1.4f, 0.04f, 2.8f, pole);
             Quaternion r = Quaternion.LookRotation(dir, Vector3.up);
             Vector3 fc = p + Vector3.up * 1.6f + dir * 0.3f;
-            Prim.Box("Nobori", root, fc, r * Quaternion.Euler(0f, 90f, 0f), new Vector3(0.55f, 1.9f, 0.01f), Prim.Mat(c, 0.2f));
+            Prim.Box("Nobori", root, fc, r * Quaternion.Euler(0f, 90f, 0f), new Vector3(0.55f, 1.9f, 0.01f), Prim.Mat(c, 0.05f));
             string t = Banners[rng.Next(Banners.Length)];
             string vt = string.Join("\n", Array.ConvertAll(t.ToCharArray(), ch => ch.ToString()));
             Vector3 n = Vector3.Cross(Vector3.up, dir).normalized;

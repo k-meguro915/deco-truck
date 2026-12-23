@@ -793,11 +793,11 @@ namespace DekotoraLegend
 					else if (text.StartsWith("DT_Cargo"))
 					{
 						// 荷台のアルミの箱：低い朝日・夕日で屋根全体が白く飛ばないよう、つやは控えめ（実物も細かい傷と汚れで鈍く光る）
-						material = Surf(new Color(0.66f, 0.68f, 0.71f), 0.75f, 0.48f, InteriorSurfaces.Kind.Brushed, 0.18f, 2f, 0.45f);
+						material = Surf(new Color(0.44f, 0.46f, 0.49f), 0.55f, 0.38f, InteriorSurfaces.Kind.Brushed, 0.18f, 2f, 0.65f);
 					}
 					else if (text.StartsWith("DT_Aluminum"))
 					{
-						material = Surf(new Color(0.58f, 0.6f, 0.63f), 0.9f, 0.62f, InteriorSurfaces.Kind.Brushed, 0.25f, 4f, 0.5f);
+						material = Surf(new Color(0.42f, 0.44f, 0.47f), 0.75f, 0.5f, InteriorSurfaces.Kind.Brushed, 0.25f, 4f, 0.55f);
 					}
 					else if (text.StartsWith("DT_GlassCab"))
 					{
@@ -976,7 +976,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Chrome"))
 					{
-						material = TruckTextures.Chrome(Prim.Mat(new Color(0.86f, 0.87f, 0.9f), 0f, 1f, 0.9f));
+						material = TruckTextures.Chrome(Prim.Mat(new Color(0.92f, 0.93f, 0.96f), 0f, 0.85f, 0.9f));
 					}
 					else if (text.StartsWith("DT_HeadLight"))
 					{
@@ -1008,7 +1008,7 @@ namespace DekotoraLegend
 					}
 					else if (text.StartsWith("DT_Tire"))
 					{
-						material = Surf(new Color(0.045f, 0.045f, 0.048f), 0f, 0.32f, InteriorSurfaces.Kind.Rubber, 0.6f, 8f, 1f);
+						material = Surf(new Color(0.07f, 0.07f, 0.074f), 0f, 0.4f, InteriorSurfaces.Kind.Rubber, 0.6f, 8f, 1f);
 					}
 					if (material != null)
 					{
@@ -1375,7 +1375,7 @@ namespace DekotoraLegend
 			{
 				switch (slotName)
 				{
-				case BodyShapeKit.Chrome: m = Prim.Mat(new Color(0.9f, 0.9f, 0.93f), 0f, 1f, 0.92f); break;
+				case BodyShapeKit.Chrome: m = Prim.Mat(new Color(0.92f, 0.93f, 0.96f), 0f, 0.85f, 0.9f); break;
 				case BodyShapeKit.Paint: m = Prim.Mat(new Color(0.55f, 0.04f, 0.05f), 0f, 0.4f, 0.75f); break;
 				case BodyShapeKit.Red: m = Prim.Mat(new Color(1f, 0.1f, 0.08f), 4f); break;
 				case BodyShapeKit.Blue: m = Prim.Mat(new Color(0.2f, 0.4f, 1f), 4f); break;

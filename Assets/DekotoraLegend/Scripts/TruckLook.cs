@@ -177,7 +177,7 @@ namespace DekotoraLegend
         };
 
         public static readonly string[] ChromeNames = { "シルバー", "ゴールド", "ブラック" };
-        public static readonly Color[] ChromeColors = { new Color(0.86f, 0.87f, 0.9f), new Color(1f, 0.78f, 0.36f), new Color(0.2f, 0.2f, 0.22f) };
+        public static readonly Color[] ChromeColors = { new Color(0.92f, 0.93f, 0.96f), new Color(1f, 0.78f, 0.36f), new Color(0.32f, 0.32f, 0.35f) };
 
         // 電飾：アンバー・赤・青の3色の球を、それぞれ何色で光らせるか
         public static readonly string[] BulbNames = { "標準", "アンバー", "赤", "青", "緑", "ピンク", "白", "虹色" };
