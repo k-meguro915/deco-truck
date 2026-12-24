@@ -64189,7 +64189,7 @@ MonoBehaviour:
   priority: 100
   blendDistance: 0
   weight: 1
-  sharedProfile: {fileID: 11400000, guid: 407bc5695c875364ca7d5b2cc6b95839, type: 2}
+  sharedProfile: {fileID: 11400000, guid: 2dfa90a0bee34820a5d70b7a6e60a938, type: 2}
 --- !u!4 &1778480621
 Transform:
   m_ObjectHideFlags: 0

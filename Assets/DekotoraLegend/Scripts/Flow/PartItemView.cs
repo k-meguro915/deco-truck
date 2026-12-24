@@ -21,6 +21,14 @@ namespace DekotoraLegend
         [Tooltip("ショップだけ：選んでいる行の目印（背景など。空でよい）")]
         public UnityEngine.UI.Graphic highlight;
 
+        // ---- 細い行（ShowroomLayout.SlimRow が作ったときに入れる）----
+        /// <summary>名前の右の、値段（持っていれば「所有」など）。</summary>
+        [System.NonSerialized] public UnityEngine.UI.Text priceText;
+        /// <summary>選んでいる行だけ出す、「試着」「買う」の並び。</summary>
+        [System.NonSerialized] public GameObject buttonRow;
+        /// <summary>ボタンの出ていない行を、パッド・矢印キーで選ぶためのもの。</summary>
+        [System.NonSerialized] public UnityEngine.UI.Selectable rowSelectable;
+
         public event System.Action<PartItemView> Hovered;
 
         public void OnPointerEnter(PointerEventData e) { if (Hovered != null) Hovered(this); }

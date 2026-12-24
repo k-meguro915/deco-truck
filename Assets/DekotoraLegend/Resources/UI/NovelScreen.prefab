@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 3829067665952858661}
   - component: {fileID: 2788636380021888907}
   - component: {fileID: 8053427943742000412}
+  - component: {fileID: 9043595384367610536}
   m_Layer: 5
   m_Name: NovelScreen
   m_TagString: Untagged
@@ -147,6 +148,37 @@ MonoBehaviour:
   fadeSeconds: 0.35
   skipLineSeconds: 0.06
   dimAlpha: 0.35
+--- !u!114 &9043595384367610536
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 269019355464411964}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d9efa2c41d70c234b8e4cf35a154de10, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.UiBaked
+  graphics:
+  - {fileID: 2006061063301223591}
+  - {fileID: 4117606955810001595}
+  - {fileID: 8458905055503966758}
+  - {fileID: 6029297209687428875}
+  - {fileID: 5897666022730074453}
+  - {fileID: 4855049725994455659}
+  - {fileID: 6431752747375121701}
+  - {fileID: 8599959188717828689}
+  - {fileID: 4939393095238861872}
+  - {fileID: 5430895657942423114}
+  title: 0
+  hub: 0
+  showroom: 0
+  layout:
+    info: {fileID: 0}
+    detail: {fileID: 0}
+    clearTrials: {fileID: 0}
+    head: {fileID: 0}
 --- !u!1 &366530716364597457
 GameObject:
   m_ObjectHideFlags: 0
@@ -436,7 +468,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 0.81960785, b: 0.4, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -444,9 +476,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 1e82dd160b578ea4aa114d5797694316, type: 3}
     m_FontSize: 36
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
     m_MaxSize: 40
@@ -598,7 +630,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 655a2e76b53d1da40bf892090de35959, type: 3}
     m_FontSize: 30
     m_FontStyle: 0
     m_BestFit: 0
@@ -678,7 +710,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 655a2e76b53d1da40bf892090de35959, type: 3}
     m_FontSize: 38
     m_FontStyle: 0
     m_BestFit: 0
@@ -765,14 +797,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 0.29, b: 0.23, a: 1}
+  m_Color: {r: 0.071, g: 0.106, b: 0.22, a: 0.985}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  m_Sprite: {fileID: 21300000, guid: a53f0148096c2d6488e015327c116536, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -919,14 +951,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0.02, g: 0.02, b: 0.05, a: 0.86}
+  m_Color: {r: 0.071, g: 0.106, b: 0.22, a: 0.985}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  m_Sprite: {fileID: 21300000, guid: a53f0148096c2d6488e015327c116536, type: 3}
   m_Type: 1
   m_PreserveAspect: 0
   m_FillCenter: 1

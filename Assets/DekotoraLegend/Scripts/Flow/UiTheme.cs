@@ -9,6 +9,7 @@ namespace DekotoraLegend
     /// 全画面共通の UI テーマ。シーンが開くたび（と、後から作られた UI のため定期的に）
     /// ボタン・パネル・文字の色を、夜街道の配色（紺・金・赤）にそろえる。ボタンは UiButtonSkin。
     /// 配置は変えない。タイトル表紙（TitleCover）には触らない。
+    /// シーンに書き込んである物（UiBaked）には、再生中は触らない。
     /// </summary>
     public class UiTheme : MonoBehaviour
     {
@@ -27,7 +28,11 @@ namespace DekotoraLegend
             GameObject go = new GameObject("UiTheme");
             DontDestroyOnLoad(go);
             go.AddComponent<UiTheme>();
-            SceneManager.sceneLoaded += (scene, mode) => ApplyAll();
+            SceneManager.sceneLoaded += (scene, mode) =>
+            {
+                baked.RemoveWhere(g => g == null);   // 前のシーンの分
+                ApplyAll();
+            };
             ApplyAll();
         }
 
@@ -63,18 +68,49 @@ namespace DekotoraLegend
             }
         }
 
+        static readonly System.Collections.Generic.HashSet<Graphic> baked = new System.Collections.Generic.HashSet<Graphic>();
+        static readonly System.Collections.Generic.HashSet<UiBaked> known = new System.Collections.Generic.HashSet<UiBaked>();
+
+        /// <summary>シーンやプレハブに書き込んである物を覚える（新しく現れた画面の分だけ足す）。</summary>
+        static void CollectBaked()
+        {
+            known.RemoveWhere(b => b == null);
+            foreach (UiBaked b in FindObjectsByType<UiBaked>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (known.Add(b)) baked.UnionWith(b.graphics);
+        }
+
         public static void ApplyAll()
         {
+            CollectBaked();
             foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 StyleButton(b);
             foreach (Toggle t in FindObjectsByType<Toggle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 StyleToggle(t);
             foreach (Slider s in FindObjectsByType<Slider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                StyleSlider(s);
+                if (!IsBaked(s)) StyleSlider(s);
             foreach (Image img in FindObjectsByType<Image>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                StylePanel(img);
+                if (!baked.Contains(img)) StylePanel(img);
             foreach (Text t in FindObjectsByType<Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                StyleText(t);
+                if (!baked.Contains(t)) StyleText(t);
+        }
+
+        static bool IsBaked(Slider s)
+        {
+            Graphic fill = s.fillRect != null ? s.fillRect.GetComponent<Graphic>() : null;
+            return fill != null && baked.Contains(fill);
+        }
+
+        /// <summary>
+        /// 画面に書き込むとき（UiDesignBaker）用：root の中で今見えている物に、見た目を付ける。
+        /// done にある物は飛ばし、付けた物を足す。
+        /// </summary>
+        public static void ApplyShown(Transform root, System.Collections.Generic.HashSet<Component> done)
+        {
+            foreach (Button b in root.GetComponentsInChildren<Button>()) if (done.Add(b)) StyleButton(b);
+            foreach (Toggle t in root.GetComponentsInChildren<Toggle>()) if (done.Add(t)) StyleToggle(t);
+            foreach (Slider s in root.GetComponentsInChildren<Slider>()) if (done.Add(s)) StyleSlider(s);
+            foreach (Image img in root.GetComponentsInChildren<Image>()) if (done.Add(img)) StylePanel(img);
+            foreach (Text t in root.GetComponentsInChildren<Text>()) if (done.Add(t)) StyleText(t);
         }
 
         /// <summary>作ったばかりの部品に、次の見回りを待たずに見た目を付ける（一瞬だけ前の見た目で出るのを防ぐ）。</summary>
@@ -89,7 +125,8 @@ namespace DekotoraLegend
 
         static void StyleButton(Button b)
         {
-            if (b != null) UiButtonSkin.Of(b);
+            // 画面全体の透明なボタン（配送結果の演出を飛ばす物など）は、塗ると画面が隠れてしまう
+            if (b != null && b.GetComponent<UiKeep>() == null) UiButtonSkin.Of(b);
         }
 
         /// <summary>音量などのつまみ。入っている分は金、選んでいるつまみも金。</summary>
@@ -118,12 +155,41 @@ namespace DekotoraLegend
         // =====================================================================
         // 形（角を斜めに切った板と、その枠）・絵・文字の形
         // =====================================================================
+        /// <summary>形の絵を置く Resources の中の場所。シーンに書き込めるよう、ファイルにしてある（無ければその場で作る）。</summary>
+        public const string ShapeFolder = "UI/shapes/";
+        /// <summary>板と枠の、伸ばさない角の幅（画素）。</summary>
+        public const float ChamferBorder = 18f;
+
         static Sprite chamfer, chamferFrame;
-        public static Sprite Chamfer { get { if (chamfer == null) chamfer = MakeChamfer(false); return chamfer; } }
-        public static Sprite ChamferFrame { get { if (chamferFrame == null) chamferFrame = MakeChamfer(true); return chamferFrame; } }
+        public static Sprite Chamfer { get { if (chamfer == null) chamfer = Shape("chamfer", ChamferBorder); return chamfer; } }
+        public static Sprite ChamferFrame { get { if (chamferFrame == null) chamferFrame = Shape("chamfer_frame", ChamferBorder); return chamferFrame; } }
+
+        static Sprite Shape(string name, float border)
+        {
+            Sprite sp = Resources.Load<Sprite>(ShapeFolder + name);
+            if (sp != null) return sp;
+            Texture2D tex = DrawShape(name);
+            sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, Vector4.one * border);
+            sp.hideFlags = HideFlags.DontSave;
+            return sp;
+        }
+
+        /// <summary>形の絵を描く（chamfer・chamfer_frame・circle）。</summary>
+        public static Texture2D DrawShape(string name)
+        {
+            return name == "circle" ? DrawCircle() : DrawChamfer(name == "chamfer_frame");
+        }
+
+        /// <summary>絵を読み直す（ツールが絵のファイルを作ったあとに呼ぶ）。</summary>
+        public static void ForgetSprites()
+        {
+            chamfer = chamferFrame = circle = null;
+            icons.Clear();
+        }
 
         /// <summary>右上と左下の角を切った形。縁はなめらかにする。frame なら太さ 4 の枠だけ。</summary>
-        static Sprite MakeChamfer(bool frame)
+        static Texture2D DrawChamfer(bool frame)
         {
             const int n = 64;
             const float cut = 14f, line = 4f;
@@ -144,34 +210,27 @@ namespace DekotoraLegend
                 }
             tex.SetPixels32(px);
             tex.Apply();
-            Sprite sp = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0,
-                SpriteMeshType.FullRect, new Vector4(18f, 18f, 18f, 18f));
-            sp.hideFlags = HideFlags.DontSave;
-            return sp;
+            return tex;
         }
 
         static Sprite circle;
-        static Sprite Circle
+        static Sprite Circle { get { if (circle == null) circle = Shape("circle", 0f); return circle; } }
+
+        static Texture2D DrawCircle()
         {
-            get
-            {
-                if (circle != null) return circle;
-                const int n = 64;
-                Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
-                tex.hideFlags = HideFlags.DontSave;
-                Color32[] px = new Color32[n * n];
-                for (int y = 0; y < n; y++)
-                    for (int x = 0; x < n; x++)
-                    {
-                        float d = new Vector2(x + 0.5f - n * 0.5f, y + 0.5f - n * 0.5f).magnitude;
-                        px[y * n + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(n * 0.5f - d) * 255f));
-                    }
-                tex.SetPixels32(px);
-                tex.Apply();
-                circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
-                circle.hideFlags = HideFlags.DontSave;
-                return circle;
-            }
+            const int n = 64;
+            Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.hideFlags = HideFlags.DontSave;
+            Color32[] px = new Color32[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float d = new Vector2(x + 0.5f - n * 0.5f, y + 0.5f - n * 0.5f).magnitude;
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(n * 0.5f - d) * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return tex;
         }
 
         static readonly System.Collections.Generic.Dictionary<string, Sprite> icons =
@@ -182,8 +241,9 @@ namespace DekotoraLegend
         {
             Sprite sp;
             if (icons.TryGetValue(name, out sp) && sp != null) return sp;
-            Texture2D tex = Resources.Load<Texture2D>("UI/icons/" + name);
-            sp = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f)) : null;
+            sp = Resources.Load<Sprite>("UI/icons/" + name);
+            Texture2D tex = sp == null ? Resources.Load<Texture2D>("UI/icons/" + name) : null;
+            if (sp == null) sp = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f)) : null;
             icons[name] = sp;
             return sp;
         }

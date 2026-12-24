@@ -1,7 +1,7 @@
 ﻿// 本番のシーン（Title・Opening・Garage・Shop・Drive_Town）を Assets/Scenes に作り、Build Settings に登録する（エディタ専用）
 // ・どれかのシーンが無いときは、エディタを開いたときに自動で作る
 // ・「シーンツール → 全体 → 本番のシーンを作る」で、標準アセット・共通の画面・道路の絵・全シーンの UI と作り込みを、
-//   足りない物だけまとめて作り、Build Settings を並べ直す（あるものは上書きしないので、何度押してもよい）
+//   足りない物だけまとめて作り、画面のデザイン（UiDesignBaker）を書き込んで、Build Settings を並べ直す（あるものは上書きしないので、何度押してもよい）
 // ・各シーンには、そのシーンを進める部品（TitleScene など）と、各シーンのツールと同じ UI・作り込みを置く
 using System;
 using System.Collections.Generic;
@@ -53,7 +53,7 @@ public static class GameSceneGenerator
     internal static string PathOf(string sceneName) { return Folder + "/" + sceneName + ".unity"; }
 
     [DekoTool(DekoToolKind.Scene, "全体", "本番のシーンを作る", 10,
-        "標準アセット・共通の画面・道路の絵・6 つのシーン（UI と作り込み）を、足りない物だけまとめて作る。手で直した所は消さない")]
+        "標準アセット・共通の画面・道路の絵・7 つのシーン（UI・画面のデザイン・作り込み）を、足りない物だけまとめて作る。手で直した所は消さない")]
     public static void GenerateFromMenu() { Generate(true); }
 
     /// <summary>エディタを開いたときの自動の作成（知らせの画面は出さない）。</summary>
@@ -130,8 +130,10 @@ public static class GameSceneGenerator
         List<string> made = new List<string>();
         if (LoadingScreenBuilder.EnsurePrefab()) made.Add("ロード画面");
         if (NovelScreenBuilder.EnsurePrefab()) made.Add("ノベル画面");
+        SettingsUiBuilder.Prefab();   // 設定画面（各シーンに置く前に、デザインを書き込んでおく）
         RoadTextureBaker.Bake(false);
         report.Add("共通の画面：" + (made.Count > 0 ? string.Join("・", made) + " を作った" : "そろっている") + "／道路の絵：足りない物を書き出した");
+        UiDesignBaker.BakeShared(false, report);
     }
 
     /// <summary>6 つのシーンを順に開き、無ければ作り、足りない部品と作り込みを足して保存する。</summary>
@@ -187,6 +189,13 @@ public static class GameSceneGenerator
             if (name == GameScenes.DrivePromo) changed |= PromoSceneBuilder.Build(scene);
             if (name == GameScenes.DrivePetal) changed |= PetalSceneBuilder.Build(scene);
 
+            // 再生しなくても完成した見た目で見られるよう、画面のデザインを書き込む（書き込み済みの部品はそのまま）
+            if (name != GameScenes.Opening && UiDesignBaker.BakeScene(scene, false) > 0)
+            {
+                parts.Add("画面のデザインを書き込んだ");
+                changed = true;
+            }
+
             if (changed)
             {
                 EditorSceneManager.MarkSceneDirty(scene);
@@ -205,7 +214,7 @@ public static class GameSceneGenerator
     }
 
     /// <summary>作る前に開いていたシーンを開き直す（無題のシーンは戻せないので、ほかのシーンか SampleScene を開く）。</summary>
-    static void RestoreScenes(SceneSetup[] setup)
+    internal static void RestoreScenes(SceneSetup[] setup)
     {
         List<SceneSetup> keep = new List<SceneSetup>();
         foreach (SceneSetup s in setup)

@@ -120,7 +120,7 @@ public static class TitleSceneBuilder
         bool added;
         SettingsPanel panel = SettingsUiBuilder.EnsureIn(canvas, out added);
         RectTransform menu = canvas.Find("Menu") as RectTransform;
-        if (menu == null || menu.Find(SettingsUiBuilder.ButtonName) != null) return added;
+        if (menu == null || MenuButton(canvas, SettingsUiBuilder.ButtonName) != null) return added;
         UnityEngine.UI.Button b = SettingsUiBuilder.MakeOpenButton(menu, panel, 68f, 32);
         Transform quit = menu.Find("QuitButton");
         if (quit != null) b.transform.SetSiblingIndex(quit.GetSiblingIndex());
@@ -128,6 +128,14 @@ public static class TitleSceneBuilder
         // ボタンが 1 つ増えた分、メニューの枠を下に伸ばす
         if (menu.sizeDelta.y < 420f) menu.sizeDelta = new Vector2(menu.sizeDelta.x, 420f);
         return true;
+    }
+
+    /// <summary>メニューのボタン。デザインを書き込んだあと（UiDesignBaker）は、Menu の中ではなく Canvas のすぐ下にある。</summary>
+    static UnityEngine.UI.Button MenuButton(Transform canvas, string name)
+    {
+        Transform t = canvas.Find("Menu/" + name);
+        if (t == null) t = canvas.Find(name);
+        return t != null ? t.GetComponent<UnityEngine.UI.Button>() : null;
     }
 
     static void SetVerticalNavigation(params UnityEngine.UI.Button[] buttons)
@@ -144,9 +152,9 @@ public static class TitleSceneBuilder
     {
         Transform menu = canvas.Find("Menu");
         if (menu == null) return false;
-        UnityEngine.UI.Button start = menu.Find("StartButton") != null ? menu.Find("StartButton").GetComponent<UnityEngine.UI.Button>() : null;
-        UnityEngine.UI.Button cont = menu.Find("ContinueButton") != null ? menu.Find("ContinueButton").GetComponent<UnityEngine.UI.Button>() : null;
-        UnityEngine.UI.Button quit = menu.Find("QuitButton") != null ? menu.Find("QuitButton").GetComponent<UnityEngine.UI.Button>() : null;
+        UnityEngine.UI.Button start = MenuButton(canvas, "StartButton");
+        UnityEngine.UI.Button cont = MenuButton(canvas, "ContinueButton");
+        UnityEngine.UI.Button quit = MenuButton(canvas, "QuitButton");
         TitleScene controller = UiFactory.FindOrCreateRoot<TitleScene>(scene, GameScenes.Title);
         bool changed = false;
         if (cont != null)

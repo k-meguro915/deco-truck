@@ -17,6 +17,9 @@ namespace DekotoraLegend
         [Tooltip("グループの見出し（装飾・性能）の見本（非表示にしておく）")]
         [SerializeField] Text groupLabelTemplate;
 
+        /// <summary>ボタンの右端に数を出すか（列が細い画面では出さない。Setup の前に決める）。</summary>
+        public bool ShowCounts { get; set; } = true;
+
         /// <summary>選んでいるカテゴリ（null は「すべて」）。</summary>
         public PartCategory? Selected { get; private set; }
 
@@ -69,12 +72,15 @@ namespace DekotoraLegend
             Text label = b.GetComponentInChildren<Text>(true);
             if (label != null)
             {
-                Text count = Instantiate(label, b.transform);
-                count.name = "Count";
-                count.alignment = TextAnchor.MiddleRight;
+                Text count = ShowCounts ? Instantiate(label, b.transform) : null;
                 label.alignment = TextAnchor.MiddleLeft;
                 label.rectTransform.offsetMin = new Vector2(16f, 0f);
-                count.rectTransform.offsetMax = new Vector2(-14f, 0f);
+                if (count != null)
+                {
+                    count.name = "Count";
+                    count.alignment = TextAnchor.MiddleRight;
+                    count.rectTransform.offsetMax = new Vector2(-14f, 0f);
+                }
                 UiButtonSkin.Of(b).Recollect();
                 UiTheme.ApplyTo(b.gameObject);
             }

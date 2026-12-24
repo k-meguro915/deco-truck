@@ -4,9 +4,6 @@ using UnityEngine.UI;
 
 namespace DekotoraLegend
 {
-    /// <summary>これが付いた物（とその子の文字）には、UiTheme が自動で色を付けない。画面の側で決めた色のままにする。</summary>
-    public class UiKeep : MonoBehaviour { }
-
     /// <summary>
     /// ボタンと切り替え（トグル）の見た目。UiTheme が全部のボタンに付ける。
     ///   ・ふだん：紺の塗り　・選択中（ON）：金の塗りに濃い文字　・お金を使う／出発：赤の塗り　・押せない：暗い紺に灰色の文字
@@ -31,8 +28,9 @@ namespace DekotoraLegend
         Text label, sub;
         Text[] texts;
         bool card, inRow, ready, hasOn, on;
-        string fitText;
-        Vector2 fitSize;
+        // 今の文字の大きさを決めたときの文と広さ。シーンにも保存し、同じ間は大きさを決め直さない（手で直した大きさを残す）
+        [SerializeField, HideInInspector] string fitText;
+        [SerializeField, HideInInspector] Vector2 fitSize;
         float left = 14f;      // 文字の左右の空き
 
         static UiButtonSkin active;       // カーソルが乗っている、または選ばれているもの
@@ -89,10 +87,13 @@ namespace DekotoraLegend
             if (accent != null) accent.gameObject.SetActive(false);
             if (face != null)
             {
-                face.sprite = UiTheme.Chamfer;
-                face.type = Image.Type.Sliced;
-                // Instantiate で増やしたボタンには枠がもう付いている
+                // Instantiate で増やしたボタンと、シーンに書き込んであるボタンには、枠がもう付いている
                 Transform old = transform.Find("SkinFrame");
+                if (old == null || face.sprite == null)
+                {
+                    face.sprite = UiTheme.Chamfer;
+                    face.type = Image.Type.Sliced;
+                }
                 if (old != null) frame = old.GetComponent<Image>();
                 else
                 {
@@ -129,10 +130,16 @@ namespace DekotoraLegend
         }
 
         /// <summary>左に絵、下に小さい説明を足す（車庫のメニューの大きいボタン）。</summary>
-        public void SetIcon(string icon, string subText)
+        public void SetIcon(string icon, string subText, bool place = false)
         {
             Prepare();
             if (label == null) return;
+            if (!place && sub != null && transform.Find("Icon") != null)
+            {
+                // もう並べてある：説明の文だけ替える
+                if (sub.text != subText) { sub.text = subText; fitText = null; }
+                return;
+            }
             RectTransform me = (RectTransform)transform;
             Sprite sp = UiTheme.Icon(icon);
             Transform had = transform.Find("Icon");
@@ -187,8 +194,26 @@ namespace DekotoraLegend
         {
             TrackSelection();
             if (sel == null || face == null) return;
+            Paint(active == this);
+        }
+
+        /// <summary>画面に書き込むとき（UiDesignBaker）用：選ばれていないときの色と、文字の大きさを付ける。redo なら形と大きさも決め直す。</summary>
+        public void Bake(bool redo)
+        {
+            if (redo)
+            {
+                ready = false;
+                fitText = null;
+                if (face != null) face.sprite = null;
+            }
+            Prepare();
+            if (sel != null && face != null) Paint(false);
+        }
+
+        void Paint(bool selected)
+        {
             bool can = sel.IsInteractable();
-            bool focus = active == this && can;
+            bool focus = selected && can;
             if (toggle != null) on = toggle.isOn;
             else if (mark != null) { on = mark.enabled; mark.canvasRenderer.SetAlpha(0f); }
             bool red = !card && !hasOn && label != null && IsRed(label.text);
@@ -224,7 +249,7 @@ namespace DekotoraLegend
         static bool IsRed(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
-            return s[0] == '¥' || s == "出発する" || s == "この仕事を受ける" || s == "受ける";
+            return s[0] == '¥' || s == "買う" || s == "出発する" || s == "この仕事を受ける" || s == "受ける";
         }
 
         /// <summary>文字の大きさをボタンの高さに合わせる（高さの 45% ほど。入らなければ小さくする）。</summary>

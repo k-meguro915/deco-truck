@@ -1388,7 +1388,7 @@ public static partial class GarageSceneBuilder
         if (c != null && c.color != ReplayCoverColor) { c.color = ReplayCoverColor; changed = true; }
         Transform panel = cover.Find("ListPanel");
         UnityEngine.UI.Image p = panel != null ? panel.GetComponent<UnityEngine.UI.Image>() : null;
-        if (p != null && p.color != ReplayPanelColor) { p.color = ReplayPanelColor; changed = true; }
+        if (p != null && p.color != ReplayPanelColor && !UiBaked.Covers(p)) { p.color = ReplayPanelColor; changed = true; }
         return changed;
     }
 

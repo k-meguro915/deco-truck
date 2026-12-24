@@ -807,6 +807,7 @@ public static class DriveSceneBuilder
         UnityEventTools.AddPersistentListener(skip.onClick, view.Skip);
         skipRt.gameObject.SetActive(false);
         view.skipButton = skip;
+        view.ClearOverlays();   // 演出用の透明な部品に、塗られない印を付ける
 
         UiFactory.SetRef(so, "resultSheet", view);
         UiFactory.SetRef(so, "resultBackButton", back);
