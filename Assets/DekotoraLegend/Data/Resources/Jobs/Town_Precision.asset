@@ -27,7 +27,10 @@ MonoBehaviour:
   cargoId: precision
   legacyCargoName: 
   cargoKg: 1200
+  kind: 0
+  viewerGoal: 0
   timeLimitSec: 340
   requiredPopularity: 0
   requiredTrust: 20
+  requiredFame: 0
   available: 1

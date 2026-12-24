@@ -135,7 +135,7 @@ namespace DekotoraLegend
             if (replaySaveButton != null)
             {
                 Text label = replaySaveButton.GetComponentInChildren<Text>();
-                if (label != null) label.text = path != null ? "保存した（車庫の「リプレイ」で見られる）" : "保存できなかった";
+                if (label != null) label.text = path != null ? "保存した\n<size=15>車庫の「リプレイ」で見る</size>" : "保存できなかった";
                 replaySaveButton.interactable = path == null;
             }
             if (path != null) Debug.Log("[Replay] 保存した: " + path);

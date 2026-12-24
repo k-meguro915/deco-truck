@@ -123,22 +123,22 @@ namespace DekotoraLegend
     {
         internal const float RoadHalf = 5f;          // 車道の半幅
         const float Walk = 3f;              // 歩道の幅
-        const float LaneOff = 1.75f;        // 車線の中心（道路中心から）
+        internal const float LaneOff = 1.75f;        // 車線の中心（道路中心から）
         const float FrontSetback = RoadHalf + Walk + 0.5f;
 
         // 道路の中心線
-        const float XA = 146.3f;            // 出口から北へ向かう通り
-        const float XB = -93.7f;            // 商店街の通り
-        const float ZW = 2720f;             // 西へ向かう通り
-        const float Z1 = 2620f;             // I1 の横道
-        const float Z6 = 3000f;             // 商店街の北端の横道
+        internal const float XA = 146.3f;            // 出口から北へ向かう通り
+        internal const float XB = -93.7f;            // 商店街の通り
+        internal const float ZW = 2720f;             // 西へ向かう通り
+        internal const float Z1 = 2620f;             // I1 の横道
+        internal const float Z6 = 3000f;             // 商店街の北端の横道
         public const float StartZ = 2522f;  // 出口ランプが地面に降りきる所
         public const float GoalZ = 2850f;
         // ご当地の届け先
         public const float PortRoadZ = Z1;  // 漁港へ向かう道（I1 を右折して東へ。高速の高架の下をくぐる）
-        const float PortEndX = 305f;        // 漁港の道の突き当たり（この先は岸壁と海）
+        internal const float PortEndX = 305f;        // 漁港の道の突き当たり（この先は岸壁と海）
         const float PortGoalX = 255f;       // 魚市場の前
-        const float OnsenEndX = -330f;      // 温泉街の通りの突き当たり（I5 を直進して西へ）
+        internal const float OnsenEndX = -330f;      // 温泉街の通りの突き当たり（I5 を直進して西へ）
         const float OnsenGoalX = -262f;     // 湯けむり旅館の前
 
         const float CitySpeed = 14.5f;      // 一般車の速さ（約52km/h）。車ごとに少しずらす
@@ -520,6 +520,15 @@ namespace DekotoraLegend
                 if (Mathf.Abs(p.x - j.c.x) < j.half + margin && Mathf.Abs(p.z - j.c.z) < j.half + margin) return true;
             return false;
         }
+
+        /// <summary>プレイヤーが通る信号の交差点（I1〜I5）の中か、その手前・先 margin（m）以内か。</summary>
+        internal static bool NearCrossing(Vector3 p, float margin)
+        {
+            return At(p, XA, Z1, 9f + margin) || At(p, XA, ZW, 15f + margin) || At(p, 66.3f, ZW, 9f + margin)
+                || At(p, -13.7f, ZW, 9f + margin) || At(p, XB, ZW, 15f + margin);
+        }
+
+        static bool At(Vector3 p, float x, float z, float half) { return Mathf.Abs(p.x - x) < half && Mathf.Abs(p.z - z) < half; }
 
         static void LineBuildings(Transform parent, Street st, Junction[] js, System.Random rng, BuildingGen.Palette pal, List<Rect> used)
         {

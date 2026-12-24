@@ -27,7 +27,10 @@ MonoBehaviour:
   cargoId: frozen_tuna
   legacyCargoName: 
   cargoKg: 6000
+  kind: 0
+  viewerGoal: 0
   timeLimitSec: 270
   requiredPopularity: 25
   requiredTrust: 0
+  requiredFame: 0
   available: 1

@@ -64,6 +64,12 @@ namespace DekotoraLegend
         [Tooltip("荷物の重さ（kg）。重いほど曲がりにくく、燃費が悪くなる")]
         public float cargoKg = 2000f;
 
+        [Header("遊び方")]
+        [Tooltip("Delivery：荷物を届ける　Promo：宣伝走行（町を自由に走って、見てもらえた人数で決まる。納期は、全体の制限時間になる）　Petal：花吹雪走行（桜並木をゴールまで走り、舞わせた花びらの枚数で決まる）")]
+        public JobKind kind = JobKind.Delivery;
+        [Tooltip("宣伝走行：上の報酬どおりになる人数。花吹雪走行：同じく枚数（それより多いと、その分だけ報酬が増える。上限なし）")]
+        public int viewerGoal = 0;
+
         [Header("条件")]
         [Tooltip("納期（秒）")]
         public float timeLimitSec = 300f;
@@ -71,6 +77,8 @@ namespace DekotoraLegend
         public int requiredPopularity = 0;
         [Tooltip("受けるのに必要な信頼（全エリアの合計）。難しい依頼ほど高くする")]
         public int requiredTrust = 0;
+        [Tooltip("受けるのに必要な評判（依頼のエリアで積み上げた分だけ。見た目の分は入らないので、パーツを買うだけでは届かない）")]
+        public int requiredFame = 0;
         [Tooltip("オフにすると一覧に出さない（作りかけの依頼など）")]
         public bool available = true;
 
@@ -102,6 +110,9 @@ namespace DekotoraLegend
                 timeLimitSec = timeLimitSec,
                 requiredPopularity = requiredPopularity,
                 requiredTrust = requiredTrust,
+                requiredFame = requiredFame,
+                kind = kind,
+                viewerGoal = viewerGoal,
             };
             CargoData c = Cargo;
             if (c != null) c.Fill(j);

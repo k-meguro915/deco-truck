@@ -80,7 +80,7 @@ public static class DriveSceneBuilder
             added |= EnsureNaviBar(canvasGo, controller);
             added |= EnsureMirrorShape(canvasGo);
             added |= EnsureReplay(canvasGo, controller);
-            added |= EnsureDigestButtons(canvasGo, controller);
+            added |= EnsureResultButtons(controller);
             added |= EnsureCabinHud(canvasGo, controller);
             added |= EnsureSettings(canvasGo);
             if (added) changed = true;
@@ -91,7 +91,7 @@ public static class DriveSceneBuilder
         {
             BuildCanvas(scene, controller);
             EnsureReplay(UiFactory.FindRoot(scene, CanvasName), controller);
-            EnsureDigestButtons(UiFactory.FindRoot(scene, CanvasName), controller);
+            EnsureResultButtons(controller);
             EnsureCabinHud(UiFactory.FindRoot(scene, CanvasName), controller);
             EnsureSettings(UiFactory.FindRoot(scene, CanvasName));
             changed = true;
@@ -1101,7 +1101,7 @@ public static class DriveSceneBuilder
     // =====================================================================
     // リプレイ（結果の画面の「リプレイを見る」と、再生中の下の帯）
     // =====================================================================
-    /// <summary>結果の画面の「リプレイを見る」ボタンと、リプレイの下の帯（ReplayPanel）が無ければ作る。作ったら true。</summary>
+    /// <summary>リプレイの下の帯（ReplayPanel）が無ければ作る。作ったら true。</summary>
     /// <summary>
     /// 設定画面（プレハブ）と、一時停止の「設定」ボタン（「走行に戻る」の下）が無ければ置く。置いたら true。
     /// </summary>
@@ -1126,25 +1126,6 @@ public static class DriveSceneBuilder
         bool changed = false;
         SerializedObject so = new SerializedObject(controller);
 
-        Transform box = canvasGo.transform.Find("ResultPanel/ResultBox");
-        if (box != null && box.Find("ReplayButton") == null)
-        {
-            UnityEngine.UI.Button replay = UiFactory.Button("ReplayButton", box, "リプレイを見る", 56f, 28);
-            Transform back = box.Find("BackButton");
-            if (back != null) replay.transform.SetSiblingIndex(back.GetSiblingIndex());
-            UnityEventTools.AddPersistentListener(replay.onClick, controller.StartReplay);
-            changed = true;
-        }
-        if (box != null && box.Find("SaveReplayButton") == null)
-        {
-            UnityEngine.UI.Button save = UiFactory.Button("SaveReplayButton", box, "リプレイを保存", 48f, 24);
-            Transform back = box.Find("BackButton");
-            if (back != null) save.transform.SetSiblingIndex(back.GetSiblingIndex());
-            UnityEventTools.AddPersistentListener(save.onClick, controller.SaveReplay);
-            UiFactory.SetRef(so, "replaySaveButton", save);
-            changed = true;
-        }
-
         Transform panel = canvasGo.transform.Find("ReplayPanel");
         if (panel == null)
         {
@@ -1157,10 +1138,6 @@ public static class DriveSceneBuilder
         return changed;
     }
 
-    /// <summary>
-    /// 結果の画面の「走行ダイジェスト」「ショーケース」ボタン（DriveScene.Extras）が無ければ、
-    /// 「リプレイを見る」の上に横並びで作る。作ったら true。
-    /// </summary>
     // =====================================================================
     // 運転席の視点の帯（速度・配送先までの距離・納期までの残り）
     // =====================================================================
@@ -1222,27 +1199,42 @@ public static class DriveSceneBuilder
         return ch;
     }
 
-    static bool EnsureDigestButtons(GameObject canvasGo, DriveScene controller)
+    /// <summary>
+    /// 結果画面の「車庫へ戻る」の左右に、リプレイを見る・保存、走行ダイジェスト・ショーケースのボタンが無ければ作る。作ったら true。
+    /// 結果画面（ResultSheet）を作り直すと一緒に消えるので、EnsureResultSheet の後に呼ぶ。
+    /// </summary>
+    static bool EnsureResultButtons(DriveScene controller)
     {
-        if (canvasGo == null) return false;
-        Transform box = canvasGo.transform.Find("ResultPanel/ResultBox");
-        if (box == null || box.Find("DigestRow") != null) return false;
-        RectTransform row = UiFactory.Child("DigestRow", box);
-        UnityEngine.UI.HorizontalLayoutGroup h = row.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-        h.spacing = 16f;
-        h.childControlWidth = h.childControlHeight = true;
-        h.childForceExpandWidth = true;
-        h.childForceExpandHeight = false;
-        UnityEngine.UI.LayoutElement le = row.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
-        le.preferredHeight = 56f;
-        le.flexibleHeight = 0f;
-        UnityEngine.UI.Button digest = UiFactory.Button("DigestButton", row, "走行ダイジェスト（見せ場）", 56f, 26);
-        UnityEngine.UI.Button show = UiFactory.Button("ShowcaseButton", row, "ショーケース（愛車を見せる）", 56f, 26);
+        SerializedObject so = new SerializedObject(controller);
+        SerializedProperty p = so.FindProperty("resultSheet");
+        ResultSheetView view = p != null ? p.objectReferenceValue as ResultSheetView : null;
+        if (view == null || view.extraButtons != null) return false;
+
+        RectTransform row = UiFactory.Child("ExtraButtons", view.transform);
+        Place(row, 0f, 924f, 1200f, 72f);
+        if (view.backButton != null) row.SetSiblingIndex(view.backButton.transform.GetSiblingIndex());   // 演出を飛ばすボタンの下
+        UnityEngine.UI.Button replay = ResultButton(row, "ReplayButton", "リプレイを見る", 0f);
+        UnityEngine.UI.Button save = ResultButton(row, "SaveReplayButton", "リプレイを保存", 222f);
+        UnityEngine.UI.Button digest = ResultButton(row, "DigestButton", "走行ダイジェスト", 766f);
+        UnityEngine.UI.Button show = ResultButton(row, "ShowcaseButton", "ショーケース", 988f);
+        UnityEventTools.AddPersistentListener(replay.onClick, controller.StartReplay);
+        UnityEventTools.AddPersistentListener(save.onClick, controller.SaveReplay);
         UnityEventTools.AddPersistentListener(digest.onClick, controller.StartDigest);
         UnityEventTools.AddPersistentListener(show.onClick, controller.StartShowcase);
-        Transform before = box.Find("ReplayButton") ?? box.Find("BackButton");
-        if (before != null) row.SetSiblingIndex(before.GetSiblingIndex());
+
+        view.extraButtons = row.gameObject;
+        EditorUtility.SetDirty(view);
+        UiFactory.SetRef(so, "replaySaveButton", save);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[DriveSceneBuilder] 結果画面に、リプレイ・ダイジェスト・ショーケースのボタンを足しました。");
         return true;
+    }
+
+    static UnityEngine.UI.Button ResultButton(Transform row, string name, string text, float x)
+    {
+        UnityEngine.UI.Button b = UiFactory.Button(name, row, text, 72f, 22);
+        Place((RectTransform)b.transform, x, 0f, 212f, 72f);
+        return b;
     }
 
     /// <summary>

@@ -62,14 +62,14 @@ namespace DekotoraLegend
             /// <summary>解放までの進み具合（0〜1。足りないもののうち一番遠いもの）。</summary>
             public float progress;
             // ---- 一覧の行・段の見出しに出す条件（足りないもののうち一番遠いもの）----
-            /// <summary>信頼の条件か（false なら人気）。</summary>
-            public bool needIsTrust;
+            /// <summary>信頼の条件か・評判の条件か（どちらも false なら人気）。</summary>
+            public bool needIsTrust, needIsFame;
             /// <summary>必要な値と、いまの値。need が 0 なら、数字の条件ではない（解放表に無い IC）。</summary>
             public int need, now;
             /// <summary>足りないものが、ほかにもあるか。</summary>
             public bool more;
-            /// <summary>「人気 40」「信頼 60」。</summary>
-            public string NeedText { get { return (needIsTrust ? "信頼 " : "人気 ") + need; } }
+            /// <summary>「人気 40」「信頼 60」「評判 10」。</summary>
+            public string NeedText { get { return (needIsTrust ? "信頼 " : needIsFame ? "評判 " : "人気 ") + need; } }
         }
 
         /// <summary>
@@ -121,6 +121,20 @@ namespace DekotoraLegend
                 }
                 l.progress = Mathf.Min(l.progress, p);
             }
+            int fame = s.AreaFame(j.areaId);
+            if (fame < j.requiredFame)
+            {
+                need.Add(AreaCatalog.Name(j.areaId) + "での評判 " + j.requiredFame + "（いま " + fame + "。依頼をこなすと増える）");
+                float p = (float)fame / Mathf.Max(1, j.requiredFame);
+                if (l.need == 0 || p < l.progress)
+                {
+                    l.needIsTrust = false;
+                    l.needIsFame = true;
+                    l.need = j.requiredFame;
+                    l.now = fame;
+                }
+                l.progress = Mathf.Min(l.progress, p);
+            }
             l.locked = need.Count > 0;
             l.more = need.Count > 1;
             if (!l.locked) return l;
@@ -134,8 +148,14 @@ namespace DekotoraLegend
         /// <summary>動作確認用：一覧の最初の依頼（Garage を通らずに Drive_Town から再生したとき）。</summary>
         public static JobDef First(PlayerState state)
         {
-            List<JobDef> board = Board(state);
-            return board.Count > 0 ? board[0] : null;
+            return Board(state).Find(j => j.kind == JobKind.Delivery);
+        }
+
+        /// <summary>動作確認用：宣伝走行・花吹雪走行の依頼（Garage を通らずに、そのシーンから再生したとき）。アセットが無ければ標準の依頼。</summary>
+        public static JobDef FirstOf(PlayerState state, JobKind kind)
+        {
+            JobDef j = Board(state).Find(x => x.kind == kind);
+            return j ?? JobDefaults.Create().Find(x => x.kind == kind).ToJob();
         }
 
         /// <summary>雨の夜の条件を入れた依頼（報酬が上がり、荷物が崩れやすい）。晴れなら元の依頼をそのまま返す。</summary>

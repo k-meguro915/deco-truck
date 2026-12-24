@@ -4,7 +4,7 @@ using UnityEngine;
 namespace DekotoraLegend
 {
     /// <summary>
-    /// 標準の依頼（町の7件）。エディタでは Resources/Jobs にアセットとして書き出し（JobAssetGenerator）、
+    /// 標準の依頼（町の8件）。エディタでは Resources/Jobs にアセットとして書き出し（JobAssetGenerator）、
     /// 以後はアセットをインスペクターで直す。アセットが無いときだけ、ゲーム中にもここから作る。
     /// </summary>
     public static class JobDefaults
@@ -36,6 +36,19 @@ namespace DekotoraLegend
                 "温泉街の旅館へ、今夜の宴会に出す海鮮を届ける。時間との勝負。",
                 95000, 50000, 2600f, 320f, 0);
             live.requiredTrust = 35;
+            // ---- 評判で開く変わった依頼 ----
+            JobData promo = Make(l, "Town_PromoParade", 7, "商店街の宣伝走行", "promo_banners", Destination.Shotengai,
+                "商店街の大売り出しを、評判のデコトラで宣伝してほしい。道は決まっていない。3分のあいだに人の多い場所を回って、できるだけ大勢に見てもらおう。",
+                50000, 10000, 500f, 180f, 0);
+            promo.kind = JobKind.Promo;
+            promo.viewerGoal = 300;
+            promo.requiredFame = 10;
+            JobData petal = Make(l, "Town_PetalStorm", 8, "デコトラ雑誌の掲載", "photo_gear", Destination.Shotengai,
+                "デコトラ雑誌『月刊 デコトラ街道』の撮影。祭りの終わった川沿いの桜並木を、花びらを舞い上げながら神社の大鳥居まで走ってほしい。道の途中とゴールで、カメラマンが待っている。",
+                60000, 10000, 500f, 180f, 0);
+            petal.kind = JobKind.Petal;
+            petal.viewerGoal = 3000;
+            petal.requiredFame = 20;
             return l;
         }
 
