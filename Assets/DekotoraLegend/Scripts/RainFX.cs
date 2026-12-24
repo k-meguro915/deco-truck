@@ -90,7 +90,7 @@ namespace DekotoraLegend
                 glassMat.SetFloat("_Rain", 0.45f);          // ガラスの雨粒を薄く
                 glassMat.SetFloat("_WiperPeriod", 2.4f);    // 普通の雨なのでワイパーはゆっくり
                 mr.sharedMaterial = glassMat;
-                mf.sharedMesh = WindshieldMesh();
+                mf.sharedMesh = WindshieldMesh(truck.GetComponent<TruckController>() != null && truck.GetComponent<TruckController>().Is4t);
             }
 
             // ---- 雨音（さーっという雑音をくり返す）----
@@ -103,9 +103,9 @@ namespace DekotoraLegend
         }
 
         /// <summary>フロントガラス（make_cabin.py の WS_*）の形の板。外板の傾きに合わせ、ガラスの 3cm 内側。</summary>
-        static Mesh WindshieldMesh()
+        static Mesh WindshieldMesh(bool is4t)
         {
-            const float x = 1.08f, y0 = 2.04f, y1 = 2.96f;
+            float x = is4t ? 0.86f : 1.08f, y0 = is4t ? 1.51f : 2.04f, y1 = is4t ? 2.19f : 2.96f;
             const int ny = 6;
             Vector3[] v = new Vector3[(ny + 1) * 2];
             Vector2[] uv = new Vector2[v.Length];
@@ -113,7 +113,7 @@ namespace DekotoraLegend
             {
                 float t = j / (float)ny;
                 float y = Mathf.Lerp(y0, y1, t);
-                float z = 5.03f - (y - 1.95f) * (0.17f / 1.1f) - 0.032f;
+                float z = is4t ? Mathf.Lerp(3.86f, 3.56f, t) : 5.03f - (y - 1.95f) * (0.17f / 1.1f) - 0.032f;
                 v[j * 2] = new Vector3(-x, y, z);
                 v[j * 2 + 1] = new Vector3(x, y, z);
                 uv[j * 2] = new Vector2(0f, t);
@@ -211,7 +211,7 @@ namespace DekotoraLegend
             }
             if (glassMat != null) glassMat.SetFloat("_RainTime", Time.time);
             // 車内では雨音が少しこもる
-            bool cabin = cam != null && truck != null && (cam.transform.position - truck.transform.TransformPoint(TruckController.CabEye)).sqrMagnitude < 1f;
+            bool cabin = cam != null && truck != null && (cam.transform.position - truck.transform.TransformPoint(truck.GetComponent<TruckController>() != null ? truck.GetComponent<TruckController>().EyePoint : TruckController.CabEye)).sqrMagnitude < 1f;
             rainSrc.volume = Mathf.MoveTowards(rainSrc.volume, cabin ? 0.14f : 0.24f, Time.deltaTime);
         }
 

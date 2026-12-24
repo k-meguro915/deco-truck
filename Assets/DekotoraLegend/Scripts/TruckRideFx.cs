@@ -35,7 +35,7 @@ namespace DekotoraLegend
                 shadowMat.mainTexture = ShadowTexture();
                 shadowMat.renderQueue = 3050;   // 濡れた路面の照り返しの後に描き、照り返しも暗くする
             }
-            GameObject shadow = Prim.Quad("ContactShadow", transform, new Vector3(0f, 0.04f, -0.2f), Quaternion.Euler(90f, 0f, 0f), 3.1f, 11f, shadowMat);
+            GameObject shadow = Prim.Quad("ContactShadow", transform, new Vector3(0f, 0.04f, -0.2f), Quaternion.Euler(90f, 0f, 0f), truck.Is4t ? 2.8f : 3.1f, truck.Is4t ? 9.2f : 11f, shadowMat);
             shadow.layer = layer;
             Renderer sr = shadow.GetComponent<Renderer>();
             sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

@@ -46,8 +46,12 @@ namespace DekotoraLegend
             EnsureBase();
 
             // 塗装：クリアを吹いたような強い艶と、ゆず肌・メタリックの粒のごく細かい凹凸
-            Paint("DT_CabPaint", Cached("cab" + look.cabColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.cabColor], 0.35f, 0.62f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
-            Paint("DT_SidePaint", Cached("side" + look.sideColor, () => { Material m = Prim.MatPaint(LookCatalog.PaintColors[look.sideColor] * 1.1f, 0.6f, 0.7f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.12f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
+            // 車種ごとの色（4t の青）は、色を選んでいない（最初の赤のまま）ときだけ使う
+            TruckTypePart type = truck.TruckType;
+            bool ownCab = type != null && type.ownPaint && look.cabColor == 0, ownSide = type != null && type.ownPaint && look.sideColor == 0;
+            Color cabCol = ownCab ? type.cabPaint : LookCatalog.PaintColors[look.cabColor], sideCol = ownSide ? type.cabPaint : LookCatalog.PaintColors[look.sideColor];
+            Paint("DT_CabPaint", Cached((ownCab ? "cabOwn" : "cab") + look.cabColor, () => { Material m = Prim.MatPaint(cabCol, 0.35f, 0.62f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.1f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
+            Paint("DT_SidePaint", Cached((ownSide ? "sideOwn" : "side") + look.sideColor, () => { Material m = Prim.MatPaint(sideCol * 1.1f, 0.6f, 0.7f, 0.97f); InteriorSurfaces.Apply(m, InteriorSurfaces.Kind.Paint, 0.12f); m.mainTextureScale = new Vector2(2f, 2f); return TruckTextures.Scratched(m); }));
             Material chrome = ChromeMat(look.chrome);
             PaintExcept("DT_Chrome", "SteeringWheel", chrome);
 
@@ -279,20 +283,22 @@ namespace DekotoraLegend
             partsRoot = new GameObject("LookParts").transform;
             partsRoot.SetParent(truck.VisualRoot, false);
             spotGroup = null;
-            Material cab = Cached("cab" + look.cabColor, () => Prim.Mat(LookCatalog.PaintColors[look.cabColor], 0f, 0.5f, 0.88f));
+            bool m4 = truck.Is4t;
+            bool ownCab = truck.TruckType != null && truck.TruckType.ownPaint && look.cabColor == 0;
+            Material cab = Cached((ownCab ? "cabOwn" : "cab") + look.cabColor, () => Prim.Mat(ownCab ? truck.TruckType.cabPaint : LookCatalog.PaintColors[look.cabColor], 0f, 0.5f, 0.88f));
 
             // ---- ヤンキーホーン（屋根の上、行灯の後ろ）----
             HornPart horn = LookPart<HornPart>(PartCategory.Horn);
             int horns = horn != null ? Mathf.Max(1, horn.trumpetCount) : 0;
             if (horns > 0)
             {
-                Prim.Box("HornBase", partsRoot, new Vector3(0f, 3.1f, 4.2f), new Vector3(0.36f * horns, 0.06f, 0.12f), chrome);
+                Prim.Box("HornBase", partsRoot, m4 ? new Vector3(0f, 2.55f, 2.62f) : new Vector3(0f, 3.1f, 4.2f), new Vector3((m4 ? 0.27f : 0.36f) * horns, 0.06f, 0.12f), chrome);
                 for (int i = 0; i < horns; i++)
                 {
-                    float x = (i - (horns - 1) * 0.5f) * 0.36f;
-                    float len = (i % 2 == 0) ? 0.62f : 0.8f;
+                    float x = (i - (horns - 1) * 0.5f) * (m4 ? 0.27f : 0.36f);
+                    float len = ((i % 2 == 0) ? 0.62f : 0.8f) * (m4 ? 0.75f : 1f);
                     GameObject h = MeshObject("Horn", Trumpet(len), chrome);
-                    h.transform.localPosition = new Vector3(x, 3.2f, 4.15f - len * 0.25f);
+                    h.transform.localPosition = m4 ? new Vector3(x, 2.64f, 2.58f - len * 0.25f) : new Vector3(x, 3.2f, 4.15f - len * 0.25f);
                 }
             }
 
@@ -301,17 +307,17 @@ namespace DekotoraLegend
             if (visor != null)
             {
                 Material vm = visor.finish == VisorPart.Finish.BodyColor ? cab : chrome;
-                float depth = visor.depth;
+                float depth = visor.depth * (m4 ? 0.85f : 1f), vw = m4 ? 0.9f : 1f;
                 Quaternion tilt = Quaternion.Euler(9f, 0f, 0f);
-                Vector3 c = new Vector3(0f, 3.0f, 4.95f + depth * 0.5f);
-                Prim.Box("Visor", partsRoot, c, tilt, new Vector3(2.34f, 0.04f, depth), vm);
-                Prim.Box("VisorEdge", partsRoot, c + tilt * new Vector3(0f, 0f, depth * 0.5f), tilt, new Vector3(2.38f, 0.07f, 0.04f), chrome);
+                Vector3 c = m4 ? new Vector3(0f, 2.29f, 3.62f + depth * 0.5f) : new Vector3(0f, 3.0f, 4.95f + depth * 0.5f);
+                Prim.Box("Visor", partsRoot, c, tilt, new Vector3(2.34f * vw, 0.04f, depth), vm);
+                Prim.Box("VisorEdge", partsRoot, c + tilt * new Vector3(0f, 0f, depth * 0.5f), tilt, new Vector3(2.38f * vw, 0.07f, 0.04f), chrome);
                 if (visor.bulbs)
                 {
                     List<Matrix4x4> bulbs = new List<Matrix4x4>();
                     // 電球はバイザーの上側の先端に並べる（下に吊るすと運転席からフロントガラス越しに見えて前が見にくい）
                     for (float x = -1.1f; x <= 1.101f; x += 0.2f)
-                        bulbs.Add(Matrix4x4.TRS(c + tilt * new Vector3(x, 0.075f, depth * 0.5f - 0.05f), Quaternion.identity, Vector3.one * 0.1f));
+                        bulbs.Add(Matrix4x4.TRS(c + tilt * new Vector3(x * vw, 0.075f, depth * 0.5f - 0.05f), Quaternion.identity, Vector3.one * 0.1f));
                     Combined("VisorBulbs", bulbs, bulbAmber);
                 }
             }
@@ -321,14 +327,15 @@ namespace DekotoraLegend
             if (marker != null)
             {
                 List<Matrix4x4> m = new List<Matrix4x4>();
-                float[] ys = marker.rows <= 1 ? new[] { 1.72f } : new[] { 1.72f, 3.72f };
+                float[] ys = m4 ? (marker.rows <= 1 ? new[] { 1.255f } : new[] { 1.255f, 3.25f }) : marker.rows <= 1 ? new[] { 1.72f } : new[] { 1.72f, 3.72f };
+                float zEnd = m4 ? 2.03f : 2.951f, mx = m4 ? 1.135f : 1.29f;
                 float step = Mathf.Max(0.15f, marker.spacing);
                 // 荷台の長さ違い（車種）に合わせて、後ろの端を動かす
-                float zBack = truck.MapZ(-4.85f);
+                float zBack = m4 ? -3.9f : truck.MapZ(-4.85f);
                 foreach (float y in ys)
-                    for (float z = zBack; z <= 2.951f; z += step)
+                    for (float z = zBack; z <= zEnd; z += step)
                         for (int sx = -1; sx <= 1; sx += 2)
-                            m.Add(Matrix4x4.TRS(new Vector3(sx * 1.29f, y, z), Quaternion.identity, Vector3.one * 0.095f));
+                            m.Add(Matrix4x4.TRS(new Vector3(sx * mx, y, z), Quaternion.identity, Vector3.one * 0.095f));
                 Material bm = marker.color == MarkerPart.BulbColor.Red ? bulbRed : marker.color == MarkerPart.BulbColor.Blue ? bulbBlue : bulbAmber;
                 Combined("ExtraMarkers", m, bm);
             }
@@ -340,6 +347,7 @@ namespace DekotoraLegend
                 // 行灯の上に載る飾りなので、行灯（ライト・電飾の部品）が無いときは隠す（Update で切り替え）
                 spotGroup = new GameObject("SpotGroup").transform;
                 spotGroup.SetParent(partsRoot, false);
+                if (m4) { spotGroup.localScale = Vector3.one * 0.72f; spotGroup.localPosition = new Vector3(0f, 0.18f, -0.57f); }   // 4t の行灯の上（y 2.96・z 3.1）へ
                 Prim.Box("SpotBar", spotGroup, new Vector3(0f, 3.86f, 5.1f), new Vector3(2.0f, 0.04f, 0.04f), chrome);
                 Material lens = Prim.Mat(spot.lensColor, spot.lensGlow);
                 int n = Mathf.Max(1, spot.lampCount);
@@ -363,10 +371,18 @@ namespace DekotoraLegend
                             : Cached("flap" + ColorUtility.ToHtmlStringRGB(flap.color), () => Prim.Mat(flap.color, 0f, 0f, 0.5f));
                 for (int sx = -1; sx <= 1; sx += 2)
                 {
-                    Prim.Box("Mudflap", partsRoot, new Vector3(sx * 1.03f, 0.6f, truck.MapZ(-4.452f)), new Vector3(0.64f, 0.72f, 0.02f), fm);
-                    Prim.Box("MudflapEdge", partsRoot, new Vector3(sx * 1.03f, 0.25f, truck.MapZ(-4.46f)), new Vector3(0.66f, 0.05f, 0.025f), chrome);
+                    Prim.Box("Mudflap", partsRoot, m4 ? new Vector3(sx * 0.85f, 0.42f, -2.275f) : new Vector3(sx * 1.03f, 0.6f, truck.MapZ(-4.452f)), m4 ? new Vector3(0.54f, 0.46f, 0.015f) : new Vector3(0.64f, 0.72f, 0.02f), fm);
+                    Prim.Box("MudflapEdge", partsRoot, m4 ? new Vector3(sx * 0.85f, 0.205f, -2.28f) : new Vector3(sx * 1.03f, 0.25f, truck.MapZ(-4.46f)), m4 ? new Vector3(0.55f, 0.045f, 0.025f) : new Vector3(0.66f, 0.05f, 0.025f), chrome);
                 }
             }
+            // 4t のモデルには、グリル・扉の継ぎ目・ちょうつがいが初めから付いている
+            if (!m4) BuildLargeDetails(chrome);
+
+            foreach (Renderer r in partsRoot.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = truck.gameObject.layer;
+        }
+
+        void BuildLargeDetails(Material chrome)
+        {
             // ---- 常時表示の細部：グリル格子・屋根リブ・リア扉の継ぎ目 ----
             // 実車両はFBXなので、仮モデルのグリルではなく見た目パーツ側へ重ねる。
             // 購入パーツ（グリルガード等）と被らない、地味な造形だけに絞る。
@@ -392,8 +408,6 @@ namespace DekotoraLegend
             for (int sx = -1; sx <= 1; sx += 2)
                 foreach (float y in new[] { 1.5f, 2.35f, 3.2f })
                     Prim.Box("RearHinge", partsRoot, new Vector3(sx * 1.18f, y, rearZ), new Vector3(0.09f, 0.16f, 0.04f), chrome);
-
-            foreach (Renderer r in partsRoot.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = truck.gameObject.layer;
         }
 
         /// <summary>見た目（TruckLook）で選んでいる、そのカテゴリのパーツ。</summary>

@@ -106,9 +106,9 @@ namespace DekotoraLegend
 
 		private BoxCollider bodyCollider;
 
-		private readonly WheelCollider[] wheels = new WheelCollider[6];
+		private WheelCollider[] wheels = new WheelCollider[6];   // 4t は 4 輪（Build で作り直す）
 
-		private readonly Transform[] wheelVisuals = new Transform[6];
+		private Transform[] wheelVisuals = new Transform[6];
 
 		private readonly GameObject[] partRoots = new GameObject[4];
 
@@ -123,6 +123,8 @@ namespace DekotoraLegend
 		private Light headL;
 
 		private Light headR;
+
+		private RoadBeam roadBeam;   // 夜に前の路面だけを照らす光
 
 		private GameObject decoLights;
 
@@ -167,7 +169,7 @@ namespace DekotoraLegend
 		private float steer;
 
 		// 直進安定（DriveAssist）。ホイールベースは前輪（z 3.6）と後ろ2軸の真ん中（z -3.05）の間
-		private readonly HeadingHold headingHold = new HeadingHold(6.65f);
+		private HeadingHold headingHold = new HeadingHold(6.65f);
 
 		private Vector3 lastVelocity;
 
@@ -275,7 +277,24 @@ namespace DekotoraLegend
 		public float ExtendM => truckType != null ? truckType.extendM : 0f;
 
 		/// <summary>標準の大型の z を、この車の z に写す（荷台に付く部品を車種に合わせるとき）。</summary>
-		public float MapZ(float z) => TruckTypePart.Map(z, ExtendM);
+		public float MapZ(float z) => Is4t ? MapPoint(new Vector3(0f, 2f, z)).z : TruckTypePart.Map(z, ExtendM);
+
+		/// <summary>4t の車体か（寸法・車輪の数・運転席の位置が大型と違う）。</summary>
+		public bool Is4t => truckType != null && truckType.truckClass == TruckTypePart.TruckClass.Medium4t;
+
+		/// <summary>標準の大型での位置を、この車の位置に写す（後付けの飾り・灯り・煙など）。</summary>
+		public Vector3 MapPoint(Vector3 p) => Is4t ? TruckTypePart.MapPoint4t(p) : new Vector3(p.x, p.y, TruckTypePart.Map(p.z, ExtendM));
+
+		/// <summary>運転手の目の位置（車種ごと）。</summary>
+		public Vector3 EyePoint => Is4t ? CabEye4t : CabEye;
+
+		/// <summary>車庫・ショップで横や後ろから見るときに、カメラをずらす量（大型より長い分）。</summary>
+		public float ShowroomExtend => Is4t ? -1.6f : ExtendM;
+
+		private static readonly Vector3 CabEye4t = new Vector3(0.5f, 1.8f, 2.68f);
+
+		/// <summary>重心の前後の位置（荷物なし）。</summary>
+		private float CenterZ => Is4t ? 0.75f : -0.3f - ExtendM * 0.4f;
 
 		/// <summary>この車が、その車種（null は標準）で組んであるか。</summary>
 		public bool IsType(TruckTypePart type)
@@ -300,6 +319,11 @@ namespace DekotoraLegend
 			GameObject obj = new GameObject("Dekotora");
 			obj.transform.SetParent(parent, worldPositionStays: false);
 			TruckController truckController = obj.AddComponent<TruckController>();
+			if (type != null && type.truckClass != TruckTypePart.TruckClass.Large && Resources.Load<GameObject>(type.modelName) == null)
+			{
+				Debug.LogWarning("[TruckController] 車種のモデル Resources/" + type.modelName + " がありません。標準の大型で組みます（Tools/make_truck4t.py で作れます）。");
+				type = null;
+			}
 			truckController.truckType = type;
 			truckController.Build();
 			DriveAssistDebugKeys.AttachTo(obj);   // F9・F10 で操作アシストを確かめる（エディタ・開発用ビルドだけ）
@@ -316,6 +340,7 @@ namespace DekotoraLegend
 			Body.isKinematic = true;
 			bodyCollider = base.gameObject.AddComponent<BoxCollider>();
 			SetBodyWidth(2.5f);
+			float wheelR = 0.5f;
 			float[,] array = new float[6, 2]
 			{
 				{ -1.05f, 3.6f },
@@ -325,15 +350,24 @@ namespace DekotoraLegend
 				{ -1.05f, MapZ(-3.7f) },
 				{ 1.05f, MapZ(-3.7f) }
 			};
+			if (Is4t)
+			{
+				// 4t：後ろは1軸（ダブルタイヤ）。make_truck4t.py の車軸の位置・タイヤの大きさに合わせる
+				wheelR = 0.415f;
+				array = new float[4, 2] { { -0.915f, 3.02f }, { 0.915f, 3.02f }, { -0.84f, -1.72f }, { 0.84f, -1.72f } };
+				wheels = new WheelCollider[4];
+				wheelVisuals = new Transform[4];
+				headingHold = new HeadingHold(4.74f);
+			}
 			Material mat = Prim.Mat(new Color(0.05f, 0.05f, 0.05f), 0f, 0f, 0.2f);
 			Material mat2 = Prim.Mat(new Color(0.75f, 0.75f, 0.78f), 0f, 0.9f, 0.8f);
-			for (int i = 0; i < 6; i++)
+			for (int i = 0; i < wheels.Length; i++)
 			{
 				GameObject obj = new GameObject("WheelCollider_" + i);
 				obj.transform.SetParent(base.transform, worldPositionStays: false);
-				obj.transform.localPosition = new Vector3(array[i, 0], 0.575f, array[i, 1]);
+				obj.transform.localPosition = new Vector3(array[i, 0], wheelR + 0.075f, array[i, 1]);
 				WheelCollider wheelCollider = obj.AddComponent<WheelCollider>();
-				wheelCollider.radius = 0.5f;
+				wheelCollider.radius = wheelR;
 				wheelCollider.suspensionDistance = 0.25f;
 				wheelCollider.mass = 100f;
 				wheelCollider.forceAppPointDistance = 0.4f;
@@ -345,9 +379,9 @@ namespace DekotoraLegend
 				wheels[i] = wheelCollider;
 				GameObject gameObject = new GameObject("WheelVisual_" + i);
 				gameObject.transform.SetParent(base.transform, worldPositionStays: false);
-				gameObject.transform.localPosition = new Vector3(array[i, 0], 0.5f, array[i, 1]);
+				gameObject.transform.localPosition = new Vector3(array[i, 0], wheelR, array[i, 1]);
 				float num = ((i < 2) ? 0.38f : 0.6f);
-				Prim.Cylinder("Tire", gameObject.transform, Vector3.zero, 1f, num, mat).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+				Prim.Cylinder("Tire", gameObject.transform, Vector3.zero, wheelR * 2f, num, mat).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
 				float num2 = ((array[i, 0] < 0f) ? (-1f) : 1f);
 				Prim.Cylinder("Hub", gameObject.transform, new Vector3(num2 * num * 0.5f, 0f, 0f), 0.55f, 0.04f, mat2).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
 				wheelVisuals[i] = gameObject.transform;
@@ -355,7 +389,7 @@ namespace DekotoraLegend
 			BuildVisual();
 			BuildHeadlights();
 			ApplySuspension();
-			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f - ExtendM * 0.4f);
+			Body.centerOfMass = new Vector3(0f, Is4t ? 0.8f : 0.9f, CenterZ);
 			base.gameObject.AddComponent<TruckRideFx>();   // 接地影・タイヤの回転のぼかし
 		}
 
@@ -493,7 +527,7 @@ namespace DekotoraLegend
 					GameObject obj2 = UnityEngine.Object.Instantiate(transform10.gameObject, wheelVisuals[k], worldPositionStays: false);
 					obj2.name = "WheelModel";
 					bool flag = k % 2 == 0;
-					float num3 = ((k < 2) ? 0f : 0.12f);
+					float num3 = ((k < 2 || Is4t) ? 0f : 0.12f);   // 4t の原型はダブルタイヤの真ん中が原点
 					obj2.transform.localPosition = new Vector3(flag ? num3 : (0f - num3), 0f, 0f);
 					obj2.transform.localRotation = (flag ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity) * transform10.localRotation;
 					obj2.transform.localScale = transform10.localScale;
@@ -1098,12 +1132,13 @@ namespace DekotoraLegend
 					}
 				}
 			}
-			wheelPivot = MakePivot("SteeringPivot", WheelCenter, part);
-			speedPivot = MakePivot("SpeedNeedlePivot", SpeedCenter, part2);
-			tachPivot = MakePivot("TachNeedlePivot", TachCenter, part3);
-			fuelPivot = MakePivot("FuelNeedlePivot", FuelCenter, part4);
-			chandelierPivot = MakePivot("ChandelierPivot", ChandelierPoint, part5);
-			Light light2 = (DomeLight = AddGlow(base.transform, new Vector3(0f, 2.93f, 3.95f), new Color(1f, 0.8f, 0.64f), 3.2f, 2f));
+			bool m4 = Is4t;   // 4t の数字は make_truck4t.py の build_interior と同じ
+			wheelPivot = MakePivot("SteeringPivot", m4 ? new Vector3(0.5f, 1.395f, 3.3f) : WheelCenter, part);
+			speedPivot = MakePivot("SpeedNeedlePivot", m4 ? new Vector3(0.63f, 1.455f, 3.522f) : SpeedCenter, part2);
+			tachPivot = MakePivot("TachNeedlePivot", m4 ? new Vector3(0.37f, 1.455f, 3.522f) : TachCenter, part3);
+			fuelPivot = MakePivot("FuelNeedlePivot", m4 ? new Vector3(0.5f, 1.372f, 3.518f) : FuelCenter, part4);
+			chandelierPivot = MakePivot("ChandelierPivot", m4 ? new Vector3(-0.1f, 2.352f, 3.16f) : ChandelierPoint, part5);
+			Light light2 = (DomeLight = AddGlow(base.transform, m4 ? new Vector3(0f, 2.3f, 2.95f) : new Vector3(0f, 2.93f, 3.95f), new Color(1f, 0.8f, 0.64f), 3.2f, 2f));
 			light2.shadows = LightShadows.Soft;
 			light2.shadowStrength = 0.85f;
 			light2.shadowNearPlane = 0.05f;
@@ -1129,9 +1164,9 @@ namespace DekotoraLegend
 			catch (Exception)
 			{
 			}
-			AddGlow(base.transform, new Vector3(-0.3f, 2.4f, 4.5f), new Color(1f, 0.85f, 0.75f), 1.6f, 0.7f);
-			AddGlow(base.transform, new Vector3(0.1f, 1.35f, 4.1f), new Color(0.7f, 0.3f, 1f), 1.6f, 0.8f);
-			AddGlow(base.transform, new Vector3(0.2f, 2.05f, 3.82f), new Color(0.85f, 0.92f, 1f), 0.7f, 0.6f);
+			AddGlow(base.transform, m4 ? new Vector3(-0.25f, 1.85f, 3.45f) : new Vector3(-0.3f, 2.4f, 4.5f), new Color(1f, 0.85f, 0.75f), 1.6f, 0.7f);
+			AddGlow(base.transform, m4 ? new Vector3(0.1f, 1.15f, 3.35f) : new Vector3(0.1f, 1.35f, 4.1f), new Color(0.7f, 0.3f, 1f), 1.6f, 0.8f);
+			AddGlow(base.transform, m4 ? new Vector3(0.15f, 1.6f, 3.1f) : new Vector3(0.2f, 2.05f, 3.82f), new Color(0.85f, 0.92f, 1f), 0.7f, 0.6f);
 		}
 
 		private Transform MakePivot(string name, Vector3 localCenter, Transform part)
@@ -1214,13 +1249,14 @@ namespace DekotoraLegend
 		{
 			headL = MakeHeadlight("HeadlightL", -0.85f);
 			headR = MakeHeadlight("HeadlightR", 0.85f);
+			roadBeam = RoadBeam.Attach(base.transform, Is4t ? 4.2f : 5.2f);
 		}
 
 		private Light MakeHeadlight(string name, float x)
 		{
 			GameObject obj = new GameObject(name);
 			obj.transform.SetParent(base.transform, worldPositionStays: false);
-			obj.transform.localPosition = new Vector3(x, 1.1f, 5.15f);
+			obj.transform.localPosition = Is4t ? new Vector3(x, 1.165f, 4.12f) : new Vector3(x, 1.1f, 5.15f);
 			obj.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
 			Light obj2 = obj.AddComponent<Light>();
 			obj2.type = LightType.Spot;
@@ -1261,7 +1297,7 @@ namespace DekotoraLegend
 					break;
 				}
 			}
-			Body.centerOfMass = new Vector3(0f, 0.9f, -0.3f + num2);
+			Body.centerOfMass = new Vector3(0f, Is4t ? 0.8f : 0.9f, CenterZ + (Is4t ? num2 * 0.7f : num2));
 			ApplySuspension();
 			Cargo.Load(job, strapped);
 			LightPart lightPart = state.Equipped<LightPart>(PartCategory.DecoLights);
@@ -1277,6 +1313,7 @@ namespace DekotoraLegend
 			// 近い車の後ろが白く飛ばないよう、パーツの明るさは控えめに効かせる
 			headL.intensity = intensity * 0.35f;
 			headR.intensity = intensity * 0.35f;
+			roadBeam.Set(intensity, range);
 			if (decoLights != null)
 			{
 				decoLights.SetActive(flag);
@@ -1337,7 +1374,7 @@ namespace DekotoraLegend
 					GameObject root = new GameObject("ShapeKit_" + PartObjectNames[i] + "_" + want);
 					root.transform.SetParent(visualRoot, worldPositionStays: false);
 					int layer = base.gameObject.layer;
-					BodyShapeKit.Build(want, root.transform, SlotMaterial, MapZ, delegate(Renderer r, string slot)
+					BodyShapeKit.Build(want, root.transform, SlotMaterial, MapZ, Is4t ? (Func<Vector3, Vector3>)TruckTypePart.MapPoint4t : null, delegate(Renderer r, string slot)
 					{
 						r.gameObject.layer = layer;
 						Slots.Add(new MatSlot { renderer = r, index = 0, name = slot, original = r.sharedMaterial });
@@ -1443,6 +1480,12 @@ namespace DekotoraLegend
 
 		private void SetBodyWidth(float width)
 		{
+			if (Is4t)
+			{
+				bodyCollider.center = new Vector3(0f, 1.85f, 0.1f);
+				bodyCollider.size = new Vector3(width, 2.7f, 8.2f);
+				return;
+			}
 			bodyCollider.center = new Vector3(0f, 2.0249999f, -ExtendM * 0.5f);
 			bodyCollider.size = new Vector3(width, 3.1499999f, 10f + ExtendM);
 		}
@@ -1714,6 +1757,8 @@ namespace DekotoraLegend
 				for (int i = 0; i < wheels.Length; i++)
 				{
 					wheels[i].GetWorldPose(out var pos, out var quat);
+					// 停めているあいだ（物理を止めている）はサスペンションが伸びきって、タイヤが床に沈む。走っているときの高さに置く
+					if (Body.isKinematic) pos = transform.TransformPoint(wheels[i].transform.localPosition + Vector3.down * 0.075f);
 					wheelVisuals[i].SetPositionAndRotation(pos, quat);
 				}
 			}

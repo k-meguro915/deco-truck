@@ -228,6 +228,7 @@ namespace DekotoraLegend
                 new Junction(-13.7f, ZW, 9f, true, true, true, true),    // I4
                 new Junction(XB, ZW, 15f, true, true, true, true),       // I5：右折
                 new Junction(XB, Z6, 9f, false, true, true, false),      // I6：商店街の北端（信号なし）
+                new Junction(SideStreets.TownX, Z1, 9f, false, true, true, true),   // I7：高速沿いの下道（SideStreets）が南から入る所（信号なし）
             };
             float[] offsets = { 0f, 21f, 9f, 16f, 23f };
             for (int i = 0; i < js.Length; i++)
@@ -265,7 +266,7 @@ namespace DekotoraLegend
                 new Street(new Vector3(XA, 0f, StartZ), new Vector3(XA, 0f, Z1 - I1.half), true, true, 9f),
                 new Street(new Vector3(XA, 0f, Z1 + I1.half), new Vector3(XA, 0f, ZW - I2.half), true, true, 9f),
                 new Street(new Vector3(XA, 0f, ZW + I2.half), new Vector3(XA, 0f, 2830f), true, true, 9f),
-                new Street(new Vector3(XA - I1.half, 0f, Z1), new Vector3(40f, 0f, Z1), true, true, 0f),
+                new Street(new Vector3(XA - I1.half, 0f, Z1), new Vector3(SideStreets.TownX + 9f, 0f, Z1), true, true, 0f),
                 new Street(new Vector3(XA - I2.half, 0f, ZW), new Vector3(66.3f + I3.half, 0f, ZW), true, true, 0f),
                 new Street(new Vector3(66.3f - I3.half, 0f, ZW), new Vector3(-13.7f + I4.half, 0f, ZW), true, true, 0f),
                 new Street(new Vector3(-13.7f - I4.half, 0f, ZW), new Vector3(XB + I5.half, 0f, ZW), true, true, 0f),
@@ -280,6 +281,9 @@ namespace DekotoraLegend
                 // ご当地の届け先へ：漁港（東）と温泉街（西）。建物はそれぞれの町並みとして別に建てる
                 new Street(new Vector3(XA + I1.half, 0f, Z1), new Vector3(PortEndX, 0f, Z1), false, false, 0f),
                 new Street(new Vector3(-175f, 0f, ZW), new Vector3(OnsenEndX, 0f, ZW), false, false, 0f),
+                // 高速沿いの下道（SideStreets）とのつなぎ
+                new Street(new Vector3(SideStreets.TownX - 9f, 0f, Z1), new Vector3(40f, 0f, Z1), true, true, 0f),
+                new Street(new Vector3(SideStreets.TownX, 0f, SideStreets.TownZ), new Vector3(SideStreets.TownX, 0f, Z1 - 9f), true, true, 0f),
             };
             foreach (Street st in streets)
             {
@@ -302,6 +306,7 @@ namespace DekotoraLegend
             TownStreetDress(root, streets, shopStreet);
             foreach (Junction j in js)
                 NaviMap.AddRoad(new[] { j.c - Vector3.forward * j.half, j.c + Vector3.forward * j.half }, j.half * 2f);
+            Prim.Box("WalkEnd", root, new Vector3(SideStreets.TownX, 0.075f, Z1 + 9f - Walk * 0.5f - 0.5f), new Vector3(18f, 0.15f, Walk + 1f), walk, true);   // I7 の北側
             // I6 の北側と I1 の東側は行き止まり：歩道でふさぐ
             Prim.Box("WalkEnd", root, new Vector3(XB, 0.075f, Z6 + I6.half + Walk * 0.5f), new Vector3(I6.half * 2f + Walk * 2f, 0.15f, Walk), walk, true);
             Prim.Box("WalkEnd", root, new Vector3(XA + I2.half + Walk * 0.5f, 0.075f, ZW), new Vector3(Walk, 0.15f, I2.half * 2f + Walk * 2f), walk, true);

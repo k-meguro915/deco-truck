@@ -94,7 +94,7 @@ namespace DekotoraLegend
             // ---- 煙：損傷が大きいとボンネットのあたりから上がる ----
             GameObject sgo = new GameObject("DamageSmoke");
             sgo.transform.SetParent(truck.VisualRoot != null ? truck.VisualRoot : transform, false);
-            sgo.transform.localPosition = HoodPoint;
+            sgo.transform.localPosition = truck.MapPoint(HoodPoint);
             sgo.transform.localRotation = Quaternion.Euler(-70f, 0f, 0f);
             smoke = sgo.AddComponent<ParticleSystem>();
             smoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

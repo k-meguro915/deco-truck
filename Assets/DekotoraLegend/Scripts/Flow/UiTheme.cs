@@ -157,8 +157,9 @@ namespace DekotoraLegend
             {
                 LayoutElement le = b.GetComponent<LayoutElement>();
                 if (le == null) le = b.gameObject.AddComponent<LayoutElement>();
-                le.minWidth = Mathf.Max(le.minWidth, bt.text.Length * 46f + 40f);
-                le.preferredWidth = le.minWidth;
+                // 文字数から決めると広がりすぎて、となりの文字（パーツの名前など）がつぶれる。実際の文字の幅に合わせる
+                le.minWidth = Mathf.Max(le.minWidth, Mathf.Ceil(bt.preferredWidth) + 36f);
+                le.preferredWidth = Mathf.Max(le.preferredWidth, le.minWidth);
             }
         }
 

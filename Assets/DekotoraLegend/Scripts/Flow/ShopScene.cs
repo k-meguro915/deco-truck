@@ -91,6 +91,8 @@ namespace DekotoraLegend
 
         /// <summary>試着しているカテゴリと、試着の前に付けていたパーツ（無ければ null）。</summary>
         readonly Dictionary<PartCategory, CustomPart> trialBefore = new Dictionary<PartCategory, CustomPart>();
+        /// <summary>試着を始めたときの燃料。タンクの小さい車種を試着すると燃料が減るので、やめたら戻す。</summary>
+        float fuelBeforeTrial = -1f;
 
         void Awake()
         {
@@ -268,15 +270,7 @@ namespace DekotoraLegend
                     + "\n<color=#8ec9ff>買わずに店を出ると元に戻る</color>";
             }
             RefreshStatusBar();
-            TruckController shown = ShowroomUI.RefreshTruck(truck, state);
-            if (shown != truck)
-            {
-                // 車種を替えたので、トラックを作り直した
-                truck = shown;
-                ShowroomUI.Retarget(cam, truck);
-                NightVisuals.AttachTruckProbe(truck.transform);
-                if (env != null) env.truck = truck;
-            }
+            ShowroomUI.RefreshTruck(truck, state);
         }
 
         /// <summary>
@@ -345,6 +339,7 @@ namespace DekotoraLegend
             }
             else
             {
+                if (trialBefore.Count == 0) fuelBeforeTrial = state.fuel;
                 if (!trialBefore.ContainsKey(p.category)) trialBefore[p.category] = state.Equipped(p.category);
                 state.Equip(p);
             }
@@ -368,6 +363,11 @@ namespace DekotoraLegend
             trialBefore.Remove(c);
             if (before != null) state.Equip(before);
             else state.Unequip(c);
+            if (trialBefore.Count == 0 && fuelBeforeTrial >= 0f)
+            {
+                state.fuel = Mathf.Max(state.fuel, Mathf.Min(fuelBeforeTrial, state.TankLiters));
+                fuelBeforeTrial = -1f;
+            }
         }
 
         void EndTrials()

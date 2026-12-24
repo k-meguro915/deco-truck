@@ -111,7 +111,7 @@ namespace DekotoraLegend
             float side = Mathf.Sin(shownYaw * Mathf.Deg2Rad);
             float lean = Mathf.Abs(side);
             float down = Mathf.Clamp01(shownPitch / 50f);
-            Vector3 eye = TruckController.CabEye + CabEyeShift + new Vector3(side * 0.14f, -0.02f * lean - 0.04f * down, 0.1f * lean + 0.08f * down);
+            Vector3 eye = EyeOf(target) + CabEyeShift + new Vector3(side * 0.14f, -0.02f * lean - 0.04f * down, 0.1f * lean + 0.08f * down);
             transform.position = target.TransformPoint(eye);
             transform.rotation = target.rotation * Quaternion.Euler(CabPitch + shownPitch, shownYaw, 0f);
             wantFov = (72f + 6f * speed01 * speed01) * zoom;
@@ -181,6 +181,21 @@ namespace DekotoraLegend
             return noGlass;
         }
 
+        Transform eyeOf;
+        Vector3 eyePoint = TruckController.CabEye;
+
+        /// <summary>運転席の目の位置（車種ごと）。</summary>
+        Vector3 EyeOf(Transform t)
+        {
+            if (eyeOf != t)
+            {
+                eyeOf = t;
+                TruckController tc = t != null ? t.GetComponent<TruckController>() : null;
+                eyePoint = tc != null ? tc.EyePoint : TruckController.CabEye;
+            }
+            return eyePoint;
+        }
+
         void UpdateCabGlass(bool cabin)
         {
             TruckController tc = target != null ? target.GetComponent<TruckController>() : null;
@@ -240,7 +255,8 @@ namespace DekotoraLegend
 
         float FindGlassFront()
         {
-            float front = 4.95f;
+            bool small = target.GetComponent<TruckController>() != null && target.GetComponent<TruckController>().Is4t;
+            float front = small ? 3.6f : 4.95f, yMin = small ? 1.5f : 2.1f, yMax = small ? 2.25f : 3.1f, zMax = small ? 4.1f : 5.6f;
             HashSet<long> glassSlots = new HashSet<long>();
             TruckController tc = target.GetComponent<TruckController>();
             if (tc != null && tc.Slots != null)
@@ -261,7 +277,7 @@ namespace DekotoraLegend
                     {
                         Vector3 p = toT.MultiplyPoint3x4(v[i]);
                         // 運転席の正面のガラスだけ（行灯のガラスなどは見ない）
-                        if (Mathf.Abs(p.x) < 0.6f && p.y > 2.1f && p.y < 3.1f && p.z < 5.6f) front = Mathf.Max(front, p.z);
+                        if (Mathf.Abs(p.x) < 0.6f && p.y > yMin && p.y < yMax && p.z < zMax) front = Mathf.Max(front, p.z);
                     }
                 }
             }
@@ -272,8 +288,10 @@ namespace DekotoraLegend
         {
             if (target == null) return;
             if (glassFront < 0f) glassFront = FindGlassFront();
-            Vector3 eye = TruckController.CabEye + CabEyeShift;
+            Vector3 eye = EyeOf(target) + CabEyeShift;
             float zCut = glassFront - 0.15f, yCut = eye.y;
+            TruckController truck = target.GetComponent<TruckController>();
+            bool small = truck != null && truck.Is4t;
             Matrix4x4 w2t = target.worldToLocalMatrix;
             foreach (MeshFilter mf in target.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -298,10 +316,12 @@ namespace DekotoraLegend
                     }
                     continue;
                 }
+                // 4t のひさしは、両端がガラスの丸みに沿って後ろへ回り込むので、少し後ろまで消す
+                float zPart = small && mf.name.StartsWith("Part_Aero") ? glassFront - 0.45f : zCut;
                 // まず箱の範囲で、かかっていそうかを手早く調べる
                 Bounds b = mr.bounds;
                 Vector3 bmax = w2t.MultiplyPoint3x4(b.center) + new Vector3(b.extents.magnitude, b.extents.magnitude, b.extents.magnitude);
-                if (bmax.z < zCut || bmax.y < yCut) continue;
+                if (bmax.z < zPart || bmax.y < yCut) continue;
                 Matrix4x4 toT = w2t * mf.transform.localToWorldMatrix;
                 Vector3[] v = m.vertices;
                 bool[] occ = new bool[v.Length];      // 前上の範囲の中
@@ -310,7 +330,7 @@ namespace DekotoraLegend
                 for (int i = 0; i < v.Length; i++)
                 {
                     Vector3 p = toT.MultiplyPoint3x4(v[i]);
-                    occ[i] = p.z > zCut && p.y > yCut && Mathf.Abs(p.x) < 1.45f;
+                    occ[i] = p.z > zPart && p.y > yCut && Mathf.Abs(p.x) < 1.45f;
                     high[i] = p.y > yCut;
                     ahead[i] = p.z > glassFront + 0.05f && Mathf.Abs(p.x) < 1.45f;
                 }
@@ -382,7 +402,7 @@ namespace DekotoraLegend
                 {
                     garageExtendOf = target;
                     TruckController tcx = target != null ? target.GetComponent<TruckController>() : null;
-                    garageExtend = tcx != null ? tcx.ExtendM : 0f;
+                    garageExtend = tcx != null ? tcx.ShowroomExtend : 0f;
                 }
                 // 左に設定画面があるので、車は画面の右寄りに見せる（注視点を左へずらす）
                 Vector3 pos, look;
@@ -391,7 +411,9 @@ namespace DekotoraLegend
                 {
                     case GarageView.Side: pos = new Vector3(19.5f + Mathf.Max(0f, garageExtend) * 1.5f, 3.6f, -0.6f - garageExtend * 0.5f); look = new Vector3(0f, 2.2f, -0.6f - garageExtend * 0.5f); break;
                     case GarageView.Rear: pos = new Vector3(-4.5f, 3.4f, -15.5f - garageExtend); look = new Vector3(0f, 2.3f, -4.5f - garageExtend); break;
-                    case GarageView.Interior: pos = new Vector3(-0.1f, 2.72f, 3.45f); look = new Vector3(0.25f, 1.95f, 4.7f); fovG = 82f; break;
+                    case GarageView.Interior:
+                        bool in4t = EyeOf(target) != TruckController.CabEye;
+                        pos = in4t ? new Vector3(-0.12f, 2.1f, 2.5f) : new Vector3(-0.1f, 2.72f, 3.45f); look = in4t ? new Vector3(0.25f, 1.5f, 3.6f) : new Vector3(0.25f, 1.95f, 4.7f); fovG = 82f; break;
                     case GarageView.Top: pos = new Vector3(7.5f, 7.0f, 11.5f); look = new Vector3(0f, 2.8f, 3.0f); break;
                     // 正面：車庫の外の前庭の低い所（膝くらい）から、トラックの顔を斜めに見上げる。上と右に夜空と外の天気が入る
                     default: pos = new Vector3(3.4f, 0.7f, 12.6f); look = new Vector3(0.2f, 2.7f, 3.0f); fovG = 50f; break;

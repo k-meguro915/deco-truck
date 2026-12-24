@@ -389,6 +389,12 @@ namespace DekotoraLegend
                 "DekotoraTruck_Short", -1.5f, -900f, 8, -5);
             TruckType(l, "Truck_Long", "大型ロング", 2, 300000, "荷台が1.8m長く、迫力がある。人気が上がる", "重い。曲がるときに後ろが内側を通るので、狭い道で引っかけやすい",
                 "DekotoraTruck_Long", 1.8f, 1100f, -8, 15);
+            // 4t：Tools/make_truck4t.py で作った別のモデル（後ろ1軸・4輪）
+            TruckTypePart t4 = TruckType(l, "Truck_4t", "4t（中型）", 3, 180000, "全長8.4mで幅も細い。軽くて、とてもよく曲がる。青いキャブに丸目4灯", "荷台が小さく、かっこよさが少し下がる。燃料タンクも小さい",
+                "DekotoraTruck_4t", 0f, -3200f, 14, -4);
+            t4.truckClass = TruckTypePart.TruckClass.Medium4t;
+            t4.ownPaint = true;
+            t4.stats.widthM = -0.25f; t4.stats.tankLiters = -10f;
         }
 
         static T Make<T>(List<CustomPart> list, string id, string displayName, PartCategory c, int price, string merit, string demerit)

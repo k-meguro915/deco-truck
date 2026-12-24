@@ -97,11 +97,25 @@ namespace DekotoraLegend
                 arr[0] = Lamp("BlinkFront", new Vector3(sx * 1.14f, 1.04f, 5.135f), new Vector3(0.12f, 0.16f, 0.03f));
                 arr[1] = Lamp("BlinkSide", new Vector3(sx * 1.262f, 1.32f, 3.55f), new Vector3(0.02f, 0.07f, 0.2f));
                 arr[2] = Lamp("BlinkRear", new Vector3(sx * 0.82f, 0.92f, truck != null ? truck.MapZ(-5.072f) : -5.072f), new Vector3(0.17f, 0.15f, 0.02f));
+                if (truck != null && truck.Is4t)
+                {
+                    // 4t：顔の角ウインカー・ドアの前・後ろの丸い灯の上に重ねる
+                    PlaceLamp(arr[0], new Vector3(sx * 0.9f, 1.415f, 3.938f), new Vector3(0.2f, 0.046f, 0.02f), sx * 22f);
+                    PlaceLamp(arr[1], new Vector3(sx * 1.075f, 1.28f, 3.55f), new Vector3(0.02f, 0.05f, 0.14f), 0f);
+                    PlaceLamp(arr[2], new Vector3(sx * 0.96f, 0.86f, -4.052f), new Vector3(0.085f, 0.085f, 0.014f), 0f);
+                }
             }
             lightL = BlinkLight(-1f);
             lightR = BlinkLight(1f);
             SetLamps(false, false);
             lastYaw = transform.eulerAngles.y;
+        }
+
+        static void PlaceLamp(Renderer r, Vector3 pos, Vector3 size, float yaw)
+        {
+            r.transform.localPosition = pos;
+            r.transform.localScale = size;
+            r.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
         }
 
         Renderer Lamp(string name, Vector3 pos, Vector3 size)
@@ -118,7 +132,7 @@ namespace DekotoraLegend
         {
             GameObject g = new GameObject(sx < 0 ? "BlinkLightL" : "BlinkLightR");
             g.transform.SetParent(transform, false);
-            g.transform.localPosition = new Vector3(sx * 1.25f, 1.1f, 4.6f);
+            g.transform.localPosition = truck != null ? truck.MapPoint(new Vector3(sx * 1.25f, 1.1f, 4.6f)) : new Vector3(sx * 1.25f, 1.1f, 4.6f);
             Light l = g.AddComponent<Light>();
             l.type = LightType.Point;
             l.color = new Color(1f, 0.5f, 0.05f);

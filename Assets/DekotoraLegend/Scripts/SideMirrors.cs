@@ -29,14 +29,22 @@ namespace DekotoraLegend
         Camera leftCam, rightCam;
 
         // ---- キャブ横のミラー本体（運転席から窓越しに見える位置）----
-        const float MirrorX = 1.62f, MirrorY = 2.55f, MirrorZ = 4.80f;
-        const float MirrorW = 0.24f, MirrorH = 0.44f;
+        float MirrorX = 1.62f, MirrorY = 2.55f, MirrorZ = 4.80f;
+        float MirrorW = 0.24f, MirrorH = 0.44f;
+        Vector3 eyePoint = TruckController.CabEye;
 
         public static SideMirrors Create(Transform truck)
         {
             GameObject go = new GameObject("SideMirrors");
             go.transform.SetParent(truck, false);
             SideMirrors m = go.AddComponent<SideMirrors>();
+            TruckController tc = truck.GetComponent<TruckController>();
+            if (tc != null && tc.Is4t)
+            {
+                // 4t：モデルのミラー（make_truck4t.py）のすぐ後ろ
+                m.MirrorX = 1.34f; m.MirrorY = 1.84f; m.MirrorZ = 3.575f; m.MirrorW = 0.17f; m.MirrorH = 0.38f;
+                m.eyePoint = tc.EyePoint;
+            }
             RenderTexture rt;
             m.leftCam = m.MakeCamera("MirrorCamL", -1, out rt);
             m.LeftTexture = rt;
@@ -106,7 +114,7 @@ namespace DekotoraLegend
         void MakeMirrorUnit(int side, RenderTexture rt)
         {
             Vector3 pos = new Vector3(side * MirrorX, MirrorY, MirrorZ);
-            Vector3 toEye = TruckController.CabEye - pos;
+            Vector3 toEye = eyePoint - pos;
             toEye.y = 0f;
             Quaternion rot = Quaternion.LookRotation(-toEye.normalized, Vector3.up);
 

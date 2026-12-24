@@ -55,9 +55,10 @@ namespace DekotoraLegend
 
         /// <summary>形を組む。add(作った物, 材質の名前) で、作った物を1つずつ知らせる。</summary>
         /// <param name="mapZ">標準の大型の z を車種の z に写す（荷台の長さ違い。null ならそのまま）</param>
-        public static void Build(BodyShape shape, Transform root, Func<string, Material> mat, Func<float, float> mapZ, Action<Renderer, string> add)
+        /// <param name="map3">車体の寸法が違う車種（4t）で、大型での位置を写す（null なら mapZ を使う）</param>
+        public static void Build(BodyShape shape, Transform root, Func<string, Material> mat, Func<float, float> mapZ, Func<Vector3, Vector3> map3, Action<Renderer, string> add)
         {
-            Kit k = new Kit(root, mat, add, mapZ);
+            Kit k = new Kit(root, mat, add, mapZ, map3);
             switch (shape)
             {
                 // =========================== エアロ ===========================
@@ -295,13 +296,14 @@ namespace DekotoraLegend
             readonly Func<string, Material> mat;
             readonly Action<Renderer, string> add;
             readonly Func<float, float> mapZ;
+            readonly Func<Vector3, Vector3> map3;
 
-            public Kit(Transform root, Func<string, Material> mat, Action<Renderer, string> add, Func<float, float> mapZ)
+            public Kit(Transform root, Func<string, Material> mat, Action<Renderer, string> add, Func<float, float> mapZ, Func<Vector3, Vector3> map3)
             {
-                this.root = root; this.mat = mat; this.add = add; this.mapZ = mapZ;
+                this.root = root; this.mat = mat; this.add = add; this.mapZ = mapZ; this.map3 = map3;
             }
 
-            Vector3 M(Vector3 p) { if (mapZ != null) p.z = mapZ(p.z); return p; }
+            Vector3 M(Vector3 p) { if (map3 != null) return map3(p); if (mapZ != null) p.z = mapZ(p.z); return p; }
 
             void Done(GameObject go, string slot)
             {
@@ -318,7 +320,20 @@ namespace DekotoraLegend
 
             public void Box(Vector3 p, Quaternion q, Vector3 size, string slot)
             {
-                if (mapZ != null && q == Quaternion.identity && size.z > 0.6f)
+                if (map3 != null)
+                {
+                    if (q == Quaternion.identity)
+                    {
+                        // 長い辺は両端を写して合わせる。薄い板の厚みはそのまま
+                        Vector3 lo = map3(p - size * 0.5f), hi = map3(p + size * 0.5f), d = hi - lo;
+                        p = map3(p);
+                        if (size.x > 0.3f) { size.x = Mathf.Abs(d.x); p.x = (lo.x + hi.x) * 0.5f; }
+                        if (size.y > 0.3f) { size.y = Mathf.Abs(d.y); p.y = (lo.y + hi.y) * 0.5f; }
+                        if (size.z > 0.6f) { size.z = Mathf.Abs(d.z); p.z = (lo.z + hi.z) * 0.5f; }
+                    }
+                    else { p = map3(p); if (size.x > 0.3f) size.x *= 0.9f; }
+                }
+                else if (mapZ != null && q == Quaternion.identity && size.z > 0.6f)
                 {
                     // 前後に長い箱は、両端を写して長さも合わせる（荷台の長さ違いで車輪にかからないように）
                     float z0 = mapZ(p.z - size.z * 0.5f), z1 = mapZ(p.z + size.z * 0.5f);
@@ -339,12 +354,12 @@ namespace DekotoraLegend
 
             public void Cylinder(Vector3 p, float diameter, float height, string slot)
             {
-                Done(Prim.Cylinder("ShapeCyl", root, M(p), diameter, height, mat(slot)), slot);
+                Done(Prim.Cylinder("ShapeCyl", root, M(p), diameter, map3 != null && height > 1f ? height * 0.8f : height, mat(slot)), slot);
             }
 
             public void Cylinder(Vector3 p, Quaternion q, float diameter, float height, string slot)
             {
-                GameObject go = Prim.Cylinder("ShapeCyl", root, M(p), diameter, height, mat(slot));
+                GameObject go = Prim.Cylinder("ShapeCyl", root, M(p), diameter, map3 != null && height > 1f ? height * 0.8f : height, mat(slot));
                 go.transform.localRotation = q;
                 Done(go, slot);
             }

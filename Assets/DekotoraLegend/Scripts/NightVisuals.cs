@@ -15,6 +15,7 @@ namespace DekotoraLegend
     {
         public const int TruckLayer = 9;     // トラック（反射プローブには写さない）
         public const int RoadLayer = 10;     // 路面（路面の反射には写さない）
+        public const uint RoadLightMask = 1u << 1;   // 路面だけを照らす光（RoadBeam）の対象にする印
         public const int WetLayer = 11;      // 濡れた路面の重ね描き（ミラーや反射用カメラには写さない）
 
         static readonly Color Night = new Color(0.035f, 0.04f, 0.085f);
@@ -84,6 +85,7 @@ namespace DekotoraLegend
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null) continue;
                 r.gameObject.layer = RoadLayer;
+                r.renderingLayerMask |= RoadLightMask;
                 GameObject o = new GameObject("Wet");
                 o.transform.SetParent(r.transform, false);
                 o.layer = WetLayer;
@@ -289,6 +291,7 @@ namespace DekotoraLegend
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null) continue;
                 r.gameObject.layer = RoadLayer;
+                r.renderingLayerMask |= RoadLightMask;
                 GameObject o = new GameObject("Wet");
                 o.transform.SetParent(r.transform, false);
                 o.layer = WetLayer;

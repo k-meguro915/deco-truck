@@ -164,6 +164,7 @@ namespace DekotoraLegend
 
             BuildTimer bt = new BuildTimer("町のコース（CourseBuilder）");
             BuildPaths();
+            SideStreets.Plan(mainPath);
             bt.Mark("道筋の計算");
             gantryS.Clear();
             signSpots.Clear();
@@ -430,6 +431,8 @@ namespace DekotoraLegend
             bt.Mark("ナビの道");
             TownBuilder.Result town = TownBuilder.Build(root, info, steel);
             bt.Mark("下道の町（TownBuilder）");
+            SideStreets.Build(root, info, town.roadMaterial, town.plainMaterial);
+            bt.Mark("高速沿いの下道（SideStreets）");
             RoadMaterials = new[] { mainRoad, rampRoad, town.roadMaterial, town.plainMaterial };
 
             // ---- 高速の部分の道筋（届け先によらず同じ）----
@@ -811,8 +814,21 @@ namespace DekotoraLegend
                 bool nearEntry = z > -100f && z < 540f;
                 bool nearExit = z > 1980f && z < 2760f;
 
+                bool lined = SideStreets.Covers(s);   // 高速沿いの下道（SideStreets）に正面をそろえる区間
+
                 for (int row = 0; row < 3; row++)
                 {
+                    if (lined)
+                    {
+                        Vector3 shift = tan * (Mathf.Sin(s * 0.37f + row * 2.1f) * 4f);
+                        for (int side = 1; side >= -1; side -= 2)
+                        {
+                            float off = (float)rng.NextDouble() * 1.5f;
+                            if (side < 0 && z > 2470f) continue;   // 出口の先は下道の町並み（TownBuilder）
+                            PlaceBuilding(city, rng, pal, pos + shift * side + right * (SideStreets.FrontLat(z, side, row) + side * off), yaw, row, -side, true);
+                        }
+                        continue;
+                    }
                     // 配置の規則性を崩す前後のずらし（乱数の並びは変えない）
                     Vector3 jitter = tan * (Mathf.Sin(s * 0.37f + row * 2.1f) * 4f);
                     // 右側（対向車線の向こう）
@@ -829,17 +845,24 @@ namespace DekotoraLegend
         }
 
         /// <summary>roadSide：建物から見て道路がある側（+1 = 建物の +X 側、-1 = -X 側）。</summary>
-        static void PlaceBuilding(Transform city, System.Random rng, BuildingGen.Palette pal, Vector3 where, float yaw, int row, int roadSide)
+        static void PlaceBuilding(Transform city, System.Random rng, BuildingGen.Palette pal, Vector3 where, float yaw, int row, int roadSide, bool whereIsFront = false)
         {
             float w = 14f + (float)rng.NextDouble() * 12f;
             float d = 14f + (float)rng.NextDouble() * 12f;
             float hgt = 14f + (float)rng.NextDouble() * 26f;
             if (rng.NextDouble() < 0.22) hgt += 30f + (float)rng.NextDouble() * 50f;   // ときどき高層ビル
             hgt += row * 8f;
+            if (whereIsFront)
+            {
+                // where は道に面した正面の中央。奥行きを街区に収めて、敷地の中心へずらす
+                w = 17f + (w - 14f) / 12f * 7f;
+                where -= Quaternion.Euler(0f, yaw, 0f) * Vector3.right * (roadSide * w * 0.5f);
+            }
             // 漁港（高架の東、I1 の先）には建てない。乱数の並びは変えないよう、決めてから捨てる
             if (where.x > 186f && where.z > 2525f && where.z < 2735f) return;
             Vector3 basePos = new Vector3(where.x, -0.4f, where.z);
             float by = yaw + (float)(rng.NextDouble() - 0.5) * 8f;
+            if (whereIsFront && SideStreets.HitsStreet(basePos, by, w, d)) return;   // 横道の通る所は空ける
             // 高速（本線・入口・出口）にかかる所には建てない（高架を建物が突き抜けないように）
             if (HitsHighway(basePos, by, w, d))
             {
