@@ -165,8 +165,18 @@ namespace DekotoraLegend
             }
         }
 
+        ShowroomLayout.Refs layout = new ShowroomLayout.Refs();
+
         void Start()
         {
+            if (compareText != null && prepPanel != null) layout = ShowroomLayout.Apply(prepPanel.transform.parent, false);
+            if (areaMap != null)
+            {
+                // 選んでいる県も、ボタンの ON と同じ金色に
+                areaMap.onLine = UiTheme.Gold;
+                areaMap.onFill = new Color(UiTheme.Gold.r, UiTheme.Gold.g, UiTheme.Gold.b, 0.3f);
+            }
+            if (hubPanel != null) ShowroomLayout.Hub(hubPanel.transform as RectTransform);
             if (hubPanel == null && jobsPanel == null)
             {
                 Debug.LogWarning("[GarageScene] 車庫の UI がありません。「シーンツール → 車庫 → UI を作る」で作ってください。");
@@ -256,6 +266,7 @@ namespace DekotoraLegend
                 case Step.Loading: RefreshLoading(); panel = loadingPanel; break;
             }
             RefreshStatusBar();
+            UiTheme.ApplyAll();   // 今できた行やボタンも、すぐ同じ見た目にする
             ShowroomUI.SelectFirst(panel);
             if (s == Step.Jobs) SelectPickedRow();   // エリアのタブより先に、選んでいる依頼の行へ
         }
@@ -276,7 +287,8 @@ namespace DekotoraLegend
             if (on)
             {
                 view.enabled = true;
-                cam.garagePitch = cameraPitch;
+                cam.garagePitch = cameraPitch + 2.5f;
+                cam.garageWide = ShowroomLayout.CameraWide;
                 view.SetView(GarageView.Side);
             }
             else
@@ -284,6 +296,7 @@ namespace DekotoraLegend
                 view.SetView(GarageView.Front);   // 回した分・寄った分も戻る
                 view.enabled = false;
                 cam.garagePitch = 0f;
+                cam.garageWide = 0f;
             }
         }
 
@@ -614,6 +627,7 @@ namespace DekotoraLegend
                 foreach (CustomPart p in list)
                 {
                     PartItemView v = Instantiate(partItemPrefab, partList);
+                    if (compareText != null) ShowroomLayout.Row(v);
                     ShowroomUI.FillPartRow(v, p);
                     if (v.subButton != null) v.subButton.gameObject.SetActive(false);
                     CustomPart part = p;
@@ -625,7 +639,9 @@ namespace DekotoraLegend
             Text hint = Instantiate(sectionLabelPrefab, partList);
             hint.text = (any ? "" : "<color=#c8c8c8>このカテゴリのパーツは、まだ持っていない。</color>\n")
                 + "<color=#ffe08a>新しいパーツは、ハブの「パーツショップ」で買える（試着もできる）。</color>";
-            hint.fontSize = Mathf.Max(18, hint.fontSize - 6);
+            hint.fontSize = 20;
+            hint.fontStyle = FontStyle.Normal;
+            UiTheme.ApplyTo(hint.gameObject);
             RefreshPartItems();
         }
 
@@ -640,9 +656,12 @@ namespace DekotoraLegend
                 ShowroomUI.SetButton(kv.Key.actionButton, on ? "外す" : "装着する", true);
                 if (compareText == null) continue;   // 前の版の配置：メリット・デメリットは全部の行に出す
                 bool isFocused = kv.Key == focused;
-                bool hasMerit = !string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit);
-                kv.Key.meritText.gameObject.SetActive(isFocused && hasMerit);
-                if (kv.Key.highlight != null) kv.Key.highlight.enabled = isFocused;
+                string tag = on ? "装着中" : "所有";
+                kv.Key.nameText.text = p.displayName;
+                kv.Key.effectText.text = (isFocused ? "<b>" + tag + "</b>　" : "<color=" + (on ? "#7FE0A0" : "#FFD166") + ">" + tag + "</color>　")
+                    + ShowroomLayout.ShortEffect(p);
+                kv.Key.meritText.gameObject.SetActive(false);   // メリット・デメリットは右下に出す
+                ShowroomLayout.RowFocus(kv.Key, isFocused);
             }
         }
 
@@ -692,7 +711,8 @@ namespace DekotoraLegend
                 ? ShowroomUI.StatsWith(state, new Dictionary<PartCategory, CustomPart> { { f.category, f } }, cargoKg)
                 : now;
             ShowroomUI.ShowStatsCompare(statRows, state, now, after);
-            compareText.text = preview ? "ステータス　今の装備 → <color=#8ec9ff>「" + f.displayName + "」を付けると</color>" : "ステータス　今の装備";
+            compareText.text = preview ? "<color=#FFD166>「" + f.displayName + "」を付けると</color>" : "今の装備";
+            if (layout.detail != null) layout.detail.text = ShowroomLayout.Merit(f);
         }
 
         void RefreshPrep()
@@ -703,6 +723,8 @@ namespace DekotoraLegend
             loadText.text = (pending != null ? "荷物 " + (cargoKg / 1000f).ToString("F1") + " t 込み" : "荷物なし") + "　人気 " + state.Popularity
                 + "　保安コスト " + FlowUI.Yen(state.SafetyCost) + " / 件";
             sizeText.text = ShowroomUI.SizeLine(state);
+            if (layout.head != null)
+                layout.head.text = "カスタマイズ　　<size=24><color=#D3DBF2>所持金</color></size> <size=32>" + FlowUI.Yen(state.money) + "</size>";
 
             int repairCost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
             ShowroomUI.SetButton(repairButton, "修理する（損傷 " + state.damage.ToString("F0") + "% → 0%　" + FlowUI.Yen(repairCost) + "）",
@@ -717,6 +739,14 @@ namespace DekotoraLegend
         /// <summary>「仮眠と食事」のボタン（ハブにある。前の版ではカスタマイズの整備・補給）。</summary>
         void RefreshRestButton()
         {
+            if (restButton != null && hubPanel != null && restButton.transform.parent == hubPanel.transform)
+            {
+                ShowroomUI.SetButton(restButton, "仮眠と食事", state.fatigue > 1f);
+                UiButtonSkin.Of(restButton).SetIcon("rest", state.fatigue > 1f
+                    ? "疲労 " + state.fatigue.ToString("F0") + "% → 0%　" + FlowUI.Yen(Tuning.RestPrice)
+                    : "疲れていない（" + FlowUI.Yen(Tuning.RestPrice) + "）");
+                return;
+            }
             ShowroomUI.SetButton(restButton, "仮眠と食事（疲労 " + state.fatigue.ToString("F0") + "% → 0%　" + FlowUI.Yen(Tuning.RestPrice) + "）",
                 state.fatigue > 1f);
         }

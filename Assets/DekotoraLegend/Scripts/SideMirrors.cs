@@ -125,7 +125,7 @@ namespace DekotoraLegend
             unit.localPosition = pos;
             unit.localRotation = rot;
             Prim.Box("Housing", unit, new Vector3(0f, 0f, 0.045f), new Vector3(MirrorW + 0.04f, MirrorH + 0.04f, 0.08f), housing);
-            Prim.Box("Frame", unit, new Vector3(0f, 0f, 0.004f), new Vector3(MirrorW + 0.02f, MirrorH + 0.02f, 0.006f), dark);
+            Prim.Box("Frame", unit, new Vector3(0f, 0f, 0.007f), new Vector3(MirrorW + 0.02f, MirrorH + 0.02f, 0.006f), dark);
             // 取り付けの腕（キャブの方へ）
             Prim.Box("Arm", unit, new Vector3(-side * 0.16f, 0.12f, 0.05f), new Vector3(0.3f, 0.025f, 0.025f), housing);
             Prim.Box("Arm", unit, new Vector3(-side * 0.16f, -0.12f, 0.05f), new Vector3(0.3f, 0.025f, 0.025f), housing);

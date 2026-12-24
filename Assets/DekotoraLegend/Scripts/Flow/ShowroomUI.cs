@@ -140,11 +140,14 @@ namespace DekotoraLegend
             {
                 if (rows[i] == null) continue;
                 float b = StatNumber(before, i), a = StatNumber(after, i);
-                string label = StatShort(before, state, i);
+                // 付けたあとの値と、増える・減る量を1行で出す
+                string label = StatShort(after, state, i);
                 if (Mathf.Abs(a - b) > 0.005f)
                 {
                     bool better = i == 2 ? a < b : a > b;   // 重量だけは軽い方が良い
-                    label += "\n→ <color=" + (better ? "#66ff99" : "#ff8866") + ">" + StatShort(after, state, i) + "</color>";
+                    float d = a - b;
+                    label += " <color=" + (better ? "#7FE0A0" : "#FF9B8A") + ">" + (d > 0f ? "+" : "-")
+                        + Mathf.Abs(d).ToString(i == 2 ? "F2" : "F0") + "</color>";
                 }
                 rows[i].Set(StatBar(after, i), label);
             }
@@ -182,11 +185,11 @@ namespace DekotoraLegend
             switch (i)
             {
                 case 0: return st.topSpeedKmh.ToString("F0") + " km/h";
-                case 1: return st.handling + " / 100";
+                case 1: return st.handling.ToString();
                 case 2: return (st.massKg / 1000f).ToString("F2") + " t";
                 case 3: return st.looks.ToString();
-                case 4: return "タンク " + st.tankLiters.ToString("F0") + " L";
-                default: return st.efficiency + " / 100";
+                case 4: return st.tankLiters.ToString("F0") + " L";
+                default: return st.efficiency.ToString();
             }
         }
 
@@ -220,11 +223,12 @@ namespace DekotoraLegend
         public static void FillPartRow(PartItemView v, CustomPart p)
         {
             string fx = p.EffectText;
-            v.effectText.gameObject.SetActive(fx.Length > 0);
+            v.effectText.gameObject.SetActive(true);
             v.effectText.text = fx;
             bool hasMerit = !string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit);
             v.meritText.gameObject.SetActive(hasMerit);
             v.meritText.text = "▲ " + p.merit + "\n<color=#ff8866>▼ " + p.demerit + "</color>";
+            UiTheme.ApplyTo(v.gameObject);
         }
 
         // =====================================================================
@@ -250,9 +254,7 @@ namespace DekotoraLegend
             Text t = b.GetComponentInChildren<Text>(true);
             if (t == null) return;
             t.text = label;
-            Color c = t.color;
-            c.a = interactable ? 1f : 0.4f;
-            t.color = c;
+            // 押せないときの色は UiButtonSkin が付ける
         }
 
         /// <summary>ゲームパッド・キーボードで選べるように、パネルの最初の押せるものを選ぶ。</summary>

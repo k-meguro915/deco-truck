@@ -50,57 +50,132 @@ namespace DekotoraLegend
 
         void Awake() { Restyle(); }
 
-        /// <summary>表紙絵を背景に敷き、見出し・バー・ヒントを表紙の配色に合わせる。</summary>
+        Text detailText;
+
+        /// <summary>
+        /// 上に表紙の絵をそのまま見せ、下の帯に行き先・荷物・進み具合・ヒントをまとめる。
+        /// プレハブの部品（見出し・ヒント・バー・%）はそのまま使い、置き場所だけを決める。
+        /// </summary>
         void Restyle()
         {
             if (styled) return;
             styled = true;
-            // 元の背景パネルを隠して表紙を見せる
-            Canvas c0 = GetComponentInParent<Canvas>();
-            Transform r0 = c0 != null ? c0.transform : transform;
-            foreach (UnityEngine.UI.Image im in r0.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+            if (GetComponent<UiKeep>() == null) gameObject.AddComponent<UiKeep>();
+            RectTransform root = (RectTransform)transform;
+            foreach (string n in new[] { "AccentLineTop", "Spinner", "LoadingText" })
             {
-                if (im == null) continue;
-                RectTransform irt = im.transform as RectTransform;
-                if (irt != null && irt.rect.width > 1200f && irt.rect.height > 600f)
-                    im.gameObject.SetActive(false);
+                Transform t = root.Find(n);
+                if (t != null) t.gameObject.SetActive(false);
             }
-            Canvas canvas = GetComponentInParent<Canvas>();
-            Transform root = canvas != null ? canvas.transform : transform;
+            Transform bg = root.Find("Background");
+            UnityEngine.UI.Image bgImage = bg != null ? bg.GetComponent<UnityEngine.UI.Image>() : null;
+            if (bgImage != null) { bgImage.sprite = null; bgImage.color = UiTheme.Back; }
+
+            // 表紙の絵（縦横の比は変えず、画面いっぱいに広げる。下が帯に隠れる分、少し上へ）
             Texture2D tex = Resources.Load<Texture2D>("Title/title_cover");
-            if (tex != null && root.Find("LoadingCover") == null)
+            if (tex != null)
             {
-                GameObject go = new GameObject("LoadingCover", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
-                RectTransform rt = go.GetComponent<RectTransform>();
-                rt.SetParent(root, false);
-                rt.anchorMin = Vector2.zero;
-                rt.anchorMax = Vector2.one;
-                rt.offsetMin = Vector2.zero;
-                rt.offsetMax = Vector2.zero;
-                UnityEngine.UI.RawImage img = go.GetComponent<UnityEngine.UI.RawImage>();
+                RectTransform area = Child("CoverArea", root);
+                Place(area, Vector2.zero, Vector2.one, new Vector2(0f, StripHeight * 0.3f), new Vector2(0f, StripHeight * 0.3f));
+                RectTransform rt = Child("LoadingCover", area);
+                UnityEngine.UI.RawImage img = rt.gameObject.AddComponent<UnityEngine.UI.RawImage>();
                 img.texture = tex;
-                img.color = new Color(0.55f, 0.55f, 0.62f, 1f);   // 文字が読めるよう少し暗く
                 img.raycastTarget = false;
-                go.transform.SetAsFirstSibling();
+                UnityEngine.UI.AspectRatioFitter fit = rt.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+                fit.aspectRatio = (float)tex.width / tex.height;
+                fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
+                area.SetSiblingIndex(bg != null ? bg.GetSiblingIndex() + 1 : 0);
             }
-            if (headingText != null) { headingText.color = new Color(1f, 0.82f, 0.45f); headingText.fontStyle = FontStyle.Bold; }
-            if (tipText != null) tipText.color = Color.white;
-            if (loadingText != null) loadingText.color = Color.white;
-            if (percentText != null) { percentText.color = new Color(1f, 0.82f, 0.45f); percentText.fontStyle = FontStyle.Bold; }
+
+            // 下の帯
+            RectTransform strip = Child("Strip", root);
+            Place(strip, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, StripHeight));
+            strip.gameObject.AddComponent<UnityEngine.UI.Image>().color = UiTheme.Back;
+            RectTransform line = Child("Line", strip);
+            Place(line, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -4f), Vector2.zero);
+            line.gameObject.AddComponent<UnityEngine.UI.Image>().color = UiTheme.GoldLine;
+
+            if (headingText != null)
+            {
+                foreach (UnityEngine.UI.Shadow sh in headingText.GetComponents<UnityEngine.UI.Shadow>()) sh.enabled = false;
+                Put(headingText, strip, 68, UiTheme.Gold, TextAnchor.LowerLeft, true);
+                Place(headingText.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(96f, -116f), new Vector2(-300f, -28f));
+                detailText = Instantiate(headingText, strip);
+                detailText.name = "DetailText";
+                Put(detailText, strip, 28, Color.white, TextAnchor.LowerLeft, true);
+            }
+            if (percentText != null)
+            {
+                Put(percentText, strip, 48, UiTheme.Gold, TextAnchor.LowerRight, true);
+                Place(percentText.rectTransform, Vector2.one, Vector2.one, new Vector2(-296f, -116f), new Vector2(-96f, -28f));
+            }
             if (progressFill != null)
             {
-                UnityEngine.UI.Image fill = progressFill.GetComponent<UnityEngine.UI.Image>();
-                if (fill != null) fill.color = new Color(0.92f, 0.3f, 0.16f, 1f);
+                RectTransform bar = (RectTransform)progressFill.parent;
+                bar.SetParent(strip, false);
+                Place(bar, new Vector2(0f, 1f), Vector2.one, new Vector2(96f, -156f), new Vector2(-96f, -136f));
+                UnityEngine.UI.Image back = bar.GetComponent<UnityEngine.UI.Image>(), fill = progressFill.GetComponent<UnityEngine.UI.Image>();
+                if (back != null) { back.sprite = null; back.color = new Color32(0x26, 0x34, 0x5F, 0xFF); }
+                if (fill != null) { fill.sprite = null; fill.color = UiTheme.Gold; }
             }
+            if (tipText != null)
+            {
+                Transform panel = tipText.transform.parent;
+                Put(tipText, strip, 30, Color.white, TextAnchor.UpperLeft, false);
+                tipText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                Place(tipText.rectTransform, Vector2.zero, Vector2.one, new Vector2(96f, 20f), new Vector2(-96f, -184f));
+                if (panel != null && panel != transform) panel.gameObject.SetActive(false);
+            }
+            UiTheme.ApplyTo(gameObject);
+        }
+
+        const float StripHeight = 300f;
+
+        RectTransform Child(string name, Transform parent)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform));
+            go.layer = gameObject.layer;
+            go.transform.SetParent(parent, false);
+            return (RectTransform)go.transform;
+        }
+
+        static void Place(RectTransform rt, Vector2 min, Vector2 max, Vector2 offMin, Vector2 offMax)
+        {
+            rt.anchorMin = min;
+            rt.anchorMax = max;
+            rt.offsetMin = offMin;
+            rt.offsetMax = offMax;
+        }
+
+        static void Put(Text t, Transform parent, int size, Color color, TextAnchor align, bool strong)
+        {
+            t.transform.SetParent(parent, false);
+            t.fontSize = size;
+            t.color = color;
+            t.alignment = align;
+            t.fontStyle = strong ? FontStyle.Bold : FontStyle.Normal;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+        }
+
+        /// <summary>荷物・納期・報酬を、見出しのすぐ右に置く。</summary>
+        void ShowDetail(string detail)
+        {
+            if (detailText == null || headingText == null) return;
+            detailText.text = detail;
+            detailText.gameObject.SetActive(!string.IsNullOrEmpty(detail));
+            float x = 96f + headingText.preferredWidth + 40f;
+            Place(detailText.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(x, -110f), new Vector2(x + 700f, -40f));
         }
         float dotsAt;
         int dots;
 
         /// <summary>ロード画面を出す（フェードイン）。</summary>
-        public IEnumerator Show(string heading)
+        public IEnumerator Show(string heading, string detail = "")
         {
             Restyle();
             if (headingText != null) headingText.text = heading;
+            ShowDetail(detail);
             if (tipText != null && tips != null && tips.Length > 0)
             {
                 int i = Random.Range(0, tips.Length);

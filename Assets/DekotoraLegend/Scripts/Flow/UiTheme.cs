@@ -7,16 +7,17 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// 全画面共通の UI テーマ。シーンが開くたび（と、後から作られた UI のため定期的に）
-    /// ボタン・パネル・文字の色を、夜街道の配色（濃紺・赤・金）にそろえる。
+    /// ボタン・パネル・文字の色を、夜街道の配色（紺・金・赤）にそろえる。ボタンは UiButtonSkin。
     /// 配置は変えない。タイトル表紙（TitleCover）には触らない。
     /// </summary>
     public class UiTheme : MonoBehaviour
     {
-        public static readonly Color Navy = new Color(0.07f, 0.09f, 0.16f, 0.94f);
-        public static readonly Color NavyHover = new Color(0.45f, 0.08f, 0.1f, 1f);
-        public static readonly Color Red = new Color(0.92f, 0.22f, 0.2f, 1f);
-        public static readonly Color Gold = new Color(1f, 0.82f, 0.45f, 1f);
-        public static readonly Color Panel = new Color(0.04f, 0.06f, 0.11f, 0.88f);
+        public static readonly Color Gold = new Color32(0xFF, 0xD1, 0x66, 0xFF);       // 選択中・見出し・金額
+        public static readonly Color GoldLine = new Color32(0xB5, 0x8A, 0x3A, 0xFF);   // 帯の線
+        public static readonly Color Ink = new Color32(0x0A, 0x10, 0x22, 0xFF);        // 金の上の文字
+        public static readonly Color Back = new Color32(0x0A, 0x10, 0x22, 0xFF);       // 一覧の地
+        public static readonly Color PanelNavy = new Color32(0x12, 0x1B, 0x38, 0xFF);  // 帯・パネル
+        static readonly Color PanelSoft = new Color(0.071f, 0.106f, 0.22f, 0.985f);
 
         float nextScan;
 
@@ -62,151 +63,168 @@ namespace DekotoraLegend
             }
         }
 
-        static void ApplyAll()
+        public static void ApplyAll()
         {
-            // ヘッダー帯は画面見出しと重なるため出さない
             foreach (Button b in FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 StyleButton(b);
+            foreach (Toggle t in FindObjectsByType<Toggle>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                StyleToggle(t);
+            foreach (Slider s in FindObjectsByType<Slider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                StyleSlider(s);
             foreach (Image img in FindObjectsByType<Image>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 StylePanel(img);
             foreach (Text t in FindObjectsByType<Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 StyleText(t);
         }
 
-        /// <summary>車庫・ショップの上に、ロゴ入りの帯を出す（表紙と世界観をそろえる）。</summary>
-        static void BuildHeader()
+        /// <summary>作ったばかりの部品に、次の見回りを待たずに見た目を付ける（一瞬だけ前の見た目で出るのを防ぐ）。</summary>
+        public static void ApplyTo(GameObject root)
         {
-            string scene = SceneManager.GetActiveScene().name;
-            if (scene != GameScenes.Garage && scene != GameScenes.Shop) return;
-            Canvas canvas = FindAnyObjectByType<Canvas>();
-            if (canvas == null || canvas.transform.Find("UiHeader") != null) return;
-            GameObject bar = new GameObject("UiHeader", typeof(RectTransform), typeof(Image));
-            RectTransform rt = bar.GetComponent<RectTransform>();
-            rt.SetParent(canvas.transform, false);
-            rt.anchorMin = new Vector2(0f, 1f);
-            rt.anchorMax = new Vector2(1f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(0f, 88f);
-            Image img = bar.GetComponent<Image>();
-            img.color = new Color(0.03f, 0.04f, 0.09f, 0.88f);
-            img.raycastTarget = false;
-            Texture2D tex = Resources.Load<Texture2D>("Title/title_logo");
-            if (tex != null)
-            {
-                GameObject logo = new GameObject("Logo", typeof(RectTransform), typeof(RawImage));
-                RectTransform lr = logo.GetComponent<RectTransform>();
-                lr.SetParent(rt, false);
-                lr.anchorMin = lr.anchorMax = new Vector2(0f, 0.5f);
-                lr.pivot = new Vector2(0f, 0.5f);
-                lr.anchoredPosition = new Vector2(24f, 0f);
-                lr.sizeDelta = new Vector2(220f, 220f * tex.height / tex.width);
-                RawImage ri = logo.GetComponent<RawImage>();
-                ri.texture = tex;
-                ri.raycastTarget = false;
-            }
-            GameObject line = new GameObject("GoldLine", typeof(RectTransform), typeof(Image));
-            RectTransform lrt = line.GetComponent<RectTransform>();
-            lrt.SetParent(rt, false);
-            lrt.anchorMin = new Vector2(0f, 0f);
-            lrt.anchorMax = new Vector2(1f, 0f);
-            lrt.pivot = new Vector2(0.5f, 0f);
-            lrt.anchoredPosition = Vector2.zero;
-            lrt.sizeDelta = new Vector2(0f, 3f);
-            Image li = line.GetComponent<Image>();
-            li.color = Gold;
-            li.raycastTarget = false;
-            bar.transform.SetAsLastSibling();
+            if (root == null) return;
+            foreach (Button b in root.GetComponentsInChildren<Button>(true)) StyleButton(b);
+            foreach (Toggle t in root.GetComponentsInChildren<Toggle>(true)) StyleToggle(t);
+            foreach (Image img in root.GetComponentsInChildren<Image>(true)) StylePanel(img);
+            foreach (Text t in root.GetComponentsInChildren<Text>(true)) StyleText(t);
         }
 
         static void StyleButton(Button b)
         {
-            if (b == null) return;
-            ColorBlock colors = b.colors;
-            colors.normalColor = Color.white;
-            colors.highlightedColor = new Color(1.25f, 0.72f, 0.72f, 1f);
-            colors.selectedColor = new Color(1.25f, 0.72f, 0.72f, 1f);
-            colors.pressedColor = new Color(1.4f, 0.5f, 0.5f, 1f);
-            colors.disabledColor = new Color(0.45f, 0.47f, 0.55f, 0.7f);
-            colors.fadeDuration = 0.08f;
-            b.colors = colors;
-
-            // 文字：大きさをそろえ、太字＋影で読みやすく
-            Text bt = b.GetComponentInChildren<Text>(true);
-            if (bt != null)
-            {
-                RectTransform brt2 = b.transform as RectTransform;
-                float h = brt2 != null ? brt2.rect.height : 60f;
-                bt.fontSize = h >= 64f ? 30 : h >= 48f ? 26 : 22;
-                bt.fontStyle = FontStyle.Bold;
-                if (bt.GetComponent<Shadow>() == null)
-                {
-                    Shadow sh = bt.gameObject.AddComponent<Shadow>();
-                    sh.effectColor = new Color(0f, 0f, 0f, 0.65f);
-                    sh.effectDistance = new Vector2(2f, -2f);
-                }
-            }
-            Image face = b.GetComponent<Image>();
-            if (face != null) { face.sprite = FaceSprite("UI/button_face", 14) ?? ChamferSprite(); face.type = Image.Type.Sliced; }
-            // 既存の赤帯は消す
-            Transform accent = b.transform.Find("Accent");
-            if (accent != null) accent.gameObject.SetActive(false);
-            // 狭いタブは文字が入る幅まで広げる
-            RectTransform rt = b.transform as RectTransform;
-            if (rt != null && bt != null && rt.rect.width < 190f)
-            {
-                LayoutElement le = b.GetComponent<LayoutElement>();
-                if (le == null) le = b.gameObject.AddComponent<LayoutElement>();
-                // 文字数から決めると広がりすぎて、となりの文字（パーツの名前など）がつぶれる。実際の文字の幅に合わせる
-                le.minWidth = Mathf.Max(le.minWidth, Mathf.Ceil(bt.preferredWidth) + 36f);
-                le.preferredWidth = Mathf.Max(le.preferredWidth, le.minWidth);
-            }
+            if (b != null) UiButtonSkin.Of(b);
         }
 
-        static readonly System.Collections.Generic.Dictionary<string, Sprite> faceSprites =
-            new System.Collections.Generic.Dictionary<string, Sprite>();
-
-        static Sprite FaceSprite(string path, int border)
+        /// <summary>音量などのつまみ。入っている分は金、選んでいるつまみも金。</summary>
+        static void StyleSlider(Slider s)
         {
-            Sprite sp;
-            if (faceSprites.TryGetValue(path, out sp)) return sp;
-            Texture2D tex = Resources.Load<Texture2D>(path);
-            if (tex == null) { faceSprites[path] = null; return null; }
-            sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0,
-                SpriteMeshType.FullRect, new Vector4(border, border, border, border));
-            faceSprites[path] = sp;
-            return sp;
+            if (s == null || !s.interactable) return;
+            Image fill = s.fillRect != null ? s.fillRect.GetComponent<Image>() : null;
+            if (fill != null) fill.color = Gold;
+            ColorBlock c = s.colors;
+            if (c.selectedColor == Gold) return;
+            c.normalColor = Color.white;
+            c.highlightedColor = c.selectedColor = c.pressedColor = Gold;
+            c.colorMultiplier = 1f;
+            s.colors = c;
         }
 
-        static Sprite chamfer;
-
-        /// <summary>角を斜めに切ったボタンの形（右上と左下を切り欠く）。</summary>
-        static Sprite ChamferSprite()
+        /// <summary>文字の入った大きい切り替え（重量配分・時間帯・固定ベルト）だけ、ボタンと同じ見た目にする。</summary>
+        static void StyleToggle(Toggle t)
         {
-            if (chamfer != null) return chamfer;
-            const int n = 64, cut = 18;
+            if (t == null || !(t.transform is RectTransform)) return;
+            if (t.GetComponent<Image>() == null || t.transform.Find("Label") == null) return;
+            if (t.GetComponent<UiButtonSkin>() == null && t.graphic != null && t.graphic.name != "Checkmark") return;
+            UiButtonSkin.Of(t);
+        }
+
+        // =====================================================================
+        // 形（角を斜めに切った板と、その枠）・絵・文字の形
+        // =====================================================================
+        static Sprite chamfer, chamferFrame;
+        public static Sprite Chamfer { get { if (chamfer == null) chamfer = MakeChamfer(false); return chamfer; } }
+        public static Sprite ChamferFrame { get { if (chamferFrame == null) chamferFrame = MakeChamfer(true); return chamferFrame; } }
+
+        /// <summary>右上と左下の角を切った形。縁はなめらかにする。frame なら太さ 4 の枠だけ。</summary>
+        static Sprite MakeChamfer(bool frame)
+        {
+            const int n = 64;
+            const float cut = 14f, line = 4f;
             Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            tex.hideFlags = HideFlags.DontSave;
+            tex.wrapMode = TextureWrapMode.Clamp;
             Color32[] px = new Color32[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
-                    bool cutTr = x + (n - 1 - y) > n - 1 + (n - cut);   // 右上
-                    bool cutBl = (n - 1 - x) + y > n - 1 + (n - cut);   // 左下
-                    px[y * n + x] = (cutTr || cutBl) ? new Color32(0, 0, 0, 0) : new Color32(255, 255, 255, 255);
+                    float px0 = x + 0.5f, py0 = y + 0.5f;
+                    float d = Mathf.Min(Mathf.Min(px0, n - px0), Mathf.Min(py0, n - py0)) + 0.5f;   // 縁からの距離
+                    d = Mathf.Min(d, ((n - px0) + (n - py0) - cut) * 0.7071f + 0.5f);   // 右上
+                    d = Mathf.Min(d, (px0 + py0 - cut) * 0.7071f + 0.5f);               // 左下
+                    float a = Mathf.Clamp01(d);
+                    if (frame) a *= 1f - Mathf.Clamp01(d - line);
+                    px[y * n + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
                 }
             tex.SetPixels32(px);
             tex.Apply();
-            chamfer = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0,
-                SpriteMeshType.FullRect, new Vector4(cut, cut, cut, cut));
-            return chamfer;
+            Sprite sp = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(18f, 18f, 18f, 18f));
+            sp.hideFlags = HideFlags.DontSave;
+            return sp;
+        }
+
+        static Sprite circle;
+        static Sprite Circle
+        {
+            get
+            {
+                if (circle != null) return circle;
+                const int n = 64;
+                Texture2D tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                tex.hideFlags = HideFlags.DontSave;
+                Color32[] px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float d = new Vector2(x + 0.5f - n * 0.5f, y + 0.5f - n * 0.5f).magnitude;
+                        px[y * n + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(Mathf.Clamp01(n * 0.5f - d) * 255f));
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                circle = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f));
+                circle.hideFlags = HideFlags.DontSave;
+                return circle;
+            }
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> icons =
+            new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>白い線の絵（Resources/UI/icons）。</summary>
+        public static Sprite Icon(string name)
+        {
+            Sprite sp;
+            if (icons.TryGetValue(name, out sp) && sp != null) return sp;
+            Texture2D tex = Resources.Load<Texture2D>("UI/icons/" + name);
+            sp = tex != null ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f)) : null;
+            icons[name] = sp;
+            return sp;
+        }
+
+        static Font legacy, medium, bold;
+
+        /// <summary>はじめからの文字（パソコンごとに形が変わる）を、ゲームに入れた読みやすいゴシックに替える。</summary>
+        static bool SetFont(Text t)
+        {
+            if (legacy == null) legacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (medium == null) medium = Resources.Load<Font>("Fonts/DekotoraUI-Medium");
+            if (bold == null) bold = Resources.Load<Font>("Fonts/DekotoraUI-Bold");
+            bool strong = t.fontStyle == FontStyle.Bold || (bold != null && t.font == bold);
+            if (medium == null || bold == null || (t.font != legacy && t.font != medium && t.font != bold)) return strong;
+            Font want = strong ? bold : medium;
+            if (t.font != want) t.font = want;
+            if (t.fontStyle == FontStyle.Bold) t.fontStyle = FontStyle.Normal;   // 太い字形を使うので、重ねて太らせない
+            return strong;
         }
 
         static void StylePanel(Image img)
         {
             if (img == null || img.gameObject.name == "Accent" || img.gameObject.name == "TitleCover") return;
             if (img.GetComponent<Button>() != null || img.GetComponent<Toggle>() != null) return;
+            if (img.GetComponentInParent<UiKeep>(true) != null || img.name == "SkinFrame") return;
             RectTransform rt = img.transform as RectTransform;
             if (rt == null) return;
+            if (img.name == "Moon" || img.name == "MoonShade")
+            {
+                // 天気の月。角丸の四角を重ねた絵は「L」に見えるので、まるにして三日月に見せる
+                img.sprite = Circle;
+                img.type = Image.Type.Simple;
+                return;
+            }
+            if (img.name == "Frame" && img.transform.parent != null && img.transform.parent.GetComponent<RectMask2D>() != null)
+            {
+                img.sprite = Chamfer;
+                img.type = Image.Type.Sliced;
+                img.color = GoldLine;   // 依頼の中身を出すパネルの縁
+                return;
+            }
             Vector2 size = rt.rect.size;
             if (size.x < 240f || size.y < 56f) return;   // パネルと一覧カードだけ
             if (size.x > 1500f && size.y > 800f) return;   // 画面全体の背景には触らない
@@ -215,9 +233,9 @@ namespace DekotoraLegend
             // 白い一覧カードは暗いパネルに変える（写真のような絵は大きさで除外）
             bool whiteCard = lum > 0.45f && size.x > 300f && size.y >= 56f && size.y <= 220f;
             if (lum > 0.45f && !whiteCard) return;
-            Sprite ps = FaceSprite("UI/panel_face", 16);
-            if (ps != null) { img.sprite = ps; img.type = Image.Type.Sliced; img.color = new Color(1f, 1f, 1f, 0.96f); }
-            else img.color = Panel;
+            img.sprite = Chamfer;
+            img.type = Image.Type.Sliced;
+            img.color = img.name == "Inner" ? PanelNavy : PanelSoft;   // 縁の付いたパネルの中は、縁の色が透けないように
             Outline outline = img.GetComponent<Outline>();
             if (outline != null) outline.enabled = false;   // 二重の薄い線を残さない
         }
@@ -225,11 +243,15 @@ namespace DekotoraLegend
         static void StyleText(Text t)
         {
             if (t == null) return;
+            bool strong = SetFont(t);
+            if (t.GetComponentInParent<UiKeep>(true) != null) return;
+            UiButtonSkin skin = t.GetComponentInParent<UiButtonSkin>(true);
+            if (skin != null && !skin.IsCard) return;   // ボタンの文字は UiButtonSkin が決める
             if (t.text != null && t.text.Contains("デコトラ")) return;   // ロゴは白のまま
             Color c = t.color;
             float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;
             if (lum < 0.08f) t.color = Color.white;   // 黒文字は暗いパネルで読めない
-            else if (t.fontSize >= 34 && t.fontStyle == FontStyle.Bold && lum > 0.8f)
+            else if (t.fontSize >= 34 && strong && lum > 0.8f)
                 t.color = Gold;   // 大きな見出しは金色
             // GPT・Claude案の文字階層：補助文字の最小は20
             if (t.fontSize > 0 && t.fontSize < 20) t.fontSize = 20;

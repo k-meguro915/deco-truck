@@ -765,6 +765,8 @@ namespace DekotoraLegend
 
 		private static void ApplyModelMaterials(GameObject model, List<MatSlot> capture = null)
 		{
+			// ほとんど重なっている面の間を空ける（ちらつき防止）
+			TruckLayerGap.Apply(model);
 			// 外装の UV が無い面に、箱型の投影で UV を付ける（質感のテクスチャが 1 色にならないように）
 			TruckSurfaceUV.EnsureBoxUVs(model);
 			Texture2D texture2D = Resources.Load<Texture2D>("DekotoraMural");

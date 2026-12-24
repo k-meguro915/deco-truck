@@ -38,6 +38,8 @@ namespace DekotoraLegend
         public float garageTilt;
         [Tooltip("ガレージでの車までの距離の倍率（1 が標準。小さいほど寄る）")]
         public float garageZoom = 1f;
+        [Tooltip("ガレージの画角を広げる量（度）。わきに一覧が出ているとき、トラックの全体を入れるため")]
+        public float garageWide;
         [Tooltip("オンにすると、ガレージで車を画面のまん中に映す（UI を隠しているとき）")]
         public bool garageCentered;
 
@@ -441,7 +443,12 @@ namespace DekotoraLegend
                 transform.position = Vector3.Lerp(transform.position, wantPos, k);
                 Quaternion rotG = Quaternion.LookRotation(lookW - transform.position, Vector3.up);
                 if (garageView != GarageView.Interior && !garageCentered)
-                    rotG = rotG * Quaternion.Euler(garagePitch, garageView == GarageView.Side ? -14f : -11f, 0f);
+                {
+                    // 画角を広げても、画面の同じ所に映るように、ずらす角度も合わせて広げる
+                    float grow = Mathf.Tan((fovG + garageWide) * 0.5f * Mathf.Deg2Rad) / Mathf.Tan(fovG * 0.5f * Mathf.Deg2Rad);
+                    rotG = rotG * Quaternion.Euler(garagePitch * grow, (garageView == GarageView.Side ? -14f : -11f) * grow, 0f);
+                    fovG += garageWide;
+                }
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotG, k);
                 wantFov = fovG;
             }

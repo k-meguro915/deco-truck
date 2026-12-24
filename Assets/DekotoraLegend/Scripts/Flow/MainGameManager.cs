@@ -203,7 +203,15 @@ namespace DekotoraLegend
         {
             Loading = true;
             LoadingScreen screen = GetLoadingScreen();
-            if (screen != null) yield return screen.Show(GameScenes.Heading(sceneName));
+            if (screen != null)
+            {
+                // 走りに出るときは、行き先と荷物・納期・報酬を見せる
+                JobDef job = sceneName == GameScenes.DriveTown ? Job : null;
+                string heading = job != null ? Destinations.Name(job) + "へ" : GameScenes.Heading(sceneName);
+                string detail = job != null ? job.cargoName + " " + (job.cargoKg / 1000f).ToString("F1") + "t　納期 " + FlowUI.Time(job.timeLimitSec)
+                    + "　報酬 " + FlowUI.Yen(job.reward) : "";
+                yield return screen.Show(heading, detail);
+            }
             else yield return Fade(1f, 0.35f);
             float shownAt = Time.unscaledTime;
 

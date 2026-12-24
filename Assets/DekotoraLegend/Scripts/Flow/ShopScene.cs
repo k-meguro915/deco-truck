@@ -39,6 +39,7 @@ namespace DekotoraLegend
         [Tooltip("パーツ一覧の左の、カテゴリの列（無ければ今までどおり全部を1本に並べる）")]
         [SerializeField] PartCategoryColumn categoryColumn;
         bool columnHooked;
+        ShowroomLayout.Refs layout = new ShowroomLayout.Refs();
 
         [Header("ステータス（右下の帯）")]
         [Tooltip("速度・ハンドリング・重量・かっこよさ・燃料・燃費 の順")]
@@ -52,6 +53,7 @@ namespace DekotoraLegend
         [Header("カメラ")]
         [Tooltip("トラックを画面の上へずらす角度（下のステータスの帯にかからないように）")]
         [SerializeField] float cameraPitch = 4f;
+        const float LayoutPitch = 2.5f;   // 下の帯が高くなった分、もう少し上へずらす
 
         [Header("場所と時間帯")]
         [Tooltip("見せる場所（先頭がはじめの場所）")]
@@ -101,7 +103,7 @@ namespace DekotoraLegend
             GameInput.MenuMode = true;
             truck = ShowroomUI.BuildParkedTruck(transform, truckSpot, gm);
             cam = ShowroomUI.SetupCamera(sceneCamera, truck, GarageView.Side);
-            if (cam != null) cam.garagePitch = cameraPitch;
+            if (cam != null) { cam.garagePitch = cameraPitch + LayoutPitch; cam.garageWide = ShowroomLayout.CameraWide; }
             view = GetComponent<ShowroomViewControl>();
             if (view == null) view = gameObject.AddComponent<ShowroomViewControl>();
             view.cam = cam;
@@ -120,6 +122,7 @@ namespace DekotoraLegend
             env.Begin();
             if (toast != null) toast.SetActive(false);
             if (viewModeHint != null) viewModeHint.SetActive(false);
+            if (shopPanel != null) layout = ShowroomLayout.Apply(shopPanel.transform.parent, true);
         }
 
         void Start()
@@ -195,6 +198,7 @@ namespace DekotoraLegend
                 foreach (CustomPart p in list)
                 {
                     PartItemView v = Instantiate(partItemPrefab, partList);
+                    ShowroomLayout.Row(v);
                     ShowroomUI.FillPartRow(v, p);
                     CustomPart part = p;
                     v.actionButton.onClick.AddListener(() => MainAction(part));
@@ -231,26 +235,25 @@ namespace DekotoraLegend
                 bool own = state.Owns(p);
                 bool on = state.IsEquipped(p);
                 bool trying = on && !own;
-                // 値段は「購入」ボタンに出ているので、名前の行には載せない（長い名前でも折り返さないように）
-                string tag = trying ? "<color=#8ec9ff>試着中</color>"
-                    : on ? "<color=#66ff99>装着中</color>"
-                    : own ? "所有（未装着）"
-                    : "";
-                v.nameText.text = tag.Length > 0 ? p.displayName + "　" + tag : p.displayName;
                 bool isFocused = v == focused;
-                bool hasMerit = !string.IsNullOrEmpty(p.merit) || !string.IsNullOrEmpty(p.demerit);
-                v.meritText.gameObject.SetActive(isFocused && hasMerit);
-                if (v.highlight != null) v.highlight.enabled = isFocused;
+                // 状態は効果の行の頭に出す（名前が折れないように）。金の行の上では色を付けず、濃い文字のまま
+                string tag = trying ? "試着中" : on ? "装着中" : own ? "所有" : "";
+                if (tag.Length > 0)
+                    tag = isFocused ? "<b>" + tag + "</b>　" : "<color=" + (trying ? "#8ec9ff" : on ? "#7FE0A0" : "#FFD166") + ">" + tag + "</color>　";
+                v.nameText.text = p.displayName;
+                v.effectText.text = tag + ShowroomLayout.ShortEffect(p);
+                v.meritText.gameObject.SetActive(false);   // メリット・デメリットは右下に出す（行の高さを変えない）
+                ShowroomLayout.RowFocus(v, isFocused);
 
                 // 狭い一覧に入るよう、ボタンの文字は短く
-                if (!own) ShowroomUI.SetButton(v.actionButton, "購入 " + FlowUI.Yen(p.price), state.money >= p.price);
+                if (!own) ShowroomUI.SetButton(v.actionButton, FlowUI.Yen(p.price), state.money >= p.price);
                 else ShowroomUI.SetButton(v.actionButton, on ? "外す" : "装着する", true);
 
                 if (v.subButton != null)
                 {
-                    // 持っているパーツは試着が要らないので、ボタンを消さずに押せなくする（行の高さを揃える）
+                    // 持っているパーツは試着が要らないので、ボタンを出さない
+                    v.subButton.gameObject.SetActive(!own);
                     if (!own) ShowroomUI.SetButton(v.subButton, trying ? "やめる" : "試着", true);
-                    else ShowroomUI.SetButton(v.subButton, "所有", false);
                 }
             }
         }
@@ -266,11 +269,25 @@ namespace DekotoraLegend
                 List<string> names = new List<string>();
                 foreach (CustomPart p in TrialParts()) { total += p.price; names.Add(p.displayName); }
                 trialText.gameObject.SetActive(names.Count > 0);
-                trialText.text = "試着中：" + string.Join("・", names.ToArray()) + "\n全部買うと " + FlowUI.Yen(total)
-                    + "\n<color=#8ec9ff>買わずに店を出ると元に戻る</color>";
+                trialText.text = "試着中：" + string.Join("・", names.ToArray()) + "　全部買うと " + FlowUI.Yen(total)
+                    + "\n買わずに店を出ると元に戻る";
+                if (layout.clearTrials != null) layout.clearTrials.SetActive(names.Count > 0);
+                if (layout.detail != null)
+                {
+                    layout.detail.gameObject.SetActive(names.Count == 0);
+                    layout.detail.text = ShowroomLayout.Merit(FocusedPart());
+                }
             }
             RefreshStatusBar();
-            ShowroomUI.RefreshTruck(truck, state);
+            TruckController shown = ShowroomUI.RefreshTruck(truck, state);
+            if (shown != null && shown != truck)
+            {
+                // 車種を替えるとトラックを作り直すので、カメラ・映り込み・場所の切り替えも新しいトラックに持ち替える
+                truck = shown;
+                ShowroomUI.Retarget(cam, truck);
+                NightVisuals.AttachTruckProbe(truck.transform);
+                if (env != null) env.truck = truck;
+            }
         }
 
         /// <summary>
@@ -291,7 +308,7 @@ namespace DekotoraLegend
                     : preview ? "「" + f.displayName + "」を付けると"
                     : trialBefore.Count > 0 ? "試着しているパーツを付けると"
                     : "";
-                compareText.text = what.Length > 0 ? "ステータス　今の装備 → <color=#8ec9ff>" + what + "</color>" : "ステータス　今の装備";
+                compareText.text = what.Length > 0 ? "<color=#FFD166>" + what + "</color>" : "今の装備";
             }
         }
 
@@ -301,6 +318,15 @@ namespace DekotoraLegend
         void RefreshStatusBar()
         {
             if (statusText == null) return;
+            if (layout.info != null)
+            {
+                statusText.text = "パーツショップ";
+                layout.info.text = "人気 " + state.Popularity
+                    + "　　燃料 " + state.fuel.ToString("F0") + " / " + state.TankLiters.ToString("F0") + " L"
+                    + "　　損傷 " + (state.damage >= 30f ? "<color=#FF9B8A>" : "<color=#ffffff>") + state.damage.ToString("F0") + "%</color>"
+                    + "　　<size=36><color=#FFD166>" + FlowUI.Yen(state.money) + "</color></size>";
+                return;
+            }
             statusText.text = "パーツショップ" + (env != null && env.Count > 0 ? "（" + env.Label + "）" : "") + "　｜　所持金 " + FlowUI.Yen(state.money)
                 + "　｜　人気 " + state.Popularity + (trialBefore.Count > 0 ? "（試着中）" : "")
                 + "　｜　燃料 " + state.fuel.ToString("F1") + " / " + state.TankLiters.ToString("F0") + "L"
@@ -411,16 +437,19 @@ namespace DekotoraLegend
                     if (spotButtons[i] == null) continue;
                     ShopSpot sp = i < env.spots.Length ? env.spots[i] : null;
                     spotButtons[i].gameObject.SetActive(sp != null);
-                    if (sp != null) ShowroomUI.SetButton(spotButtons[i], Mark(sp.displayName, i == env.Current), true);
+                    if (sp == null) continue;
+                    ShowroomUI.SetButton(spotButtons[i], sp.displayName, true);
+                    UiButtonSkin.SetOn(spotButtons[i], i == env.Current);
                 }
             bool indoor = env.CurrentSpot != null && env.CurrentSpot.indoor;
             if (timeButtons != null)
                 for (int i = 0; i < timeButtons.Length && i < TimeOfDay.Names.Length; i++)
                     if (timeButtons[i] != null)
-                        ShowroomUI.SetButton(timeButtons[i], Mark(TimeOfDay.Names[i], !indoor && i == (int)env.CurrentTime), !indoor);
+                    {
+                        ShowroomUI.SetButton(timeButtons[i], TimeOfDay.Names[i], !indoor);
+                        UiButtonSkin.SetOn(timeButtons[i], !indoor && i == (int)env.CurrentTime);
+                    }
         }
-
-        static string Mark(string label, bool on) { return on ? "<color=#ffd24a>● " + label + "</color>" : label; }
 
         // =====================================================================
         // ビュー（向きのボタン・UI を隠す）

@@ -27,8 +27,6 @@ namespace DekotoraLegend
         Func<PartCategory, int> countOf;
         bool built;
 
-        static readonly Color SelectedColor = new Color(0.78f, 0.16f, 0.14f, 1f);
-        ColorBlock normalColors;
 
         /// <summary>はじめて呼んだときにボタンを並べる。2回目からは数とハイライトだけ直す。</summary>
         public void Setup(IEnumerable<PartCategory> categories, Func<PartCategory, int> count, PartCategory? initial)
@@ -39,17 +37,14 @@ namespace DekotoraLegend
                 built = true;
                 Selected = initial;
                 if (buttonTemplate != null)
-                {
                     buttonTemplate.gameObject.SetActive(false);
-                    normalColors = buttonTemplate.colors;
-                }
                 if (groupLabelTemplate != null) groupLabelTemplate.gameObject.SetActive(false);
                 AddButton(null);
                 string lastGroup = null;
                 foreach (PartCategory c in categories)
                 {
                     string group = c == PartCategory.Chassis ? "車種" : PartCategories.IsPerformance(c) ? "性能" : "装飾";
-                    if (group != lastGroup && groupLabelTemplate != null)
+                    if (group != lastGroup && group != "車種" && groupLabelTemplate != null)
                     {
                         Text g = Instantiate(groupLabelTemplate, transform);
                         g.gameObject.SetActive(true);
@@ -70,6 +65,19 @@ namespace DekotoraLegend
             b.gameObject.name = "Category_" + (c.HasValue ? c.Value.ToString() : "All");
             b.onClick.RemoveAllListeners();
             b.onClick.AddListener(() => Select(c));
+            // 右端に数。名前とは別の文字にして、右でそろえる
+            Text label = b.GetComponentInChildren<Text>(true);
+            if (label != null)
+            {
+                Text count = Instantiate(label, b.transform);
+                count.name = "Count";
+                count.alignment = TextAnchor.MiddleRight;
+                label.alignment = TextAnchor.MiddleLeft;
+                label.rectTransform.offsetMin = new Vector2(16f, 0f);
+                count.rectTransform.offsetMax = new Vector2(-14f, 0f);
+                UiButtonSkin.Of(b).Recollect();
+                UiTheme.ApplyTo(b.gameObject);
+            }
             buttons.Add(new KeyValuePair<PartCategory?, Button>(c, b));
         }
 
@@ -94,22 +102,10 @@ namespace DekotoraLegend
                 bool on = kv.Key == Selected;
                 int n = kv.Key.HasValue ? (countOf != null ? countOf(kv.Key.Value) : 0) : total;
                 string name = kv.Key.HasValue ? ShortName(kv.Key.Value) : "すべて";
-                Text t = kv.Value.GetComponentInChildren<Text>();
-                if (t != null)
-                {
-                    t.supportRichText = true;
-                    t.text = name + "  <size=" + Mathf.RoundToInt(t.fontSize * 0.8f) + "><color=#" + (n > 0 ? "c8c8c8" : "6a6a6a") + ">" + n + "</color></size>";
-                    t.alignment = TextAnchor.MiddleLeft;
-                }
-                // 選んでいるカテゴリは赤く（ボタンの色の組み合わせごと替える。画像の色だけだと暗い色と掛け合わさる）
-                ColorBlock cb = normalColors;
-                if (on)
-                {
-                    cb.normalColor = SelectedColor;
-                    cb.highlightedColor = Color.Lerp(SelectedColor, Color.white, 0.15f);
-                    cb.selectedColor = Color.Lerp(SelectedColor, Color.white, 0.15f);
-                }
-                kv.Value.colors = cb;
+                Transform label = kv.Value.transform.Find("Label"), count = kv.Value.transform.Find("Count");
+                if (label != null) label.GetComponent<Text>().text = name;
+                if (count != null) count.GetComponent<Text>().text = n.ToString();
+                UiButtonSkin.SetOn(kv.Value, on);
             }
         }
 
