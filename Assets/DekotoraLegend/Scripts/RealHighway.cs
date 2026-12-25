@@ -2087,7 +2087,8 @@ namespace DekotoraLegend
             Transform tr = new GameObject("Traffic").transform;
             tr.SetParent(root, false);
             float[] lanes = { CourseBuilder.Lane1, CourseBuilder.Lane2, CourseBuilder.Lane3 };
-            float from = sA + 80f, to = Mathf.Max(from + 200f, sB - 330f);
+            // 一般車は出口の先まで走り抜ける。出口の手前で道を終わらせると、着いた車がそこで止まって待ち、全部の車線をふさいでしまう
+            float from = sA + 80f, to = Mathf.Max(from + 200f, L - 30f);
 
             // 車種・性格・色は交通の顔ぶれ（TrafficProfile）から。車は生成役が、プレイヤーの前後の見えない所に出し入れする
             TrafficSpawner spawner = TrafficSpawner.Create(tr, info, TrafficCatalog.Profile(), 202);

@@ -481,6 +481,7 @@ namespace DekotoraLegend
 					obj.enabled = false;
 					UnityEngine.Object.Destroy(obj);
 				}
+				newCabin = SwapInterior(gameObject2);
 				ApplyModelMaterials(gameObject2, Slots);
 				SetupCabin(gameObject2);
 				transform.gameObject.SetActive(value: false);
@@ -977,6 +978,11 @@ namespace DekotoraLegend
 					{
 						material = Fabric(tex9, new Color(0.6f, 0.6f, 0.58f), 0.12f, InteriorSurfaces.Kind.Suede, 0.6f, 0f);
 					}
+					else if (text.StartsWith("DT_NavMenu"))
+					{
+						Texture2D menuTex = Resources.Load<Texture2D>("NavMenu");
+						material = menuTex != null ? Prim.MatTex(menuTex, Color.white, 1.2f, 0f, 0.9f) : Prim.Mat(new Color(0.1f, 0.2f, 0.4f), 1f);
+					}
 					else if (text.StartsWith("DT_Nav"))
 					{
 						material = ((texture2D5 != null) ? Prim.MatTex(texture2D5, Color.white, 1.3f, 0f, 0.9f) : Prim.Mat(new Color(0.1f, 0.2f, 0.4f), 1f));
@@ -1095,6 +1101,35 @@ namespace DekotoraLegend
 			return Prim.MatTex(tex, Color.white, 1.1f, 0f, 0.85f);
 		}
 
+		private bool newCabin;   // 新しい内装（CabInterior.fbx）に入れ替えたか
+
+		private static readonly string[] OldInterior =
+		{
+			"Interior", "InteriorProps", "DashBody", "Seats", "CabDetails", "SteeringWheel", "Chandelier", "NeedleSpeed", "NeedleTach", "NeedleFuel",
+			"ShiftKnob", "InteriorTuft", "InteriorDeco", "InteriorSeats"
+		};
+
+		/// <summary>
+		/// 本体のモデルに入っている古い内装を外して、別に作った内装（Resources/CabInterior・CabInterior_4t、Tools/make_interior.py）を付ける。
+		/// 部品と材質の名前は同じなので、ガレージの着せ替えはそのまま効く。無ければ古い内装のまま。
+		/// </summary>
+		private bool SwapInterior(GameObject model)
+		{
+			GameObject prefab = Resources.Load<GameObject>(Is4t ? "CabInterior_4t" : "CabInterior");
+			if (prefab == null) return false;
+			foreach (Transform t in model.GetComponentsInChildren<Transform>(includeInactive: true))
+			{
+				if (t == null || t == model.transform || Array.IndexOf(OldInterior, t.name) < 0) continue;
+				t.gameObject.SetActive(value: false);
+				t.SetParent(null, worldPositionStays: false);   // 消えるのはフレームの終わりなので、先に外しておく
+				UnityEngine.Object.Destroy(t.gameObject);
+			}
+			GameObject cab = UnityEngine.Object.Instantiate(prefab, model.transform.parent, worldPositionStays: false);
+			cab.name = "InteriorModel";   // Interior で始まる名前は、ChaseCamera が車内の部品として扱う
+			cab.transform.SetParent(model.transform, worldPositionStays: true);
+			return true;
+		}
+
 		private void SetupCabin(GameObject model)
 		{
 			Transform part = null;
@@ -1135,12 +1170,12 @@ namespace DekotoraLegend
 				}
 			}
 			bool m4 = Is4t;   // 4t の数字は make_truck4t.py の build_interior と同じ
-			wheelPivot = MakePivot("SteeringPivot", m4 ? new Vector3(0.5f, 1.395f, 3.3f) : WheelCenter, part);
-			speedPivot = MakePivot("SpeedNeedlePivot", m4 ? new Vector3(0.63f, 1.455f, 3.522f) : SpeedCenter, part2);
-			tachPivot = MakePivot("TachNeedlePivot", m4 ? new Vector3(0.37f, 1.455f, 3.522f) : TachCenter, part3);
-			fuelPivot = MakePivot("FuelNeedlePivot", m4 ? new Vector3(0.5f, 1.372f, 3.518f) : FuelCenter, part4);
-			chandelierPivot = MakePivot("ChandelierPivot", m4 ? new Vector3(-0.1f, 2.352f, 3.16f) : ChandelierPoint, part5);
-			Light light2 = (DomeLight = AddGlow(base.transform, m4 ? new Vector3(0f, 2.3f, 2.95f) : new Vector3(0f, 2.93f, 3.95f), new Color(1f, 0.8f, 0.64f), 3.2f, 2f));
+			wheelPivot = MakePivot("SteeringPivot", m4 ? (newCabin ? new Vector3(0.5f, 1.298f, 3.189f) : new Vector3(0.5f, 1.395f, 3.3f)) : WheelCenter, part);
+			speedPivot = MakePivot("SpeedNeedlePivot", m4 ? (newCabin ? new Vector3(0.652f, 1.322f, 3.3906f) : new Vector3(0.63f, 1.455f, 3.522f)) : SpeedCenter, part2);
+			tachPivot = MakePivot("TachNeedlePivot", m4 ? (newCabin ? new Vector3(0.348f, 1.322f, 3.3906f) : new Vector3(0.37f, 1.455f, 3.522f)) : TachCenter, part3);
+			fuelPivot = MakePivot("FuelNeedlePivot", m4 ? (newCabin ? new Vector3(0.5f, 1.266f, 3.3906f) : new Vector3(0.5f, 1.372f, 3.518f)) : FuelCenter, part4);
+			chandelierPivot = MakePivot("ChandelierPivot", m4 ? (newCabin ? new Vector3(-0.1f, 2.408f, 3.1f) : new Vector3(-0.1f, 2.352f, 3.16f)) : ChandelierPoint, part5);
+			Light light2 = (DomeLight = AddGlow(base.transform, m4 ? new Vector3(0f, 2.3f, 2.95f) : new Vector3(0f, 2.93f, 3.95f), new Color(1f, 0.8f, 0.64f), 3.2f, m4 && newCabin ? 1.2f : 2f));
 			light2.shadows = LightShadows.Soft;
 			light2.shadowStrength = 0.85f;
 			light2.shadowNearPlane = 0.05f;
@@ -1166,9 +1201,9 @@ namespace DekotoraLegend
 			catch (Exception)
 			{
 			}
-			AddGlow(base.transform, m4 ? new Vector3(-0.25f, 1.85f, 3.45f) : new Vector3(-0.3f, 2.4f, 4.5f), new Color(1f, 0.85f, 0.75f), 1.6f, 0.7f);
+			AddGlow(base.transform, m4 ? (newCabin ? new Vector3(-0.2f, 2.05f, 3.2f) : new Vector3(-0.25f, 1.85f, 3.45f)) : new Vector3(-0.3f, 2.4f, 4.5f), new Color(1f, 0.85f, 0.75f), 1.6f, m4 && newCabin ? 0.25f : 0.7f);
 			AddGlow(base.transform, m4 ? new Vector3(0.1f, 1.15f, 3.35f) : new Vector3(0.1f, 1.35f, 4.1f), new Color(0.7f, 0.3f, 1f), 1.6f, 0.8f);
-			AddGlow(base.transform, m4 ? new Vector3(0.15f, 1.6f, 3.1f) : new Vector3(0.2f, 2.05f, 3.82f), new Color(0.85f, 0.92f, 1f), 0.7f, 0.6f);
+			AddGlow(base.transform, m4 ? (newCabin ? new Vector3(0.22f, 1.85f, 2.9f) : new Vector3(0.15f, 1.6f, 3.1f)) : new Vector3(0.2f, 2.05f, 3.82f), new Color(0.85f, 0.92f, 1f), 0.7f, m4 && newCabin ? 0.2f : 0.6f);
 		}
 
 		private Transform MakePivot(string name, Vector3 localCenter, Transform part)

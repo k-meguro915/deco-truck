@@ -313,7 +313,9 @@ def roofcol(g):
     px=int(((lon+180)/360*n-CL.X0)*256); py_=int(((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*n-CL.Y0)*256); b,gg,r=CL.P[max(0,py_-1):py_+2,max(0,px-1):px+2].reshape(-1,3).mean(0)*.95
     return min(PAL,key=lambda k:sum((u-v)**2 for u,v in zip((r,gg,b),PAL[k])))
 street=unary_union([EB,LineString(O((13,18),(221,36),(640,80))),LineString(O((-560,-24),(-329,10),(-43,31)))]); stat=collections.Counter()
-for g,k_ in B:
+QM={'bpal','batlas','bwin',*('bw%d'%k for k in range(8))}      # 四角だけの材質は、三角形の番号を書かない
+import sys; sys.path.insert(0,'..'); import bld
+for g,k_ in bld.Dress(B,A,'res/nagoya.json',roadU,on):
     c=g.centroid; key=(c.x,c.y); ar=g.area; rc=rect_of(g); rf=roofcol(g); hs=rnd.random(); u0=rnd.randrange(4); ring=list(g.exterior.coords); ring=ring if LinearRing(ring).is_ccw else ring[::-1]
     y0=min(on(*p) for p in ring); n0={k2:len(v[0]) for k2,v in A.items()}; dk=street.distance(c)<48
     if k_ in(3111,3112):
@@ -448,6 +450,6 @@ for (i,j,m),(V_,UV,Tt,_) in sorted(A.items()):
         q,ix,inv=np.unique(np.round(V_,2),axis=0,return_index=True,return_inverse=True); V_=V_[ix];UV=UV[ix];Tt=inv.ravel()[Tt]
     cx,cz=(i+.5)*CH,(j+.5)*CH; lim=np.abs((V_-[cx,0,cz])*100).max(); sc=1 if lim<32000 else 2; q=np.round((V_-[cx,0,cz])*100/sc).astype(int).clip(-32767,32767).astype('<i2')
     if m in('road','grass','soil','lot','walk','yard','water','bank','ramp','concrete','soundwall'): UV=UV-np.floor(UV.min(0)/200)*200 if m in('ramp','concrete','soundwall') else UV-np.floor(UV.min(0)/4)*4
-    out+=struct.pack('<iffiii',mats.index(m),cx,cz,sc,len(q),len(Tt)); out+=q.tobytes()+UV.astype('<f2').tobytes()+Tt.astype('<i4').tobytes(); n+=1;tv+=len(q);tt+=len(Tt)//3
+    out+=struct.pack('<iffiii',mats.index(m),cx,cz,sc,len(q),-(len(q)//4) if m in QM else len(Tt)); out+=q.tobytes()+UV.astype('<f2').tobytes()+(b'' if m in QM else Tt.astype('<i4').tobytes()); n+=1;tv+=len(q);tt+=len(Tt)//3
 struct.pack_into('<i',out,8,n); open('res/nagoya_mesh.bytes','wb').write(out); print('meshes',n,'verts',tv,'tris',tt,'MB',len(out)/1e6,'lamps',len(lamps),len(hl),'poles',sum(map(len,poles)),'trees',len(trees))
 import pickle; pickle.dump(dict(A={k:(np.vstack(v[0]),np.concatenate(v[2])) for k,v in A.items()},RT=RT,roadU=roadU,walkU=walkU,lot=lot,grass=grass,soil=Polygon(),waterV=waterV,B=B,rampHigh=unary_union([V1.poly,V3.poly,V5.poly,TM.poly]),rampLow=Polygon(),yard=yard,white=pw,yellow=py,lamps=lamps,poles=poles,trees=trees,streams=[dict(pts=list(zip(s['pts'][::2],s['pts'][1::2]))) for s in streams]),open('dbg.pkl','wb'))

@@ -468,6 +468,24 @@ namespace DekotoraLegend
         {
             Texture map = navi != null ? navi.MapTexture : null;
             if (map == null) return;
+            // 新しい内装には、ダッシュの上に地図用の画面（DT_NavMap）がある。そこへそのまま映す
+            Material onDash = null;
+            foreach (TruckController.MatSlot sl in truck.Slots)
+            {
+                if (sl.renderer == null || !sl.name.StartsWith("DT_NavMap")) continue;
+                if (onDash == null)
+                {
+                    onDash = new Material(Prim.Mat(Color.white, 0f, 0f, 0.9f));
+                    onDash.mainTexture = map;
+                    onDash.EnableKeyword("_EMISSION");
+                    if (onDash.HasProperty("_EmissionMap")) onDash.SetTexture("_EmissionMap", map);
+                    onDash.SetColor("_EmissionColor", Color.white * 0.95f);
+                }
+                Material[] ms = sl.renderer.sharedMaterials;
+                if (sl.index < ms.Length) { ms[sl.index] = onDash; sl.renderer.sharedMaterials = ms; }
+            }
+            if (onDash != null) return;
+
             // 元のモニターの画面は消しておく（黒い画面）
             Material off = Prim.Mat(new Color(0.02f, 0.02f, 0.025f), 0f, 0f, 0.9f);
             foreach (TruckController.MatSlot sl in truck.Slots)

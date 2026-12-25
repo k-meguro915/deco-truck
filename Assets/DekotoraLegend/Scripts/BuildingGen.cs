@@ -252,9 +252,22 @@ namespace DekotoraLegend
             go.transform.SetParent(parent, false);
             go.transform.localPosition = basePos;
             go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            go.AddComponent<MeshFilter>().sharedMesh = b.ToMesh("Building");
             Material facade = pal.facades[rng.Next(pal.facades.Length)];
-            go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, pal.trim, pal.shop, pal.roofGear };
+            // 新しくモデリングした建物（窓・ベランダ・店先・瓦屋根つき）。乱数の並びは変えない（ほかの物の置き場所が動かないように）
+            float kitTop = BuildingKit.Place(go.transform, basePos, w, d, h, roadSide);
+            if (kitTop > 0f)
+            {
+                roofY = kitTop - parapetH;
+                stair = Vector3.zero;
+                px = w * 0.5f;
+                pz = d * 0.5f;
+                cd = d;
+            }
+            else
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = b.ToMesh("Building");
+                go.AddComponent<MeshRenderer>().sharedMaterials = new[] { facade, pal.trim, pal.shop, pal.roofGear };
+            }
 
             // ---- アンテナと航空障害灯 ----
             if (roofY > 45f)

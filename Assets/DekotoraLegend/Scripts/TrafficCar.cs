@@ -103,6 +103,10 @@ namespace DekotoraLegend
         /// <summary>いまの車線（車線変更中は元の車線）。</summary>
         public int Lane { get { return lane; } }
         public bool ChangingLane { get { return changing; } }
+        /// <summary>止まったままの時間（秒）。</summary>
+        public float StoppedFor { get { return stoppedFor; } }
+        /// <summary>すぐ前にいるのがプレイヤーのトラックか。</summary>
+        public bool LeadIsPlayer { get { return leadIsPlayer; } }
         /// <summary>ブレーキランプが点いているか（リプレイの記録に使う）。</summary>
         public bool Braking { get { return braking; } }
         /// <summary>出している合図（ウインカー）。</summary>
@@ -134,6 +138,7 @@ namespace DekotoraLegend
 
         float d;              // 道の起点から走った距離
         bool atEnd;
+        float stoppedFor;
         float speed;
         float lat;
         int lane, laneTo;
@@ -276,6 +281,7 @@ namespace DekotoraLegend
             changing = false;
             blend = 0f;
             stuckTime = 0f;
+            stoppedFor = 0f;
             mergeWait = 0f;
             lastChangeAt = -100f;
             laneEndAt = route.HasLanes ? FindLaneEnd(lane) : float.MaxValue;
@@ -616,8 +622,9 @@ namespace DekotoraLegend
         void FixedUpdate()
         {
             if (!running || route == null) return;
-            if (atEnd) { SetBrakeLamp(true); return; }
             float dt = Time.fixedDeltaTime;
+            stoppedFor = atEnd || speed < 0.5f ? stoppedFor + dt : 0f;
+            if (atEnd) { leadIsPlayer = false; SetBrakeLamp(true); return; }
             if (Time.time >= signalOffAt) SetSignal(Blinker.Off);
 
             if (route.HasLanes) UpdateLanes(dt);

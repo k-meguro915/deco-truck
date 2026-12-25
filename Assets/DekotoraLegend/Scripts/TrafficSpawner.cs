@@ -319,6 +319,7 @@ namespace DekotoraLegend
                 if (c == null) { st.cars.RemoveAt(i); continue; }
                 bool remove = false;
                 if (!c.gameObject.activeSelf) remove = true;
+                else if (Blocking(st, c)) remove = true;   // 通せんぼになったまま動かない車は、見えていても片付ける
                 else if (c.AtEnd) remove = Hidden(c.transform.position);   // 道の終わりで待っている車は、見えなくなったら
                 else if (st.windowed)
                 {
@@ -334,6 +335,19 @@ namespace DekotoraLegend
                 owner.Remove(c);
                 c.Despawn();
             }
+        }
+
+        /// <summary>
+        /// 高速で、止まったまま動かない車がプレイヤーの行く手をふさいでいるか（進めなくなるのを防ぐ最後の手段）。
+        /// プレイヤーを待って止まっている車（プレイヤーが前にいる）は数えない。
+        /// </summary>
+        bool Blocking(Stream st, TrafficCar c)
+        {
+            Rigidbody p = TrafficCar.Player;
+            if (!st.windowed || st.opposite || !st.playerOnRoute || p == null) return false;
+            if (c.StoppedFor < 6f || c.LeadIsPlayer || p.linearVelocity.magnitude > 4f) return false;
+            float rel = RelToPlayer(st, c.Traveled);
+            return rel > -5f && rel < 70f;
         }
 
         void OnEndReached(TrafficCar car)

@@ -152,9 +152,14 @@ namespace DekotoraLegend
                 Vector2[] uv = new Vector2[nv];
                 for (int i = 0; i < nv; i++, o += 4)
                     uv[i] = new Vector2(Mathf.HalfToFloat(BitConverter.ToUInt16(b, o)), Mathf.HalfToFloat(BitConverter.ToUInt16(b, o + 2)));
-                int[] tri = new int[ni];
-                Buffer.BlockCopy(b, o, tri, 0, ni * 4);
-                o += ni * 4;
+                int[] tri;
+                if (ni < 0) tri = QuadTris(-ni);        // 四角だけの形（新しい建物）は、番号を書いていない
+                else
+                {
+                    tri = new int[ni];
+                    Buffer.BlockCopy(b, o, tri, 0, ni * 4);
+                    o += ni * 4;
+                }
 
                 Mesh mesh = new Mesh { name = mat };
                 if (nv > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
@@ -162,7 +167,7 @@ namespace DekotoraLegend
                 mesh.uv = uv;
                 mesh.triangles = tri;
                 mesh.RecalculateNormals();
-                mesh.RecalculateTangents();
+                if (mat != "bpal" && mat != "batlas" && mat != "bwin") mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
 
                 Vector2 key = new Vector2(cx, cz);
@@ -179,17 +184,29 @@ namespace DekotoraLegend
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = Mat(mat);
-                bool flat = mat == "road" || mat == "lot" || mat == "yard" || mat == "grass" || mat == "soil" || mat == "white" || mat == "yellow" || mat == "walk" || mat == "water" || mat == "curb" || mat == "eave";
+                bool flat = mat == "road" || mat == "lot" || mat == "yard" || mat == "grass" || mat == "soil" || mat == "white" || mat == "yellow" || mat == "walk" || mat == "water" || mat == "curb" || mat == "eave" || mat == "bwin" || mat == "batlas";
                 if (flat) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
                 bool drive = mat == "ramp" || mat == "walk" || mat == "bank" || (terrain && (mat == "road" || mat == "lot" || mat == "yard" || mat == "grass"));
-                bool solid = mat == "concrete" || mat == "soundwall" || mat == "rail" || mat == "steel" || mat == "shed" || mat.StartsWith("house") || mat.StartsWith("ware") || mat.StartsWith("rc");
+                bool solid = mat == "concrete" || mat == "soundwall" || mat == "rail" || mat == "steel" || mat == "shed" || mat.StartsWith("house") || mat.StartsWith("ware") || mat.StartsWith("rc") || mat.StartsWith("bw") && mat != "bwin";
                 if ((drive || solid) && NearRoute(route, cx, cz, 230f))
                 {
                     go.AddComponent<MeshCollider>().sharedMesh = mesh;
                     if (solid) go.AddComponent<Obstacle>();
                 }
             }
+        }
+
+        /// <summary>四角 n 枚ぶんの三角形（点の並びは 左下・右下・右上・左上）。</summary>
+        internal static int[] QuadTris(int n)
+        {
+            int[] t = new int[n * 6];
+            for (int i = 0, k = 0, v = 0; i < n; i++, v += 4)
+            {
+                t[k++] = v; t[k++] = v + 3; t[k++] = v + 2;
+                t[k++] = v; t[k++] = v + 2; t[k++] = v + 1;
+            }
+            return t;
         }
 
         static bool NearRoute(Vector3[] route, float x, float z, float r)
@@ -207,7 +224,7 @@ namespace DekotoraLegend
         // =====================================================================
         static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
-        static Material Mat(string n)
+        internal static Material Mat(string n)
         {
             Material m;
             if (mats.TryGetValue(n, out m) && m != null) return m;
@@ -229,6 +246,23 @@ namespace DekotoraLegend
             if (t == null) return Prim.Mat(new Color(0.7f, 0.68f, 0.64f), 0f, 0f, smooth);
             t.anisoLevel = 8;
             return Prim.MatTex(t, Color.white, e != null ? 1.5f : 0f, 0f, smooth, e);
+        }
+
+        /// <summary>新しい建物の材質：外壁（法線つき）・窓・色見本・扉や看板。画像は Tools/town/bldtex.py で作る。</summary>
+        static Material Bld(string n)
+        {
+            Texture2D t = Resources.Load<Texture2D>("Towns/" + n), e = Resources.Load<Texture2D>("Towns/" + n + "_e"), nm = Resources.Load<Texture2D>("Towns/" + n + "_n");
+            if (t == null) return Prim.Mat(new Color(0.66f, 0.64f, 0.6f), 0f, 0f, 0.2f);
+            t.anisoLevel = 8;
+            bool win = n == "bwin", metal = n == "bw6" || n == "bw7";
+            Material m = Prim.MatTex(t, Color.white, e != null ? 1.5f : 0f, metal ? 0.25f : 0f, win ? 0.88f : metal ? 0.42f : n == "bpal" ? 0.35f : 0.16f, e);
+            if (nm != null && m.HasProperty("_BumpMap"))
+            {
+                nm.anisoLevel = 8;
+                m.SetTexture("_BumpMap", nm);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            return m;
         }
 
         static Material Asphalt(Color c, float bright)
@@ -282,6 +316,7 @@ namespace DekotoraLegend
                 case "tile_brown": return Roof(new Color(0.36f, 0.24f, 0.18f));
                 case "tile_red": return Roof(new Color(0.46f, 0.2f, 0.15f));
             }
+            if (n.StartsWith("bw") || n == "bpal" || n == "batlas") return Bld(n);
             if (n.StartsWith("house") || n.StartsWith("ware")) return Wall(n, n[0] == 'w' ? 0.35f : 0.18f);
             if (n.StartsWith("rc"))
             {

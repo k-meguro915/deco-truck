@@ -391,7 +391,9 @@ def gable(r,h,rise,over,rm,wm,key):
         A.add(wm,[T3(p,h),T3(q,h),T3(t,h+rise)],[(0.02,.93),(.05,.93),(.035,.95)],[0,2,1],key)
 stat=collections.Counter()
 WH=Polygon(O((188,-1305),(280,-1300),(280,-1340),(190,-1344)))
-for g,k in B:
+QM={'bpal','batlas','bwin',*('bw%d'%k for k in range(8))}      # 四角だけの材質は、三角形の番号を書かない
+import sys; sys.path.insert(0,'..'); import bld
+for g,k in bld.Dress(B,A,'res/hamamatsu.json',roadU):
     c=g.centroid; key=(c.x,c.y); ar=g.area; rc=rect_of(g); rf=roofcol(g); hs=rnd.random(); u0=rnd.randrange(4)
     ring=list(g.exterior.coords); ring=ring if LinearRing(ring).is_ccw else ring[::-1]
     if k in(3111,3112):                                   # 壁の無い屋根だけの建物
@@ -634,7 +636,7 @@ for (i,j,m),(V,UV,Tt,_) in sorted(A.items()):
     sc=1 if lim<32000 else 2
     q=np.round((V-[cx,0,cz])*100/sc).astype(int).clip(-32767,32767).astype('<i2')
     UV=UV-np.floor(UV.min(0)/4)*4 if m in('road','grass','soil','lot','walk','yard','water','bank') else UV
-    out+=struct.pack('<iffiii',mats.index(m),cx,cz,sc,len(q),len(Tt)); out+=np.c_[q].tobytes()+UV.astype('<f2').tobytes()+Tt.astype('<i4').tobytes(); n+=1;tv+=len(q);tt_+=len(Tt)//3
+    out+=struct.pack('<iffiii',mats.index(m),cx,cz,sc,len(q),-(len(q)//4) if m in QM else len(Tt)); out+=np.c_[q].tobytes()+UV.astype('<f2').tobytes()+(b'' if m in QM else Tt.astype('<i4').tobytes()); n+=1;tv+=len(q);tt_+=len(Tt)//3
 struct.pack_into('<i',out,8,n); open('res/hamamatsu_mesh.bytes','wb').write(out)
 print('meshes',n,'verts',tv,'tris',tt_,'MB',len(out)/1e6,mats,'lamps',len(lamps),'poles',sum(map(len,poles)),'trees',len(trees))
 import pickle; pickle.dump(dict(A={k:(np.vstack(v[0]),np.concatenate(v[2])) for k,v in A.items()},RT=RT,roadU=roadU,walkU=walkU,lot=lot,grass=grass,soil=soil,waterV=waterV,B=B,rampHigh=rampHigh,rampLow=rampLow,yard=yard,white=paintW,yellow=paintY,lamps=lamps,poles=poles,trees=trees,streams=streams),open('dbg.pkl','wb'))

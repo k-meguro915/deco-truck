@@ -27,10 +27,7 @@ MonoBehaviour:
   cargoId: live_seafood
   legacyCargoName: 
   cargoKg: 2600
-  kind: 0
-  viewerGoal: 0
   timeLimitSec: 320
   requiredPopularity: 0
   requiredTrust: 35
-  requiredFame: 0
   available: 1

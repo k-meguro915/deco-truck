@@ -28,10 +28,7 @@ MonoBehaviour:
   cargoId: local_sweets
   legacyCargoName: 
   cargoKg: 3200
-  kind: 0
-  viewerGoal: 0
   timeLimitSec: 711
   requiredPopularity: 0
   requiredTrust: 0
-  requiredFame: 0
   available: 1

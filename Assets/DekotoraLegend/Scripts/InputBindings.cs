@@ -25,14 +25,14 @@ namespace DekotoraLegend
     /// ゲームパッドのボタンは「位置」で持つ（Input System の名前：buttonSouth など）。
     /// Nintendo Switch Pro コントローラーでは 下 = B、右 = A、左 = Y、上 = X。画面には Pro コントローラーの名前で出す。
     ///
-    /// 同時押し（L＋R でハザードなど）：2 つのボタンを 0.2 秒以内に押すと同時押しの操作になる。
-    /// 同時押しに使うボタンだけを割り当てた操作（L：左ウインカーなど）は、押してから 0.2 秒待つか、その前に離したときに効く
+    /// 同時押し（L＋R でハザードなど）：2 つのボタンを 0.12 秒以内に押すと同時押しの操作になる。
+    /// 同時押しに使うボタンだけを割り当てた操作（L：左ウインカーなど）は、押してから 0.12 秒待つか、その前に離したときに効く
     /// （待たないと、同時押しのつもりでもウインカーが先に出てしまうため）。
     /// </summary>
     public static class InputBindings
     {
         /// <summary>同時押しとみなす時間（秒）。</summary>
-        public const float ChordWindow = 0.2f;
+        public const float ChordWindow = 0.12f;
 
         public struct Def
         {
@@ -312,7 +312,11 @@ namespace DekotoraLegend
         /// Gamepad.current だけを見ると、1 台のパッドが 2 台の機器に見えるとき（Switch の Pro コントローラーを
         /// Steam などと一緒に使うとき）、それぞれが別のフレームで「押した」を出し、1 回押しただけで 2 回効いていた
         /// （視点の切り替えが一瞬で元に戻る）。どれかのパッドで押していれば「押している」とし、押した・離したは
-        /// そのまとめた状態の変わり目から作る。離してすぐ（Debounce 秒以内）の「押した」は、同じ押下の重なりとして捨てる。
+        /// そのまとめた状態の変わり目から作る。パッドが 2 台以上に見えるときだけ、離してすぐ（Debounce 秒以内）の「押した」を
+        /// 同じ押下の重なりとして捨てる（「押している」は捨てない。捨てるとアクセルが途切れる）。
+        ///
+        /// ボタンの変化は入力が届くたびに集めておく（Collect）。フレームごとに今の状態を見るだけだと、
+        /// 処理が重いときに、フレームの間に押して離したボタンを読み落とす。
         /// </summary>
         struct PadState { public bool held, down, up; }
         const float Debounce = 0.08f;
@@ -320,10 +324,44 @@ namespace DekotoraLegend
         static readonly Dictionary<string, float> releasedAt = new Dictionary<string, float>();
         static readonly Dictionary<string, PadState> padState = new Dictionary<string, PadState>();
         static bool anyPad;
+        static int padCount;
+        static readonly HashSet<string> tapped = new HashSet<string>();   // 前に読んでから、一度でも押されたボタン
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Listen()
+        {
+            tapped.Clear(); prevHeld.Clear(); releasedAt.Clear(); padState.Clear(); pressedAt.Clear(); fired.Clear(); consumed.Clear();
+            frame = -1;
+            padCount = 0;
+            InputSystem.onAfterUpdate -= Collect;
+            InputSystem.onAfterUpdate += Collect;
+        }
+
+        /// <summary>入力が届くたびに：押されたボタンを、次に読むまで覚えておく。</summary>
+        static void Collect()
+        {
+            if (!Application.isPlaying) return;
+            // 描画の直前などの更新では数えない（同じ押下を 2 回数えないように）
+            UnityEngine.InputSystem.LowLevel.InputUpdateType t = UnityEngine.InputSystem.LowLevel.InputState.currentUpdateType;
+            if (t != UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic && t != UnityEngine.InputSystem.LowLevel.InputUpdateType.Fixed) return;
+            foreach (Gamepad g in Gamepad.all)
+                foreach (string c in PadControls)
+                {
+                    ButtonControl b = PadButton(g, c);
+                    if (b != null && b.wasPressedThisFrame) tapped.Add(c);
+                }
+        }
 
         static void ReadPads(float now)
         {
             anyPad = Gamepad.all.Count > 0;
+            if (Gamepad.all.Count != padCount)
+            {
+                padCount = Gamepad.all.Count;
+                List<string> names = new List<string>();
+                foreach (Gamepad g in Gamepad.all) names.Add(g.displayName + "（" + g.layout + "）");
+                Debug.Log("[パッド] " + padCount + " 台：" + string.Join("、", names.ToArray()));
+            }
             foreach (string c in PadControls)
             {
                 bool held = false, exists = false;
@@ -337,16 +375,17 @@ namespace DekotoraLegend
                 bool was;
                 prevHeld.TryGetValue(c, out was);
                 PadState s = new PadState { held = held };
-                if (held && !was)
-                {
-                    float r;
-                    if (releasedAt.TryGetValue(c, out r) && now - r < Debounce) { s.held = false; held = false; }   // 重なりの押下は捨てる
-                    else s.down = true;
-                }
+                bool tap = tapped.Contains(c);
+                float r;
+                bool echo = Gamepad.all.Count > 1 && releasedAt.TryGetValue(c, out r) && now - r < Debounce;   // 2 台目から遅れて届いた、同じ押下
+                if (held && !was) s.down = !echo;
                 else if (!held && was) { s.up = true; releasedAt[c] = now; }
+                else if (held && was && tap && Gamepad.all.Count == 1) s.down = true;                          // 読む前に離して、また押した
+                else if (!held && tap && !echo) { s.down = true; s.up = true; releasedAt[c] = now; }           // 読む前に押して離した
                 prevHeld[c] = held;
                 if (exists) padState[c] = s; else padState.Remove(c);
             }
+            tapped.Clear();
         }
 
         static bool Has(string c, out PadState s) { return padState.TryGetValue(c, out s); }

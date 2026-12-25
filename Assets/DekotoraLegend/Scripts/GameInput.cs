@@ -65,8 +65,37 @@ namespace DekotoraLegend
             return a < dz ? 0f : Mathf.Sign(v) * (a - dz) / (1f - dz);
         }
 
-        public static Vector2 LeftStick { get { Gamepad g = Pad; return g != null ? g.leftStick.ReadValue() : Vector2.zero; } }
-        public static Vector2 RightStick { get { Gamepad g = Pad; return g != null ? g.rightStick.ReadValue() : Vector2.zero; } }
+        // スティックと ZL/ZR も、つながっているすべてのパッドから、いちばん大きく倒している（押している）ものを読む。
+        // Gamepad.current は「最後に信号が来たパッド」なので、2 台に見えるときに触っていない方へ切り替わり、
+        // 倒しているのにハンドルが 0 になる瞬間があった。
+        static Vector2 Stick(bool left)
+        {
+            Vector2 best = Vector2.zero;
+            foreach (Gamepad g in Gamepad.all)
+            {
+                Vector2 v = left ? g.leftStick.ReadValue() : g.rightStick.ReadValue();
+                if (v.sqrMagnitude > best.sqrMagnitude) best = v;
+            }
+            return best;
+        }
+
+        /// <summary>ZR（プラス）と ZL（マイナス）。</summary>
+        static float TriggerAxis
+        {
+            get
+            {
+                float l = 0f, r = 0f;
+                foreach (Gamepad g in Gamepad.all)
+                {
+                    l = Mathf.Max(l, g.leftTrigger.ReadValue());
+                    r = Mathf.Max(r, g.rightTrigger.ReadValue());
+                }
+                return r - l;
+            }
+        }
+
+        public static Vector2 LeftStick { get { return Stick(true); } }
+        public static Vector2 RightStick { get { return Stick(false); } }
 
         // ---- 走行中の操作（キーコンフィグで変えられる。割り当ては InputBindings）----
         /// <summary>キーボードかゲームパッドで押した瞬間。ゲームパッドはメニュー表示中は効かない。</summary>
@@ -81,7 +110,8 @@ namespace DekotoraLegend
                 if (InputBindings.KeyHeld(BindAction.SteerLeft)) v -= 1f;
                 if (InputBindings.KeyHeld(BindAction.SteerRight)) v += 1f;
                 // 左スティックでハンドル（真ん中付近は少し鈍く、細かく切れるように）
-                float st = Dead(LeftStick.x);
+                // 端まで倒しても 1 に届かないパッドがあるので、9 割で切り切ったことにする
+                float st = Mathf.Clamp(Dead(LeftStick.x) / 0.9f, -1f, 1f);
                 v += Mathf.Sign(st) * st * st * 0.35f + st * 0.65f;
                 return Mathf.Clamp(v, -1f, 1f);
             }
@@ -107,8 +137,7 @@ namespace DekotoraLegend
                 float v = 0f;
                 if (Held(Key.W) || Held(Key.UpArrow)) v += 1f;
                 if (Held(Key.S) || Held(Key.DownArrow)) v -= 1f;
-                Gamepad g = Pad;
-                if (g != null) v += Dead(g.leftStick.ReadValue().y) + g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();
+                v += Dead(LeftStick.y) + TriggerAxis;
                 return Mathf.Clamp(v, -1f, 1f);
             }
         }
@@ -169,19 +198,21 @@ namespace DekotoraLegend
         static float navRepeatAt;
         static Vector2Int navHeld;
 
+        /// <summary>十字キー。フレームの間に押して離したものも拾う。</summary>
+        static bool Dpad(string dir) { return InputBindings.ControlHeld("dpad/" + dir) || InputBindings.ControlDown("dpad/" + dir); }
+
         /// <summary>メニューで動かす向き（押した瞬間と、押し続けたときのくり返し）。x：左右、y：上がプラス。</summary>
         public static Vector2Int MenuMove
         {
             get
             {
-                Gamepad g = Pad;
-                if (g == null) return Vector2Int.zero;
-                Vector2 st = g.leftStick.ReadValue();
+                if (Pad == null) return Vector2Int.zero;
+                Vector2 st = LeftStick;
                 Vector2Int d = Vector2Int.zero;
-                if (g.dpad.up.isPressed || st.y > 0.6f) d.y = 1;
-                else if (g.dpad.down.isPressed || st.y < -0.6f) d.y = -1;
-                else if (g.dpad.right.isPressed || st.x > 0.6f) d.x = 1;
-                else if (g.dpad.left.isPressed || st.x < -0.6f) d.x = -1;
+                if (Dpad("up") || st.y > 0.5f) d.y = 1;
+                else if (Dpad("down") || st.y < -0.5f) d.y = -1;
+                else if (Dpad("right") || st.x > 0.5f) d.x = 1;
+                else if (Dpad("left") || st.x < -0.5f) d.x = -1;
                 float now = Time.unscaledTime;
                 if (d == Vector2Int.zero) { navHeld = d; return d; }
                 if (d != navHeld) { navHeld = d; navRepeatAt = now + 0.38f; return d; }
@@ -236,8 +267,7 @@ namespace DekotoraLegend
             get
             {
                 float v = 0f;
-                Gamepad g = Pad;
-                if (g != null) v += g.rightTrigger.ReadValue() - g.leftTrigger.ReadValue();
+                v += TriggerAxis;
                 if (Held(Key.Equals) || Held(Key.NumpadPlus)) v += 1f;
                 if (Held(Key.Minus) || Held(Key.NumpadMinus)) v -= 1f;
                 return Mathf.Clamp(v, -1f, 1f);
@@ -291,8 +321,7 @@ namespace DekotoraLegend
             {
                 Mouse m = Mouse.current;
                 float v = m != null ? m.scroll.ReadValue().y / 120f : 0f;
-                Gamepad g = Pad;
-                if (g != null && g.rightStickButton.isPressed) v += g.rightStick.ReadValue().y * 6f * Time.unscaledDeltaTime;
+                if (PadHeld(p => p.rightStickButton)) v += RightStick.y * 6f * Time.unscaledDeltaTime;
                 return v;
             }
         }
