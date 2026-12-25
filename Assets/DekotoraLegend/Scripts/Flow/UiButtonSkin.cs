@@ -6,7 +6,7 @@ namespace DekotoraLegend
 {
     /// <summary>
     /// ボタンと切り替え（トグル）の見た目。UiTheme が全部のボタンに付ける。
-    ///   ・ふだん：紺の塗り　・選択中（ON）：金の塗りに濃い文字　・お金を使う／出発：赤の塗り　・押せない：暗い紺に灰色の文字
+    ///   ・ふだん：紺の塗り　・選択中（ON）：金の塗りに濃い文字　・お金を使う／出発：赤の塗り　・押せない：暗い紺に灰色の文字（選ぶと枠だけ付く。UiLock）
     /// 種類やタブのように ON が残るボタンは、カーソルが乗っただけのときは金の枠だけにして、ON と見分けられるようにする。
     /// 文字の大きさはボタンの高さに合わせ、入りきらないときは小さくする。
     /// </summary>
@@ -212,15 +212,15 @@ namespace DekotoraLegend
 
         void Paint(bool selected)
         {
-            bool can = sel.IsInteractable();
-            bool focus = selected && can;
+            bool focus = selected && sel.IsInteractable();
+            bool can = sel.IsInteractable() && !UiLock.IsLocked(sel);
             if (toggle != null) on = toggle.isOn;
             else if (mark != null) { on = mark.enabled; mark.canvasRenderer.SetAlpha(0f); }
             bool red = !card && !hasOn && label != null && IsRed(label.text);
 
             Color f, line = Color.clear, ink = Color.white;
             if (card) { f = focus ? FaceHover : CardFace; if (focus) line = UiTheme.Gold; }
-            else if (!can) { f = FaceOff; ink = OffText; }
+            else if (!can) { f = FaceOff; ink = OffText; if (focus) line = inRow ? Color.white : UiTheme.Gold; }
             else if (hasOn)
             {
                 f = on ? UiTheme.Gold : focus ? FaceHover : Face;

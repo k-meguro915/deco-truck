@@ -506,7 +506,6 @@ namespace DekotoraLegend
         // ボタンから呼ぶ（OnClick に登録してある）
         // =====================================================================
         public void BackToGarage() { Leave(GameScenes.Garage); }
-        public void GoToTitle() { Leave(GameScenes.Title); }
 
         /// <summary>試着中のものを全部やめる。</summary>
         public void ClearTrials()

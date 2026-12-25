@@ -56,6 +56,7 @@ namespace DekotoraLegend
         ChaseCamera cam;
         NaviMap navi;
         SideMirrors mirrors;
+        bool mirrorsOn = true;
         TruckStyler styler;
         TruckSignals signals;
         PhotoMode photo;
@@ -96,6 +97,8 @@ namespace DekotoraLegend
 
             cam = sceneCamera.GetComponent<ChaseCamera>();
             if (cam == null) cam = sceneCamera.gameObject.AddComponent<ChaseCamera>();
+            RoadBeam beam = truck.GetComponentInChildren<RoadBeam>(true);
+            if (beam != null) beam.LightPaleRoad();   // 花びらの積もった路面にもライトを当てる
             cam.target = truck.transform;
             cam.targetBody = truck.Body;
             cam.cam = sceneCamera;
@@ -154,7 +157,7 @@ namespace DekotoraLegend
 
             attention = Attention.Of(state.Looks);
             field.BeginRun(attention.level);
-            if (hud != null) hud.Begin(attention, naviMap);
+            if (hud != null) hud.Begin(attention, naviMap, mirrors);
             navi.Active = true;
             phase = Phase.Driving;
             cam.mode = CameraMode.Chase;
@@ -169,7 +172,7 @@ namespace DekotoraLegend
         void Update()
         {
             GameInput.MenuMode = phase != Phase.Driving;
-            mirrors.Visible = phase == Phase.Driving && cam.mode == CameraMode.Cabin;   // 画面には出さず、キャブ横の鏡だけ
+            mirrors.Visible = phase == Phase.Driving && !photo.Active && (cam.mode == CameraMode.Cabin || (mirrorsOn && hud != null && hud.cockpit != null));
             field.Running = phase == Phase.Driving && !photo.Active && goalAt < 0f;
             UpdateScreen();
 
@@ -200,6 +203,11 @@ namespace DekotoraLegend
             elapsed += Time.deltaTime;
             state.fatigue = Mathf.Min(100f, state.fatigue + Tuning.FatiguePerSecond * Time.deltaTime);
             if (GameInput.CameraPressed) cam.ToggleDriveView();
+            if (GameInput.MirrorPressed)
+            {
+                mirrorsOn = !mirrorsOn;
+                ShowToast(mirrorsOn ? "サイドミラー：表示" : "サイドミラー：非表示");
+            }
             if (GameInput.AutoPressed)
             {
                 truck.Autopilot = !truck.Autopilot;
@@ -317,6 +325,7 @@ namespace DekotoraLegend
                 shownRank = rank;
                 ShowToast("<color=" + PromoRules.RankColor(rank) + "><b>" + PetalRules.Title(rank) + "</b></color>　" + PromoRules.Goal(job.viewerGoal, rank).ToString("N0") + "枚 舞わせた");
             }
+            if (hud != null && hud.cockpit != null) hud.cockpit.Show(truck, state, signals, cam.mode == CameraMode.Cabin, mirrorsOn);
             if (hud != null)
                 hud.Show(count, job.viewerGoal, field, job.timeLimitSec - elapsed, truck.SpeedKmh, petals.Remain(truck.transform.position));
             if (helpText != null) helpText.text = DriveScene.DriveHelp(GameInput.PadConnected);

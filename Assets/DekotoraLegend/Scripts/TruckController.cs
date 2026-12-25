@@ -529,8 +529,11 @@ namespace DekotoraLegend
 					bool flag = k % 2 == 0;
 					float num3 = ((k < 2 || Is4t) ? 0f : 0.12f);   // 4t の原型はダブルタイヤの真ん中が原点
 					obj2.transform.localPosition = new Vector3(flag ? num3 : (0f - num3), 0f, 0f);
-					obj2.transform.localRotation = (flag ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity) * transform10.localRotation;
-					obj2.transform.localScale = transform10.localScale;
+					// 大きさと向きは、モデルの根元の分も含める（形が cm で書き出されたモデルは、根元に 100 倍が付いている）
+					Vector3 protoScale = transform10.lossyScale;
+					Vector3 rootScale = visualRoot.lossyScale;
+					obj2.transform.localRotation = (flag ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity) * (Quaternion.Inverse(visualRoot.rotation) * transform10.rotation);
+					obj2.transform.localScale = new Vector3(protoScale.x / rootScale.x, protoScale.y / rootScale.y, protoScale.z / rootScale.z);
 					obj2.SetActive(value: true);
 				}
 				array = componentsInChildren2;

@@ -930,6 +930,8 @@ namespace DekotoraLegend
         public void ShowHub() { ShowStep(Step.Hub); }
         public void ShowJobs() { ShowStep(Step.Jobs); }
         public void ShowCustomize() { ShowStep(Step.Customize); }
+        /// <summary>撮影走行へ（依頼は受けない）。</summary>
+        public void GoToPhotograph() { gm.GoTo(GameScenes.DrivePhotograph); }
         public void GoToShop() { gm.GoTo(GameScenes.Shop); }
 
         // ---- カスタマイズのビュー（向きのボタン・UI を隠す）----

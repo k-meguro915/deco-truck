@@ -4257,6 +4257,7 @@ namespace DekotoraLegend
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = true;
+            mr.renderingLayerMask |= NightVisuals.RoadLightMask;   // 路面と同じくトラックの光を当てる（汚れだけ暗く残らないように）
             return go;
         }
     }

@@ -1,6 +1,6 @@
 ﻿// ノベルの台本を CSV から作る（エディタ専用）
 // ・Data/Csv/Novel の CSV 1つが台本（NovelScript）1つになる。ファイル名が台本の名前（Resources/Novel/Scripts/<ファイル名>.asset）
-// ・op.csv はオープニング（Opening シーン）の台本。ほかはイベント（Resources/NovelEvents）から流す
+// ・op.csv はオープニング（Opening シーン）の台本。ほかの台本は、ノベルのイベント（Resources/NovelEvents）を作ると流せる（今は 1 つも無い）
 // ・CSV の1行目は見出し。列：Speaker（話す人）, Text（文）, Background（背景）, Portrait（立ち絵）, Cue（演出）
 //   （日本語の見出し「話す人・文・背景・立ち絵・演出」でもよい。Text 以外の列は無くてもよい）
 //   ・演出は、その行で始める演出の名前（オープニングのカメラの切り替えなど。名前は OpeningStage を参照）
@@ -9,7 +9,7 @@
 //   ・背景に「-」と書くと背景を消して、後ろのゲームの画面を見せる。立ち絵に「-」と書くと立ち絵を消す
 // ・Excel で直すときは「CSV UTF-8（コンマ区切り）」で保存する。セルの中の改行はそのまま1行の中の改行になる
 // ・すでにある台本は中身だけ入れ替える（イベントからの参照は切れない）
-// ・台本がまだ1つも無いときは、エディタを開いたときに自動で読み込み、サンプルのイベントも作る
+// ・台本がまだ1つも無いときは、エディタを開いたときに自動で読み込む
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -23,7 +23,6 @@ public static class NovelCsvTool
     public const string CsvFolder = "Assets/DekotoraLegend/Data/Csv/Novel";
     public const string ScriptFolder = "Assets/DekotoraLegend/Data/Resources/Novel/Scripts";
     public const string ArtFolder = "Assets/DekotoraLegend/Novel";
-    public const string EventFolder = "Assets/DekotoraLegend/Data/Resources/" + NovelDirector.EventsPath;
 
     static NovelCsvTool()
     {
@@ -32,7 +31,6 @@ public static class NovelCsvTool
             if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             if (AssetDatabase.IsValidFolder(ScriptFolder) || !Directory.Exists(CsvFolder)) return;
             ImportAll();
-            MakeSampleEvents();
         };
     }
 
@@ -41,13 +39,6 @@ public static class NovelCsvTool
     {
         int n = ImportAll();
         EditorUtility.DisplayDialog("ノベルの台本", n + " 本の台本を読み込みました（" + CsvFolder + " → " + ScriptFolder + "）。\n警告はコンソールに出ています。", "OK");
-    }
-
-    [DekoTool(DekoToolKind.Data, "ノベル", "サンプルのイベントを作る", 51, "確かめ用のノベルのイベントを作る")]
-    public static void SampleEventsFromMenu()
-    {
-        int n = MakeSampleEvents();
-        Debug.Log("[NovelCsvTool] サンプルのイベントを " + n + " 個作りました（あるものはそのまま）：" + EventFolder);
     }
 
     // =====================================================================
@@ -199,35 +190,6 @@ public static class NovelCsvTool
             rows.Add(row);
         }
         return rows;
-    }
-
-    // =====================================================================
-    // サンプルのイベント（Data/Csv/Novel のサンプルの台本を流す）
-    // =====================================================================
-    static int MakeSampleEvents()
-    {
-        EnsureFolder(EventFolder);
-        int n = 0;
-        n += SampleEvent("10_FirstDriveStart", "drive_start_first", NovelTiming.DriveStart, null);
-        n += SampleEvent("20_ArrivePort", "arrive_port", NovelTiming.Arrive, e => { e.destinationId = "port"; });
-        n += SampleEvent("30_FirstDelivery", "first_delivery", NovelTiming.AfterDelivery, e => { e.minDeliveries = 1; });
-        n += SampleEvent("90_Chapter1Clear", "ch1_clear", NovelTiming.ChapterClear, e => { e.priority = 10; e.setFlag = "ch1_cleared"; });
-        AssetDatabase.SaveAssets();
-        return n;
-    }
-
-    static int SampleEvent(string id, string scriptName, NovelTiming timing, System.Action<NovelEvent> setup)
-    {
-        string path = EventFolder + "/" + id + ".asset";
-        if (AssetDatabase.LoadAssetAtPath<NovelEvent>(path) != null) return 0;
-        NovelScript script = AssetDatabase.LoadAssetAtPath<NovelScript>(ScriptFolder + "/" + scriptName + ".asset");
-        if (script == null) { Debug.LogWarning("[NovelCsvTool] サンプルの台本「" + scriptName + "」がありません。"); return 0; }
-        NovelEvent e = ScriptableObject.CreateInstance<NovelEvent>();
-        e.script = script;
-        e.timing = timing;
-        if (setup != null) setup(e);
-        AssetDatabase.CreateAsset(e, path);
-        return 1;
     }
 
     static void EnsureFolder(string folder)

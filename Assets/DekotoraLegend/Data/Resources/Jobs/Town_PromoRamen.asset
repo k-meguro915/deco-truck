@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: dc864698e446bb14f89f64c870db428b, type: 3}
+  m_Name: Town_PromoRamen
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.JobData
+  displayName: "\u65B0\u30E1\u30CB\u30E5\u30FC\u306E\u5BA3\u4F1D\u8D70\u884C"
+  description: "\u30E9\u30FC\u30E1\u30F3\u5E97\u300C\u9EBA\u51E6 \u307E\u308B\u798F\u300D\u304B\u3089\u3002\u65B0\u3057\u3044\u5473\u564C\u30E9\u30FC\u30E1\u30F3\u304C\u3067\u304D\u305F\u306E\u3067\u3001\u8A55\u5224\u306E\u30C7\u30B3\u30C8\u30E9\u3067\u753A\u3058\u3085\u3046\u306B\u5E83\u3081\u3066\u307B\u3057\u3044\u30023\u5206\u306E\u3042\u3044\u3060\u306B\u4EBA\u306E\u591A\u3044\u5834\u6240\u3092\u56DE\u3063\u3066\u3001\u3067\u304D\u308B\u3060\u3051\u5927\u52E2\u306B\u898B\u3066\u3082\u3089\u304A\u3046\u3002"
+  sortOrder: 11
+  areaId: tokyo
+  destinationId: shotengai
+  legacyDestination: 0
+  originIc: 
+  autoReward: 0
+  autoPenalty: 0
+  autoTimeLimit: 0
+  reward: 50000
+  penalty: 10000
+  cargoId: promo_banners
+  legacyCargoName: 
+  cargoKg: 500
+  kind: 1
+  viewerGoal: 300
+  brandId: marufuku
+  timeLimitSec: 180
+  requiredPopularity: 0
+  requiredTrust: 0
+  requiredFame: 10
+  available: 1

@@ -77,6 +77,7 @@ namespace DekotoraLegend
         public int requiredFame;       // 受注に必要な評判（依頼のエリアで積み上げた分だけ。見た目の分は入らない）
         public JobKind kind;           // 遊び方（配送・宣伝走行・花吹雪走行）
         public int viewerGoal;         // 宣伝走行：見てもらう人数／花吹雪走行：舞わせる枚数の目標（3 段階のまんなか。PromoRules）
+        public string brandId;         // 宣伝走行：宣伝するブランドの ID（BrandData）
         public bool delicate;          // 揺れに弱い（急ブレーキ・急ハンドルでも傷む）
         public float freshRate;        // 鮮度の落ちる速さ（0 は鮮度なし、1 が標準）
         public string destinationId = DestinationDefaults.Shotengai;   // 届け先の ID（DestinationData）

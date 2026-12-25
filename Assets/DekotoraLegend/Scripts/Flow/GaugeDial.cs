@@ -63,6 +63,15 @@ namespace DekotoraLegend
         public static Color Tint(Color c, Color t) { return c * t; }
     }
 
+    /// <summary>文字盤の色の帯（from〜to は 0〜1 で、針の範囲での位置）。</summary>
+    [System.Serializable]
+    public struct GaugeBand
+    {
+        public float from, to;
+        public Color color;
+        public GaugeBand(float from, float to, Color color) { this.from = from; this.to = to; this.color = color; }
+    }
+
     /// <summary>計器の文字盤（影・メッキの縁・盤面・目盛り・赤い帯）。RectTransform の短いほうの辺が直径。</summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public class GaugeDial : MaskableGraphic
@@ -98,6 +107,10 @@ namespace DekotoraLegend
         public float zoneTo = 1f;
         public float zoneWidth = 0.06f;
         public Color zoneColor = new Color(0.9f, 0.12f, 0.08f, 1f);
+
+        [Tooltip("赤い帯の代わりに出す、色分けの帯（速さの目安など。空なら出さない）")]
+        public GaugeBand[] bands;
+        public float bandWidth = 0.12f;
 
         /// <summary>盤面（縁の内側）の半径。</summary>
         public float FaceRadius
@@ -144,6 +157,9 @@ namespace DekotoraLegend
             // 帯
             if (zoneTo > zoneFrom)
                 GaugeMesh.Ring(vh, o, r1 - rf * zoneWidth, r1, AngleAt(zoneFrom), AngleAt(zoneTo), GaugeMesh.Tint(zoneColor, t), GaugeMesh.Tint(zoneColor, t));
+            if (bands != null)
+                foreach (GaugeBand b in bands)
+                    GaugeMesh.Ring(vh, o, r1 - rf * bandWidth, r1, AngleAt(b.from), AngleAt(b.to), GaugeMesh.Tint(b.color, t), GaugeMesh.Tint(b.color, t));
             // 目盛り
             Color tc = GaugeMesh.Tint(tickColor, t);
             int majors = Mathf.Max(2, majorCount);

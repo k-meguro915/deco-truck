@@ -102,6 +102,7 @@ public static partial class GarageSceneBuilder
         if (EnsureAreaJobs(canvasGo.transform, controller)) changed = true;
         if (EnsureLoadingGui(canvasGo.transform, controller)) changed = true;
         if (TidyLoading(canvasGo.transform, controller)) changed = true;
+        if (EnsurePhotograph(canvasGo.transform, controller)) changed = true;
         if (EnsureReplayList(canvasGo.transform)) changed = true;
         if (EnsureSettings(canvasGo.transform)) changed = true;
         if (TrimStatusCard(canvasGo.transform)) changed = true;
@@ -1360,6 +1361,27 @@ public static partial class GarageSceneBuilder
             changed = true;
         }
         return changed;
+    }
+
+    /// <summary>ハブの「撮影に出かける」ボタン（パーツショップの下）が無ければ置く。5 つ並ぶよう、大きいボタンを少し低くする。置いたら true。</summary>
+    static bool EnsurePhotograph(Transform canvas, GarageScene controller)
+    {
+        const string name = "PhotographButton";
+        const float height = 96f;
+        Transform hub = canvas.Find("HubPanel");
+        if (hub == null || hub.Find(name) != null) return false;
+        UnityEngine.UI.Button b = UiFactory.Button(name, hub, "撮影に出かける", height, 36);
+        Transform after = hub.Find("ShopButton");
+        if (after != null) b.transform.SetSiblingIndex(after.GetSiblingIndex() + 1);
+        UiButtonSkin.Of(b.transform).SetIcon("photo", "桜並木を走って、愛車の写真を残す", true);
+        UnityEventTools.AddPersistentListener(b.onClick, controller.GoToPhotograph);
+        foreach (string other in new[] { "JobsButton", "CustomizeButton", "ShopButton", "RestButton" })
+        {
+            Transform t = hub.Find(other);
+            UnityEngine.UI.LayoutElement le = t != null ? t.GetComponent<UnityEngine.UI.LayoutElement>() : null;
+            if (le != null && le.preferredHeight > height) UiFactory.Height(le, height);
+        }
+        return true;
     }
 
     /// <summary>

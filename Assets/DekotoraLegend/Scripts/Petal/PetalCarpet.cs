@@ -40,6 +40,7 @@ namespace DekotoraLegend
             foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>())
             {
                 r.gameObject.layer = NightVisuals.RoadLayer;     // 路面の映り込みには写さない
+                r.renderingLayerMask |= NightVisuals.PaleRoadLightMask;     // トラックの光を、弱めて当てる
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             Loose(root, path);

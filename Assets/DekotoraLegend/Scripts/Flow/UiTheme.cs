@@ -45,8 +45,9 @@ namespace DekotoraLegend
         }
 
         /// <summary>
-        /// 選択したボタンが消えたり、フォーカスが外れたりしたら、操作できる最初のボタンへ戻す。
+        /// 選択したボタンが消えたり、フォーカスが外れたりしたら、操作できるボタンを選び直す。
         /// （マウスで押してパネルが切り替わると選択が消え、コントローラーで進めなくなるため）
+        /// 選んでいたボタンがまだ使えればそれを、消えていれば、同じ枠の中のいちばん近いボタンを選ぶ。
         /// </summary>
         static void KeepFocus()
         {
@@ -57,15 +58,53 @@ namespace DekotoraLegend
             if (sel != null && sel.activeInHierarchy)
             {
                 Selectable s = sel.GetComponent<Selectable>();
-                if (s != null && s.interactable) return;
+                if (s != null && s.interactable) { Remember(s); return; }
             }
-            foreach (Selectable s in FindObjectsByType<Selectable>(FindObjectsSortMode.None))
+            Selectable next = lastFocus != null && CanFocus(lastFocus) ? lastFocus : null;
+            for (int i = 0; next == null && i < lastParents.Count; i++)
+                if (lastParents[i] != null && lastParents[i].gameObject.activeInHierarchy)
+                    next = Nearest(lastParents[i].GetComponentsInChildren<Selectable>());
+            if (next == null) next = Nearest(FindObjectsByType<Selectable>(FindObjectsSortMode.None));
+            if (next != null) es.SetSelectedGameObject(next.gameObject);
+        }
+
+        // 最後に選んでいたボタンと、その場所・親（内側から順。ボタンが消えたあとに、近くを探すため）
+        static Selectable lastFocus;
+        static Vector3 lastPos;
+        static readonly System.Collections.Generic.List<Transform> lastParents = new System.Collections.Generic.List<Transform>();
+
+        static void Remember(Selectable s)
+        {
+            lastPos = Center(s);
+            if (s == lastFocus) return;
+            lastFocus = s;
+            lastParents.Clear();
+            for (Transform t = s.transform.parent; t != null; t = t.parent) lastParents.Add(t);
+        }
+
+        static Vector3 Center(Selectable s)
+        {
+            RectTransform r = s.transform as RectTransform;
+            return r != null ? r.TransformPoint(r.rect.center) : s.transform.position;
+        }
+
+        static bool CanFocus(Selectable s)
+        {
+            return s.isActiveAndEnabled && s.IsInteractable() && !(s is Scrollbar) && s.navigation.mode != Navigation.Mode.None
+                && s.GetComponentInParent<LoadingScreen>() == null;
+        }
+
+        static Selectable Nearest(Selectable[] list)
+        {
+            Selectable best = null;
+            float min = float.MaxValue;
+            foreach (Selectable s in list)
             {
-                if (s == null || !s.interactable || !s.gameObject.activeInHierarchy) continue;
-                if (s.GetComponentInParent<LoadingScreen>() != null) continue;
-                es.SetSelectedGameObject(s.gameObject);
-                return;
+                if (!CanFocus(s)) continue;
+                float d = (Center(s) - lastPos).sqrMagnitude;
+                if (d < min) { min = d; best = s; }
             }
+            return best;
         }
 
         static readonly System.Collections.Generic.HashSet<Graphic> baked = new System.Collections.Generic.HashSet<Graphic>();
@@ -119,6 +158,7 @@ namespace DekotoraLegend
             if (root == null) return;
             foreach (Button b in root.GetComponentsInChildren<Button>(true)) StyleButton(b);
             foreach (Toggle t in root.GetComponentsInChildren<Toggle>(true)) StyleToggle(t);
+            foreach (Slider s in root.GetComponentsInChildren<Slider>(true)) StyleSlider(s);
             foreach (Image img in root.GetComponentsInChildren<Image>(true)) StylePanel(img);
             foreach (Text t in root.GetComponentsInChildren<Text>(true)) StyleText(t);
         }

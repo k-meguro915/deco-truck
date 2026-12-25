@@ -353,7 +353,7 @@ public static class DriveSceneBuilder
     /// 中は縮尺 1 の大きさで組み、計器盤ごと MeterScale 倍にする（大きさは Meters の Scale で変えられる）。
     /// 追従視点のカメラ（ChaseCamera）は、トラックが計器盤より上に映るように構えてある。
     /// </summary>
-    static DriveMeters BuildMeters(Transform hud)
+    internal static DriveMeters BuildMeters(Transform hud)
     {
         RectTransform root = UiFactory.Child("Meters", hud);
         UiFactory.Anchor(root, BottomCenter, BottomCenter, BottomCenter, new Vector2(0f, 6f), MetersSize);
@@ -426,6 +426,43 @@ public static class DriveSceneBuilder
         UiFactory.SetRef(so, "engineLamp", engineLamp);
         so.ApplyModifiedPropertiesWithoutUndo();
         return meters;
+    }
+
+    /// <summary>
+    /// 町の走行と同じ計器盤とサイドミラーを、ほかの遊びの画面に置く（ModeCockpit）。計器盤のすぐ上に、速さの目安の言葉の札も付ける。
+    /// </summary>
+    internal static ModeCockpit BuildCockpit(RectTransform hud)
+    {
+        RectTransform root = UiFactory.Child("Cockpit", hud);
+        UiFactory.Stretch(root);
+        ModeCockpit c = root.gameObject.AddComponent<ModeCockpit>();
+        c.leftFrame = Framed("LeftMirror", root, new Vector2(0f, 0f), new Vector2(28f, MirrorY), MirrorView, "左ミラー", out c.leftMirror);
+        c.rightFrame = Framed("RightMirror", root, new Vector2(1f, 0f), new Vector2(-28f, MirrorY), MirrorView, "右ミラー", out c.rightMirror);
+        c.leftMirror.uvRect = c.rightMirror.uvRect = new Rect(1f, 0f, -1f, 1f);
+        c.meters = BuildMeters(root);
+
+        // ---- 速さの目安の言葉（2 つの大きい計器の山の間）----
+        RectTransform plate = UiFactory.Child("HintPlate", root);
+        UiFactory.Anchor(plate, BottomCenter, BottomCenter, BottomCenter, new Vector2(0f, c.plateY), new Vector2(248f, 48f));
+        plate.gameObject.AddComponent<UiKeep>();   // 色は ModeCockpit が付ける
+        c.plate = plate;
+        c.plateEdge = UiFactory.Fill(plate, Color.white, true);
+        RectTransform face = UiFactory.Child("Face", plate);
+        UiFactory.Stretch(face);
+        face.offsetMin = new Vector2(2f, 2f);
+        face.offsetMax = new Vector2(-2f, -2f);
+        UiFactory.Fill(face, new Color(0.04f, 0.063f, 0.133f, 1f), true);
+        c.plateText = UiFactory.Label("HintText", plate, "", 22, FontStyle.Bold, Color.white);
+        UiFactory.Stretch(c.plateText.rectTransform);
+        return c;
+    }
+
+    /// <summary>右下の操作説明（右のミラーの上）。</summary>
+    internal static Text BuildHelp(RectTransform hud)
+    {
+        Text help = UiFactory.Label("HelpText", hud, "", UiFactory.SmallSize, FontStyle.Normal, UiFactory.SmallColor, TextAnchor.LowerRight);
+        UiFactory.Anchor(help.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, HelpY), new Vector2(740f, 130f));
+        return help;
     }
 
     static readonly Vector2 Center = new Vector2(0.5f, 0.5f);

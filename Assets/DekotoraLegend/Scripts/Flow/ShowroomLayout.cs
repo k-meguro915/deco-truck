@@ -107,13 +107,6 @@ namespace DekotoraLegend
             title.color = UiTheme.Gold;
             title.rectTransform.offsetMin = new Vector2(40f, 0f);
             title.rectTransform.offsetMax = new Vector2(-1200f, 0f);
-            Button b = bar.GetComponentInChildren<Button>(true);
-            if (b != null)
-            {
-                RectTransform br = (RectTransform)b.transform;
-                br.anchoredPosition = new Vector2(-32f, 0f);
-                br.sizeDelta = new Vector2(180f, 56f);
-            }
             Text info = Find(bar, "InfoText");   // もう一度並べるときは、前に作った物を使う
             if (info == null) info = Object.Instantiate(title, bar);
             info.name = "InfoText";
@@ -122,7 +115,7 @@ namespace DekotoraLegend
             info.fontSize = 26;
             info.color = Color.white;
             info.rectTransform.offsetMin = new Vector2(420f, 0f);
-            info.rectTransform.offsetMax = new Vector2(-248f, 0f);
+            info.rectTransform.offsetMax = new Vector2(-28f, 0f);
             return info;
         }
 

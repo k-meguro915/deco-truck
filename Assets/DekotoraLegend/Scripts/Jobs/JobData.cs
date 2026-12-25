@@ -69,6 +69,8 @@ namespace DekotoraLegend
         public JobKind kind = JobKind.Delivery;
         [Tooltip("宣伝走行：上の報酬どおりになる人数。花吹雪走行：同じく枚数（それより多いと、その分だけ報酬が増える。上限なし）")]
         public int viewerGoal = 0;
+        [Tooltip("宣伝走行：宣伝するブランド（Resources/Brands の BrandData）。走行中の左上のカードがこのブランドの見た目になる")]
+        [BrandId] public string brandId = "";
 
         [Header("条件")]
         [Tooltip("納期（秒）")]
@@ -113,6 +115,7 @@ namespace DekotoraLegend
                 requiredFame = requiredFame,
                 kind = kind,
                 viewerGoal = viewerGoal,
+                brandId = brandId,
             };
             CargoData c = Cargo;
             if (c != null) c.Fill(j);

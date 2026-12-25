@@ -21,11 +21,12 @@ public static class UiDesignBaker
     static readonly string[] PanelPrefabs =
     {
         UiFolder + "/NovelScreen.prefab",
+        UiFolder + "/PhotoStudio.prefab",
         "Assets/DekotoraLegend/UI/Settings/SettingsPanel.prefab",
     };
     static readonly string[] Scenes =
     {
-        GameScenes.Title, GameScenes.Garage, GameScenes.Shop, GameScenes.DriveTown, GameScenes.DrivePromo, GameScenes.DrivePetal,
+        GameScenes.Title, GameScenes.Garage, GameScenes.Shop, GameScenes.DriveTown, GameScenes.DrivePromo, GameScenes.DrivePetal, GameScenes.DrivePhotograph,
     };
     static readonly Vector2 ScreenSize = new Vector2(1920f, 1080f);   // 大きさを測るときの画面（UI の基準と同じ）
 

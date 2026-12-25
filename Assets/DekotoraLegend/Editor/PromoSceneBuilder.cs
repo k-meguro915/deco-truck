@@ -9,8 +9,8 @@ using UnityEngine.SceneManagement;
 using Text = UnityEngine.UI.Text;
 
 /// <summary>
-/// 宣伝走行のシーンに、カメラ・明かり・空と、画面（見てもらえた人・残り時間・速さの目安・一時停止・結果）を置く。
-/// あるものは作り直さない。画面を作り直したいときは PromoCanvas を消してから、もう一度実行する。
+/// 宣伝走行のシーンに、カメラ・明かり・空と、画面（見てもらえた人・残り時間・計器盤とミラー・一時停止・結果）を置く。
+/// あるものは作り直さない（ブランドのカードの無い前の版の画面は、左上のカードと下の計器だけ替える。右上の時間と地図はそのまま）。画面を作り直したいときは PromoCanvas を消してから、もう一度実行する。
 /// </summary>
 public static class PromoSceneBuilder
 {
@@ -20,7 +20,7 @@ public static class PromoSceneBuilder
         Bottom = new Vector2(0.5f, 0f), Center = new Vector2(0.5f, 0.5f);
 
     [DekoTool(DekoToolKind.Scene, "宣伝走行", "シーンと UI を作る", 55,
-        "Drive_Promo のシーンが無ければ作り、人数・残り時間・速さの目安などの UI を置いて保存する", Scene = "Drive_Promo")]
+        "Drive_Promo のシーンが無ければ作り、ブランドのカード・残り時間・計器盤などの UI を置いて保存する", Scene = "Drive_Promo")]
     public static void BuildFromMenu()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -69,9 +69,18 @@ public static class PromoSceneBuilder
         if (UiFactory.FindRoot(scene, CanvasName) == null)
         {
             BuildCanvas(scene, controller, so);
-            // 宣伝走行の列（kind など）が読めるようになってから、依頼の CSV を取り込み直す
-            if (File.Exists(JobCsvTool.CsvPath)) Debug.Log("[PromoSceneBuilder] 依頼の CSV：" + JobCsvTool.Import(JobCsvTool.CsvPath).Summary());
+            ImportJobs();
             changed = true;
+        }
+        else
+        {
+            PromoHud view = so.FindProperty("hud").objectReferenceValue as PromoHud;
+            if (view != null && view.card == null)
+            {
+                UpgradeHud(view, so);
+                ImportJobs();
+                changed = true;
+            }
         }
         so.ApplyModifiedPropertiesWithoutUndo();
         if (changed)
@@ -81,6 +90,29 @@ public static class PromoSceneBuilder
         }
         else Debug.Log("[PromoSceneBuilder] 宣伝走行のシーンはそろっています（作り直しません）。");
         return changed;
+    }
+
+    /// <summary>宣伝走行の列（kind・brand など）が読めるようになってから、依頼の CSV を取り込み直す。</summary>
+    static void ImportJobs()
+    {
+        JobAssetGenerator.GenerateBrands();
+        if (File.Exists(JobCsvTool.CsvPath)) Debug.Log("[PromoSceneBuilder] 依頼の CSV：" + JobCsvTool.Import(JobCsvTool.CsvPath).Summary());
+    }
+
+    /// <summary>前の版の画面を直す：左上のカードと、下の計器・操作説明だけを作り直す。右上の時間と地図・一時停止・結果には触らない。</summary>
+    static void UpgradeHud(PromoHud view, SerializedObject so)
+    {
+        RectTransform hud = (RectTransform)view.transform;
+        foreach (string name in new[] { "CountPanel", "SpeedPanel", "HelpText" })
+        {
+            Transform old = hud.Find(name);
+            if (old != null) Object.DestroyImmediate(old.gameObject);
+        }
+        view.cockpit = DriveSceneBuilder.BuildCockpit(hud);
+        BuildCount(hud, view);
+        UiFactory.SetRef(so, "helpText", DriveSceneBuilder.BuildHelp(hud));
+        EditorUtility.SetDirty(view);
+        Debug.Log("[PromoSceneBuilder] 左上をブランドのカードにし、計器盤とミラーを置きました（右上の時間と地図はそのまま）。");
     }
 
     static void BuildCanvas(Scene scene, PromoScene controller, SerializedObject so)
@@ -95,14 +127,10 @@ public static class PromoSceneBuilder
         PromoHud view = hud.gameObject.AddComponent<PromoHud>();
         UiFactory.SetRef(so, "hud", view);
 
+        view.cockpit = DriveSceneBuilder.BuildCockpit(hud);
         BuildCount(hud, view);
         BuildTimeAndMap(hud, view, so);
-        BuildSpeed(hud, view);
-
-        // ---- 操作説明（右下）----
-        Text help = UiFactory.Label("HelpText", hud, "", UiFactory.SmallSize, FontStyle.Normal, UiFactory.SmallColor, TextAnchor.LowerRight);
-        UiFactory.Anchor(help.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 200f), new Vector2(700f, 130f));
-        UiFactory.SetRef(so, "helpText", help);
+        UiFactory.SetRef(so, "helpText", DriveSceneBuilder.BuildHelp(hud));
 
         // ---- お知らせ ----
         RectTransform toast = Box("Toast", canvas, Top, new Vector2(0f, -28f), new Vector2(900f, 64f));
@@ -117,21 +145,81 @@ public static class PromoSceneBuilder
         Selection.activeGameObject = canvas.gameObject;
     }
 
-    /// <summary>左上：見てもらえた人・目標までの帯・注目度。</summary>
+    /// <summary>左上：ブランドのカード（ロゴ・名前・宣伝文句、見てもらえた人、目標の 3 段階、注目度）。色は再生時に依頼のブランドで決まる。</summary>
     static void BuildCount(RectTransform hud, PromoHud view)
     {
-        RectTransform box = Box("CountPanel", hud, TopLeft, new Vector2(28f, -28f), new Vector2(440f, 218f));
-        At(UiFactory.Label("Caption", box, "見てもらえた人", 24, FontStyle.Bold, UiFactory.SmallColor, TextAnchor.MiddleLeft), 24f, 14f, 390f, 32f);
-        view.countText = At(UiFactory.Label("CountText", box, "0<size=30>人</size>", 72, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 24f, 46f, 200f, 78f);
-        view.goalText = At(UiFactory.Label("GoalText", box, "上々 まで 150人", 24, FontStyle.Bold, Color.white, TextAnchor.LowerRight), 190f, 84f, 226f, 34f);
+        const float edge = 3f, w = 460f, h = 336f;
+        RectTransform box = UiFactory.Child("CountPanel", hud);
+        UiFactory.Anchor(box, TopLeft, TopLeft, TopLeft, new Vector2(28f, -28f), new Vector2(w, h));
+        box.gameObject.AddComponent<UiKeep>();   // ブランドの色を UiTheme に替えられないようにする
+        PromoBrandCard card = box.gameObject.AddComponent<PromoBrandCard>();
+        view.card = card;
+        UnityEngine.UI.Image border = UiFactory.Fill(box, Color.white);
+        RectTransform paper = UiFactory.Child("Paper", box);
+        Place(paper, edge, edge, w - edge * 2f, h - edge * 2f);
+        card.paper = UiFactory.Fill(paper, Color.white);
+
+        // ---- ブランドの帯 ----
+        RectTransform head = UiFactory.Child("Header", box);
+        Place(head, edge, edge, w - edge * 2f, 84f);
+        UnityEngine.UI.Image headFill = UiFactory.Fill(head, Color.white);
+        card.logo = Icon("Logo", head, 0f);
+        Place(card.logo.rectTransform, 14f, 11f, 62f, 62f);
+        card.nameText = Shrink(At(UiFactory.Label("NameText", head, "", 30, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 90f, 6f, 352f, 42f), 18);
+        card.sloganText = Shrink(At(UiFactory.Label("SloganText", head, "", 20, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft), 90f, 46f, 352f, 30f), 14);
+
+        // ---- 人数と、次の目標 ----
+        At(UiFactory.Label("Caption", box, "見てもらえた人", 21, FontStyle.Normal, PromoBrandCard.SubInk, TextAnchor.MiddleLeft), 25f, 94f, 220f, 30f);
+        view.countText = At(UiFactory.Label("CountText", box, "0<size=30>人</size>", 72, FontStyle.Bold, PromoBrandCard.Ink, TextAnchor.MiddleLeft), 25f, 120f, 230f, 84f);
+        view.goalText = At(UiFactory.Label("GoalText", box, "", 20, FontStyle.Normal, PromoBrandCard.SubInk, TextAnchor.MiddleRight), 255f, 124f, 182f, 74f);
+
+        // ---- 目標の帯と、3 段階の印 ----
         RectTransform bar = UiFactory.Child("CountBar", box);
-        Place(bar, 24f, 134f, 392f, 18f);
-        UiFactory.Fill(bar, new Color(1f, 1f, 1f, 0.15f), true);
+        Place(bar, 23f, 230f, 414f, 10f);
+        UiFactory.Fill(bar, new Color(0.85f, 0.85f, 0.87f));
         RectTransform fill = UiFactory.Child("Fill", bar);
         UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
         view.countFill = fill;
-        view.countFillImage = UiFactory.Fill(fill, new Color(1f, 0.7f, 0.28f));
-        view.attentionText = At(UiFactory.Label("AttentionText", box, "注目度 ★☆☆　約11m先から気づかれる", 21, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft), 24f, 166f, 392f, 34f);
+        view.countFillImage = UiFactory.Fill(fill, Color.white);
+        const int n = PromoRules.MaxRank;
+        card.rankIcons = new BrandIcon[n];
+        card.rankTexts = new Text[n];
+        for (int i = 0; i < n; i++)
+        {
+            bool last = i == n - 1;   // いちばん上の段階は帯の右端なので、カードからはみ出さないよう内側へ寄せる
+            Vector2 at = new Vector2((i + 1f) / n, 0.5f);
+            BrandIcon icon = card.rankIcons[i] = Icon("RankIcon" + (i + 1), bar, 3f);
+            UiFactory.Anchor(icon.rectTransform, at, at, Center, new Vector2(last ? -22f : 0f, 0f), new Vector2(48f, 48f));
+            Text t = card.rankTexts[i] = UiFactory.Label("RankText" + (i + 1), bar, "", 20, FontStyle.Bold, PromoBrandCard.SubInk, last ? TextAnchor.MiddleRight : TextAnchor.MiddleCenter);
+            UiFactory.Anchor(t.rectTransform, at, at, new Vector2(last ? 1f : 0.5f, 0.5f), new Vector2(last ? 4f : 0f, -40f), new Vector2(120f, 28f));
+        }
+        view.attentionText = At(UiFactory.Label("AttentionText", box, "注目度 ★☆☆　約11m先から気づかれる", 20, FontStyle.Normal, PromoBrandCard.SubInk, TextAnchor.MiddleLeft), 25f, 294f, 414f, 32f);
+        card.tinted = new UnityEngine.UI.Graphic[] { border, headFill, view.countFillImage };
+        card.Begin(BrandCatalog.Of(null));   // シーンを開いたときの見た目（再生時に依頼のブランドに替わる）
+    }
+
+    static BrandIcon Icon(string name, RectTransform parent, float rim)
+    {
+        BrandIcon icon = UiFactory.Child(name, parent).gameObject.AddComponent<BrandIcon>();
+        icon.raycastTarget = false;
+        icon.rimWidth = rim;
+        RectTransform logo = UiFactory.Child("LogoImage", icon.transform);
+        UiFactory.AnchorOffsets(logo, new Vector2(0.18f, 0.18f), new Vector2(0.82f, 0.82f), Center, Vector2.zero, Vector2.zero);
+        icon.logoImage = UiFactory.Fill(logo, Color.white);
+        icon.logoImage.preserveAspect = true;
+        icon.logoImage.enabled = false;
+        return icon;
+    }
+
+    /// <summary>枠に入りきらない長い文字は、min の大きさまで縮める。</summary>
+    static Text Shrink(Text t, int min)
+    {
+        t.resizeTextForBestFit = true;
+        t.resizeTextMinSize = min;
+        t.resizeTextMaxSize = t.fontSize;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Truncate;
+        return t;
     }
 
     /// <summary>右上：残り時間と、その下に地図。</summary>
@@ -149,38 +237,6 @@ public static class PromoSceneBuilder
         UnityEngine.UI.RawImage image = map.gameObject.AddComponent<UnityEngine.UI.RawImage>();
         image.raycastTarget = false;
         UiFactory.SetRef(so, "naviMap", image);
-    }
-
-    /// <summary>下の中央：速さと、速さの目安の帯（色分けは PromoRules の速さと同じ）。</summary>
-    static void BuildSpeed(RectTransform hud, PromoHud view)
-    {
-        RectTransform box = Box("SpeedPanel", hud, Bottom, new Vector2(0f, 28f), new Vector2(760f, 150f));
-        view.speedText = At(UiFactory.Label("SpeedText", box, "0<size=22> km/h</size>", 50, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 28f, 12f, 230f, 58f);
-        view.speedHintText = At(UiFactory.Label("HintText", box, "しっかり見てもらえる", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleRight), 260f, 12f, 472f, 58f);
-
-        RectTransform bar = UiFactory.Child("SpeedBar", box);
-        Place(bar, 28f, 82f, 704f, 22f);
-        Band(bar, "Slow", 0f, PromoRules.SlowKmh, new Color(0.3f, 0.5f, 0.7f));
-        Band(bar, "Good", PromoRules.SlowKmh, PromoRules.GoodKmh, new Color(0.25f, 0.8f, 0.42f));
-        Band(bar, "Fast", PromoRules.GoodKmh, PromoRules.FastKmh, new Color(0.88f, 0.7f, 0.2f));
-        Band(bar, "TooFast", PromoRules.FastKmh, PromoRules.BarMaxKmh, new Color(0.75f, 0.22f, 0.18f));
-        foreach (float kmh in new[] { PromoRules.SlowKmh, PromoRules.GoodKmh, PromoRules.FastKmh })
-        {
-            Text t = UiFactory.Label("Mark" + kmh.ToString("F0"), bar, kmh.ToString("F0"), 19, FontStyle.Normal, UiFactory.SmallColor);
-            float x = kmh / PromoRules.BarMaxKmh;
-            UiFactory.Anchor(t.rectTransform, new Vector2(x, 0f), new Vector2(x, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(60f, 24f));
-        }
-        RectTransform marker = UiFactory.Child("Marker", bar);
-        UiFactory.Anchor(marker, Vector2.zero, new Vector2(0f, 1f), Center, Vector2.zero, new Vector2(8f, 18f));
-        UiFactory.Fill(marker, Color.white, true);
-        view.speedMarker = marker;
-    }
-
-    static void Band(RectTransform bar, string name, float from, float to, Color c)
-    {
-        RectTransform rt = UiFactory.Child(name, bar);
-        UiFactory.AnchorOffsets(rt, new Vector2(from / PromoRules.BarMaxKmh, 0f), new Vector2(to / PromoRules.BarMaxKmh, 1f), Center, Vector2.zero, new Vector2(-2f, 0f));
-        UiFactory.Fill(rt, c);
     }
 
     static RectTransform BuildPause(RectTransform canvas, PromoScene controller, SerializedObject so)

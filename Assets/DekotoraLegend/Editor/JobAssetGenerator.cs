@@ -12,6 +12,7 @@ public static class JobAssetGenerator
     const string Folder = "Assets/DekotoraLegend/Data/Resources/" + JobCatalog.ResourceFolder;
     const string DestFolder = "Assets/DekotoraLegend/Data/Resources/" + DestinationCatalog.ResourceFolder;
     const string CargoFolder = "Assets/DekotoraLegend/Data/Resources/" + CargoCatalog.ResourceFolder;
+    const string BrandFolder = "Assets/DekotoraLegend/Data/Resources/" + BrandCatalog.ResourceFolder;
     const string AreaFolder = "Assets/DekotoraLegend/Data/Resources/" + AreaCatalog.ResourceFolder;
 
     static JobAssetGenerator()
@@ -22,6 +23,7 @@ public static class JobAssetGenerator
             if (AssetDatabase.FindAssets("t:" + nameof(AreaData), new[] { "Assets" }).Length == 0) GenerateAreas();
             if (AssetDatabase.FindAssets("t:" + nameof(DestinationData), new[] { "Assets" }).Length == 0) GenerateDestinations();
             if (AssetDatabase.FindAssets("t:" + nameof(CargoData), new[] { "Assets" }).Length == 0) GenerateCargos();
+            if (AssetDatabase.FindAssets("t:" + nameof(BrandData), new[] { "Assets" }).Length == 0) GenerateBrands();
             if (AssetDatabase.FindAssets("t:" + nameof(JobData), new[] { "Assets" }).Length == 0) Generate();
             if (AssetDatabase.FindAssets("t:" + nameof(OriginIcTable), new[] { "Assets" }).Length == 0) HighwayAssetTool.EnsureOriginTable();
         };
@@ -88,6 +90,27 @@ public static class JobAssetGenerator
         AssetDatabase.SaveAssets();
         CargoCatalog.Reload();
         Debug.Log("[JobAssetGenerator] 荷物のアセットを " + made + " 個作りました（" + CargoFolder + "）");
+    }
+
+    [DekoTool(DekoToolKind.Data, "標準アセット", "ブランド", 16, "宣伝走行のブランドの、足りないものだけ作る")]
+    public static void GenerateBrands()
+    {
+        if (!AssetDatabase.IsValidFolder(BrandFolder))
+        {
+            Directory.CreateDirectory(BrandFolder);
+            AssetDatabase.Refresh();
+        }
+        int made = 0;
+        foreach (BrandData b in BrandDefaults.Create())
+        {
+            string path = BrandFolder + "/" + b.name + ".asset";
+            if (File.Exists(path)) { Object.DestroyImmediate(b); continue; }
+            AssetDatabase.CreateAsset(b, path);
+            made++;
+        }
+        AssetDatabase.SaveAssets();
+        BrandCatalog.Reload();
+        Debug.Log("[JobAssetGenerator] ブランドのアセットを " + made + " 個作りました（" + BrandFolder + "）");
     }
 
     [DekoTool(DekoToolKind.Data, "標準アセット", "依頼", 15, "足りない依頼だけ作る")]

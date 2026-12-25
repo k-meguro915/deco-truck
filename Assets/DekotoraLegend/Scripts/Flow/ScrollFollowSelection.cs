@@ -10,6 +10,8 @@ namespace DekotoraLegend
     /// uGUI の ScrollRect は、選んだものに合わせて自分ではスクロールしないため
     /// （マウスのホイールでは動くが、パッドで下の行へ移ると、選んだ行が見えないまま止まっていた）。
     /// シーンを読み込むたびに、そのシーンのすべての ScrollRect に付ける（依頼一覧・パーツ一覧・ショップなど）。
+    /// 選んだものが行の中のボタンでも、行の全体（名前など）を見せる。すぐ上の見出しも見せる。
+    /// 先頭の行ならいちばん上まで、最後の行ならいちばん下まで動かす（余白・見出し・案内の文が隠れて残らないように）。
     /// 選んでいるものが変わったときだけ動かすので、ホイールやドラッグで自由にスクロールした位置は戻さない。
     /// </summary>
     [DisallowMultipleComponent]
@@ -41,14 +43,50 @@ namespace DekotoraLegend
             if (sel == last) return;
             last = sel;
             if (sel == null || !sel.transform.IsChildOf(scroll.content)) return;
-            Reveal(scroll, sel.transform as RectTransform);
-            // 依頼一覧の段の頭の行なら、すぐ上の見出しも見せる
-            int i = sel.transform.GetSiblingIndex();
-            if (sel.transform.parent == scroll.content && i > 0)
+            if (sel.transform == scroll.content) return;
+            Transform row = sel.transform;
+            while (row.parent != scroll.content) row = row.parent;
+            Transform head = Header(row.GetSiblingIndex());
+            if (!HasRow(row.GetSiblingIndex(), -1)) ScrollTo(false);
+            else if (!HasRow(row.GetSiblingIndex(), 1)) ScrollTo(true);
+            if (head != null) Reveal(scroll, head as RectTransform);
+            Reveal(scroll, row as RectTransform);
+            Reveal(scroll, sel.transform as RectTransform);   // 行が枠より高いときも、選んだものは必ず見せる
+        }
+
+        /// <summary>i 番目の行のすぐ上の見出し（選べるものが入っていない物）。無ければ null。</summary>
+        Transform Header(int i)
+        {
+            for (i--; i >= 0; i--)
             {
-                Transform above = scroll.content.GetChild(i - 1);
-                if (above.GetComponent<JobSectionView>() != null) Reveal(scroll, above as RectTransform);
+                Transform t = scroll.content.GetChild(i);
+                if (t.gameObject.activeSelf) return IsRow(t) ? null : t;
             }
+            return null;
+        }
+
+        /// <summary>i 番目の行より上（step = -1）・下（1）に、選べる行があるか。</summary>
+        bool HasRow(int i, int step)
+        {
+            for (i += step; i >= 0 && i < scroll.content.childCount; i += step)
+                if (IsRow(scroll.content.GetChild(i))) return true;
+            return false;
+        }
+
+        static bool IsRow(Transform t)
+        {
+            return t.gameObject.activeSelf && t.GetComponentInChildren<UnityEngine.UI.Selectable>() != null;
+        }
+
+        /// <summary>いちばん上・いちばん下まで動かす。</summary>
+        void ScrollTo(bool bottom)
+        {
+            RectTransform vp = scroll.viewport != null ? scroll.viewport : (RectTransform)scroll.transform;
+            Canvas.ForceUpdateCanvases();
+            scroll.StopMovement();
+            Vector2 p = scroll.content.anchoredPosition;
+            p.y = bottom ? Mathf.Max(0f, scroll.content.rect.height - vp.rect.height) : 0f;
+            scroll.content.anchoredPosition = p;
         }
 
         /// <summary>rt が scroll の見える範囲に入るよう、縦にずらす。</summary>

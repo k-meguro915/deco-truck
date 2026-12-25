@@ -29,6 +29,7 @@ MonoBehaviour:
   cargoKg: 500
   kind: 1
   viewerGoal: 300
+  brandId: shotengai
   timeLimitSec: 180
   requiredPopularity: 0
   requiredTrust: 0

@@ -29,6 +29,7 @@ MonoBehaviour:
   cargoKg: 6000
   kind: 0
   viewerGoal: 0
+  brandId: 
   timeLimitSec: 270
   requiredPopularity: 25
   requiredTrust: 0

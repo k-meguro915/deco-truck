@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 829bde5b275e131469c22c21653a98a0, type: 3}
+  m_Name: shotengai
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.BrandData
+  displayName: "\u591C\u8857\u9053\u5546\u5E97\u8857"
+  slogan: "\u5927\u58F2\u308A\u51FA\u3057\u3001\u958B\u50AC\u4E2D"
+  color: {r: 0.18431373, g: 0.41960785, b: 0.23529412, a: 1}
+  paper: {r: 0.95686275, g: 0.9764706, b: 0.94509804, a: 1}
+  mark: 0
+  logo: {fileID: 0}

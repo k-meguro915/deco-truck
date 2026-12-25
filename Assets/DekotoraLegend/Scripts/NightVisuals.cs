@@ -16,6 +16,7 @@ namespace DekotoraLegend
         public const int TruckLayer = 9;     // トラック（反射プローブには写さない）
         public const int RoadLayer = 10;     // 路面（路面の反射には写さない）
         public const uint RoadLightMask = 1u << 1;   // 路面だけを照らす光（RoadBeam）の対象にする印
+        public const uint PaleRoadLightMask = 1u << 2;   // 花びらなど白っぽい路面の印（RoadBeam が弱めた光を当てる）
         public const int WetLayer = 11;      // 濡れた路面の重ね描き（ミラーや反射用カメラには写さない）
 
         static readonly Color Night = new Color(0.035f, 0.04f, 0.085f);
@@ -68,24 +69,29 @@ namespace DekotoraLegend
         public static float Wetness { get { return wetness; } }
         /// <summary>今の明るさ（0 夜〜1 昼）。</summary>
         public static float Daylight { get { return daylight; } }
+        /// <summary>今の街の明かりの強さ（昼 0.05〜夜 1。環境プリセットの cityLights）。夕方と朝を見分けるのに使う。</summary>
+        public static float CityLevel { get; private set; } = 1f;
+        public static void SetCityLevel(float level) { CityLevel = level; }
 
         /// <summary>
         /// あとから作った道（実在の高速など）の路面にも、濡れた照り返しを重ねる。
-        /// 走行シーンの準備（Setup）で照り返しが用意されているときだけ効く。
+        /// 照り返しは、走行シーンの準備（Setup）で用意されているときだけ重ねる。
+        /// トラックの光（RoadBeam）を当てる印は、Setup より先に呼ばれても必ず付ける。
         /// </summary>
         public static void AddWetRoads(Transform root, params Material[] roadMaterials)
         {
-            if (wetMaterial == null || root == null) return;
+            if (root == null) return;
             foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
             {
                 bool isRoad = false;
                 foreach (Material m in roadMaterials)
                     if (m != null && r.sharedMaterial == m) isRoad = true;
                 if (!isRoad) continue;
+                r.renderingLayerMask |= RoadLightMask;
+                if (wetMaterial == null) continue;
                 MeshFilter mf = r.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null) continue;
                 r.gameObject.layer = RoadLayer;
-                r.renderingLayerMask |= RoadLightMask;
                 GameObject o = new GameObject("Wet");
                 o.transform.SetParent(r.transform, false);
                 o.layer = WetLayer;

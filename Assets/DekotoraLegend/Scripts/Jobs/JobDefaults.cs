@@ -42,6 +42,7 @@ namespace DekotoraLegend
                 50000, 10000, 500f, 180f, 0);
             promo.kind = JobKind.Promo;
             promo.viewerGoal = 300;
+            promo.brandId = BrandDefaults.Shotengai;
             promo.requiredFame = 10;
             JobData petal = Make(l, "Town_PetalStorm", 8, "デコトラ雑誌の掲載", "photo_gear", Destination.Shotengai,
                 "デコトラ雑誌『月刊 デコトラ街道』の撮影。祭りの終わった川沿いの桜並木を、花びらを舞い上げながら神社の大鳥居まで走ってほしい。道の途中とゴールで、カメラマンが待っている。",

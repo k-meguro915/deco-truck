@@ -28,7 +28,7 @@ namespace DekotoraLegend
             bool has = SaveGame.Exists;
             if (continueButton != null)
             {
-                continueButton.interactable = has;
+                UiLock.Set(continueButton, !has);
                 string at = has ? SaveGame.SavedAt : "";
                 UnityEngine.UI.Text t = continueButton.GetComponentInChildren<UnityEngine.UI.Text>();
                 if (t != null && !string.IsNullOrEmpty(at)) t.text = t.text + "<size=" + Mathf.RoundToInt(t.fontSize * 0.55f) + ">　" + at + "</size>";
@@ -268,7 +268,7 @@ namespace DekotoraLegend
             if (!gm.LoadGame())
             {
                 Debug.LogWarning("[TitleScene] セーブを読めませんでした。");
-                if (continueButton != null) continueButton.interactable = false;
+                UiLock.Set(continueButton, true);
                 return;
             }
             gm.GoTo(GameScenes.Garage);
