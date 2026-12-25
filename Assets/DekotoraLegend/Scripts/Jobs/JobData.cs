@@ -111,6 +111,8 @@ namespace DekotoraLegend
                 Debug.LogWarning("[JobData] " + Id + "：荷物「" + cargoId + "」のアセットが無いので、ふつうの荷物として扱います。");
             }
             DestinationData d = DestinationCatalog.Get(j.destinationId);
+            // 本物の地図の下道を走る分だけ、納期を延ばす
+            if (d != null && d.IsHighway) j.timeLimitSec += RealTown.ExtraSec(originIc, true) + RealTown.ExtraSec(d.exitIc, false);
             if (d != null && d.IsHighway && !HighwayJobs.Fill(j, d, originIc))
                 Debug.LogWarning("[JobData] " + Id + "：長距離便の区間（" + originIc + " → " + d.exitIc + "）が走れません。");
             return j;

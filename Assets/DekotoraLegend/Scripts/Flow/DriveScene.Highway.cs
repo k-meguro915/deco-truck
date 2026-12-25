@@ -22,6 +22,22 @@ namespace DekotoraLegend
         DestinationData townAfter;                  // IC を降りた後に走る町の届け先（無ければ null）
         int tollPaid;                               // 出口の料金所で精算した高速料金（円）
 
+        // ---- 本物の地図の下道（RealTown）----
+        /// <summary>1 便の中の世界ひとつ分（出発地の下道 → 高速 → 到着地の下道）。リプレイの区間と同じ並び。</summary>
+        class Stage { public GameObject root; public CourseInfo info; }
+        readonly System.Collections.Generic.List<Stage> stages = new System.Collections.Generic.List<Stage>();
+        const float RealTownFarClip = 3000f;
+        RealTown.Town entryTown, exitTown;
+        NaviMap.MapData highwayMap;
+        float aheadDistance;                        // いま走っている世界の先に残っている道のり（m）
+        bool switching;
+
+        /// <summary>リプレイの区間 i の世界（本物の地図の下道が無い便は null）。</summary>
+        CourseInfo StageAt(int i, int count)
+        {
+            return stages.Count > 1 && stages.Count == count && i >= 0 && i < count ? stages[i].info : null;
+        }
+
         /// <summary>町のコースを覚えておく（高速から町へ移るときに戻すため）。</summary>
         void RememberTown()
         {
@@ -54,6 +70,137 @@ namespace DekotoraLegend
             TruckController.FuelScale = 0.3f;
             fatigueScale = 0.22f;
             townAfter = HighwayJobs.Town(DestinationCatalog.Get(job.destinationId));
+
+            // 本物の地図の下道がある IC：出発地・到着地の下道を作っておき、走る順に入れ替える
+            highwayMap = NaviMap.Capture();
+            stages.Clear();
+            entryTown = RealTown.Build(transform, r.Joints[job.fromJoint].Label, true);
+            exitTown = townAfter == null ? RealTown.Build(transform, r.Joints[job.toJoint].Label, false) : null;
+            if (entryTown != null) stages.Add(new Stage { root = entryTown.root, info = entryTown.info });
+            stages.Add(new Stage { root = hw.root, info = hw.info });
+            if (exitTown != null)
+            {
+                stages.Add(new Stage { root = exitTown.root, info = exitTown.info });
+                exitTown.root.SetActive(false);
+                aheadDistance += exitTown.Length;
+            }
+            if (entryTown != null)
+            {
+                hw.root.SetActive(false);
+                course = entryTown.info;
+                NaviMap.Restore(entryTown.map);
+                if (sceneCamera != null) sceneCamera.farClipPlane = RealTownFarClip;
+                aheadDistance += hw.info.routeDist[hw.info.routeDist.Length - 1];
+            }
+        }
+
+        /// <summary>出発地の下道の終わり（本線に入って流れに乗った所）まで来たら、高速の世界へ入れ替える。</summary>
+        void UpdateStage()
+        {
+#if UNITY_EDITOR
+            // 動作確認用（エディターだけ）：End キーで、出発地の下道 → 本線、本線 → 出口の料金所の先へ飛ぶ
+            UnityEngine.InputSystem.Keyboard kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null && kb.endKey.wasPressedThisFrame && !switching && hw != null)
+            {
+                if (entryTown != null && course == entryTown.info)
+                    StartCoroutine(SwitchStage(hw.info, hw.root, highwayMap, HighwayJoinIndex(), 6000f, "東名高速　本線"));
+                else OnTollPassed(true);
+                return;
+            }
+#endif
+            if (switching || entryTown == null || course != entryTown.info) return;
+            if (course.Remaining(truck.transform.position) > 45f) return;
+            StartCoroutine(SwitchStage(hw.info, hw.root, highwayMap, HighwayJoinIndex(), 6000f, "東名高速　本線"));
+        }
+
+        /// <summary>高速の道筋のうち、合流し終わって本線を走っている点の番号。</summary>
+        int HighwayJoinIndex()
+        {
+            int i = hw.info.cues.Count > 0 ? hw.info.cues[0].index : 0;   // 最初の案内 =「本線に合流」
+            float to = hw.info.routeDist[i] + 260f;
+            while (i < hw.info.route.Length - 2 && hw.info.routeDist[i] < to) i++;
+            return i;
+        }
+
+        /// <summary>
+        /// 走りながら世界を入れ替える：画面を短く暗くして、次の世界の道筋の at 番目の点へ、同じ速さのまま移す。
+        /// </summary>
+        System.Collections.IEnumerator SwitchStage(CourseInfo next, GameObject nextRoot, NaviMap.MapData map, int at, float farClip, string toastText)
+        {
+            switching = true;
+            CanvasGroup cover = Cover();
+            for (float t = 0f; t < 0.22f; t += Time.unscaledDeltaTime) { cover.alpha = t / 0.22f; yield return null; }
+            cover.alpha = 1f;
+            yield return null;
+            if (phase == Phase.Driving)
+            {
+                float speed = Mathf.Max(0f, truck.ForwardSpeed);
+                bool auto = truck.Autopilot;
+                bool toHighway = next == hw.info;
+                course.StopTraffic();
+                foreach (Stage s in stages) if (s.root != null) s.root.SetActive(s.root == nextRoot);
+                course = next;
+                NaviMap.Restore(map);
+                if (sceneCamera != null) sceneCamera.farClipPlane = farClip;
+                TruckController.FuelScale = toHighway ? 0.3f : 1f;
+                fatigueScale = toHighway ? 0.22f : 1f;
+                aheadDistance = toHighway && exitTown != null ? exitTown.Length : 0f;
+
+                Vector3 p = next.route[at], fwd = next.route[Mathf.Min(at + 2, next.route.Length - 1)] - p;
+                fwd.y = 0f;
+                truck.SetParked(true);
+                truck.Place(p + Vector3.up * 0.05f, Quaternion.LookRotation(fwd.normalized));
+                truck.SetParked(false);
+                truck.Body.linearVelocity = fwd.normalized * speed;
+                next.StartTraffic();
+                recorder.NewSegment(next.traffic, toHighway);
+                truck.AutoRoute = next.route;
+                truck.AutoSpeed = next.routeSpeed;
+                truck.AutoStopIndex = next.routeStopIndex;
+                truck.AutoStopSignal = next.routeStopSignal;
+                truck.AutoStopAxis = next.routeStopAxis;
+                truck.Autopilot = auto;
+
+                if (navi != null) Destroy(navi.gameObject);
+                navi = NaviMap.Create(transform, course, truck.transform);
+                navi.Active = true;
+                if (naviMap != null) naviMap.texture = navi.MapTexture;
+                ShowNaviInCab();
+                EnvironmentPreset preset = TimeOfDay.Preset;
+                if (environment != null) environment.Apply(preset);
+                if (rainFx != null) rainFx.SetWeather(state.weather);
+                city = CityLights.Apply(transform, preset != null ? preset.cityLights : 1f, truck.transform);
+                remainingTimer = 0f;
+                remainingDistance = course.Remaining(p) + aheadDistance;
+                cam.Snap();
+                if (!toHighway) { hw = null; autoRest = null; }
+                ShowToast(toastText);
+            }
+            yield return null;
+            yield return null;
+            for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime) { cover.alpha = 1f - t / 0.3f; yield return null; }
+            Destroy(cover.gameObject);
+            switching = false;
+        }
+
+        static CanvasGroup Cover()
+        {
+            GameObject go = new GameObject("StageCover");
+            Canvas c = go.AddComponent<Canvas>();
+            c.renderMode = RenderMode.ScreenSpaceOverlay;
+            c.sortingOrder = 500;
+            CanvasGroup g = go.AddComponent<CanvasGroup>();
+            g.blocksRaycasts = false;
+            g.alpha = 0f;
+            GameObject q = new GameObject("Black");
+            q.transform.SetParent(go.transform, false);
+            UnityEngine.UI.Image img = q.AddComponent<UnityEngine.UI.Image>();
+            img.color = Color.black;
+            RectTransform rt = img.rectTransform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+            return g;
         }
 
         /// <summary>
@@ -68,10 +215,19 @@ namespace DekotoraLegend
                 ShowToast("ETC　ピンポーン　高速に入った（料金は出口の料金所で精算）");
                 return;
             }
+            if (hw.tollYen <= 0) LeaveToRealTown();
             if (tollPaid > 0 || hw.tollYen <= 0) return;
             tollPaid = hw.tollYen;
             state.money -= tollPaid;
             ShowToast("ETC　高速料金 " + FlowUI.Yen(tollPaid) + " を精算した");
+            LeaveToRealTown();
+        }
+
+        /// <summary>出口の料金所を通ったら、本物の地図の下道（あれば）へ入れ替える。</summary>
+        void LeaveToRealTown()
+        {
+            if (exitTown == null || switching || hw == null || phase != Phase.Driving) return;
+            StartCoroutine(SwitchStage(exitTown.info, exitTown.root, exitTown.map, 2, RealTownFarClip, job.destLabel + " を降りた。" + job.destPlace + " まで下道を走る"));
         }
 
         /// <summary>IC を降りた先で、高速を片づけて町へ移る。下道の入口に置き直し、町の届け先の道筋で続きを走る。</summary>

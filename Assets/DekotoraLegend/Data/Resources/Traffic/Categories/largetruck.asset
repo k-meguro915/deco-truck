@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 708220a689f841ec840b914349260f91, type: 3}
+  m_Name: largetruck
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.VehicleCategory
+  id: "largetruck"
+  displayName: "\u5927\u578b\u30c8\u30e9\u30c3\u30af"
+  models:
+  - Car_LargeTruck
+  speedMul: 0.9
+  accelMul: 0.42
+  decelMul: 0.65
+  massMul: 12
+  stopDistanceMul: 1.5
+  laneChangeTimeMul: 1.8
+  overtakeMul: 0.3
+  keepLeftMul: 1.7
+  paintColors:
+  - {r: 0.88, g: 0.88, b: 0.9, a: 1}
+  - {r: 0.1, g: 0.24, b: 0.55, a: 1}
+  - {r: 0.6, g: 0.07, b: 0.06, a: 1}
+  - {r: 0.06, g: 0.3, b: 0.2, a: 1}
+  - {r: 0.85, g: 0.85, b: 0.87, a: 1}

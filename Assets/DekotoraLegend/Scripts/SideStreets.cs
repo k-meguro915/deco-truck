@@ -380,7 +380,7 @@ namespace DekotoraLegend
         {
             Material pave = Prim.MatTex(MeshGen.ConcreteTexture(23, new Color(0.2f, 0.2f, 0.205f)), Color.white, 0f, 0f, 0.2f);
             Material stop = Prim.Mat(new Color(0.55f, 0.55f, 0.53f), 0f, 0f, 0.25f);
-            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Sedan", "Car_BoxTruck" };
+            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Compact", "Car_BoxTruck", "Car_KeiVan", "Car_KeiTruck", "Car_VanCargo", "Car_Compact" };
             Color[] colors =
             {
                 new Color(0.8f, 0.8f, 0.8f), new Color(0.06f, 0.06f, 0.07f), new Color(0.4f, 0.42f, 0.45f),
@@ -464,7 +464,7 @@ namespace DekotoraLegend
         }
 
         /// <summary>停めてある車：ライトとテールランプを消す。</summary>
-        static void LightsOff(GameObject car)
+        internal static void LightsOff(GameObject car)
         {
             foreach (MeshRenderer r in car.GetComponentsInChildren<MeshRenderer>(true))
             {

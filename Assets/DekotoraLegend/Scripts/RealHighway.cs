@@ -868,7 +868,7 @@ namespace DekotoraLegend
                     float sw = shutoA ? 13f : 7.5f;
                     StripF("EntryStreet", t, E, 0f, eFoot + 8f, es => -sw, es => sw, es => -0.04f, 20f, streetMat, true);
                     // 出発地から料金所までは、昭和の路面商店街を抜ける（首都高の出入口は高架の下の大通りなので、ふつうの街並み）
-                    if (!shutoA)
+                    if (!shutoA && !RealTown.Has(A.Label, true))   // 本物の地図の下道がある所は、そちらを走る（RealTown）
                         DressShotengai(t, E, 0f, eFoot - 10f, sw, walkMat, streamer, A.Place + "中央商店街", 11 + A.index, sideA, false,
                             es => { float m = eMain(es); return Mathf.Abs(eLat(eStart) - (sideA < 0 ? leftEdge(m) : rightEdge(m))); });
                 }
@@ -901,7 +901,8 @@ namespace DekotoraLegend
                     float sw = shutoB ? 13f : 7.5f;
                     StripF("ExitStreet", t, X, xFoot - 30f, X.Length, xs => -sw, xs => sw, xs => -0.04f, 20f, streetMat, true);
                     // 料金所を出てから物流センターまでも、商店街を抜ける（首都高の出入口はふつうの街並み）
-                    if (!shutoB)
+                    if (RealTown.Has(B.Label, false)) { }   // 料金所から先は、本物の地図の下道に入れ替える（RealTown）
+                    else if (!shutoB)
                         DressShotengai(t, X, xFoot + 10f, X.Length - 4f, sw, walkMat, streamer, B.Place + "駅前商店街", 23 + B.index, sideB, true,
                             xs => { float m = xMain(xs); return Mathf.Abs(xRoadLat(m) - (sideB < 0 ? leftEdge(m) : rightEdge(m))); });
                     else
@@ -1767,7 +1768,9 @@ namespace DekotoraLegend
                 info.cues.Add(new NaviCue(Nearest(info.route, M.Point(d - 60f, CourseBuilder.Lane1)),
                     r.Label + (r.kind == 1 ? "　給油・休憩は左" : "　休憩は左"), NaviIcon.Straight));
             }
-            info.cues.Add(new NaviCue(info.route.Length - 6, B.Place + "物流センター", NaviIcon.Goal));
+            info.cues.Add(RealTown.Has(B.Label, false)
+                ? new NaviCue(Nearest(info.route, X.Point(xToll, 0f)), B.Label + "　料金所", NaviIcon.Straight)
+                : new NaviCue(info.route.Length - 6, B.Place + "物流センター", NaviIcon.Goal));
             if (incKind > 0)
             {
                 float cs = Mathf.Max(mergeB + 20f, incS - jamLen - 450f);
@@ -3758,7 +3761,7 @@ namespace DekotoraLegend
             return o;
         }
 
-        static void Board(Transform parent, Vector3 center, Quaternion rot, float width, float height, Material mat, string[] lines, float[] sizes)
+        internal static void Board(Transform parent, Vector3 center, Quaternion rot, float width, float height, Material mat, string[] lines, float[] sizes)
         {
             Transform g = new GameObject("Board").transform;
             g.SetParent(parent, false);
@@ -3844,7 +3847,7 @@ namespace DekotoraLegend
             Prim.Box("Portal", parent, path.Point(s, 7.6f, 0f) + Vector3.up * 4.5f, rot, new Vector3(0.9f, 9f, 1.2f), mat);
         }
 
-        static void Tollgate(Transform parent, RoadPath path, float s, string name, Material steel, Material sign, bool exit = false)
+        internal static void Tollgate(Transform parent, RoadPath path, float s, string name, Material steel, Material sign, bool exit = false)
         {
             Quaternion rot = path.Rotation(s);
             Prim.Box("TollRoof", parent, path.Point(s, 0f, 6.2f), rot, new Vector3(14f, 0.8f, 8f), Prim.Mat(new Color(0.75f, 0.78f, 0.8f), 0f, 0.3f, 0.4f));
@@ -4446,7 +4449,7 @@ namespace DekotoraLegend
                 lanes[i] = l;
             }
             Color[] paint = { new Color(0.92f, 0.92f, 0.93f), new Color(0.05f, 0.05f, 0.06f), new Color(0.6f, 0.62f, 0.65f), new Color(0.12f, 0.18f, 0.4f), new Color(0.55f, 0.08f, 0.08f), new Color(0.3f, 0.3f, 0.32f) };
-            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Taxi", "Car_Sedan", "Car_BoxTruck", "Car_Kei", "Car_Sedan", "Car_Minivan", "Car_Bus" };
+            string[] models = { "Car_Sedan", "Car_Minivan", "Car_Kei", "Car_Taxi", "Car_Compact", "Car_BoxTruck", "Car_KeiVan", "Car_Sedan", "Car_VanCargo", "Car_Bus" };
             for (int i = 0; i < count; i++)
             {
                 // 高速の一般車と同じ車のモデル（Blender で作った車）の見た目だけを使う。走りは下の Place・TrySpawn で動かす

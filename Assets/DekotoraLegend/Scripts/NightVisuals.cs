@@ -462,22 +462,31 @@ namespace DekotoraLegend
         {
             if (refl == null) return;
             EnsureTarget();
-            // 晴れの昼は照り返しがごく弱いので、映り込みを描かない（真っ黒を渡す＝加算する反射なし）
-            bool need = !(NightVisuals.Wetness < 0.05f && NightVisuals.Daylight >= NightVisuals.ReflSkipDaylight);
-            if (refl.enabled != need)
-            {
-                refl.enabled = need;
-                Shader.SetGlobalTexture(ReflTexId, need ? (Texture)rt : Texture2D.blackTexture);
-            }
-            if (!need) return;
             // 真下の路面の高さと傾きを調べる（坂でも合うように）
             RaycastHit hit;
             if (Physics.Raycast(main.transform.position + Vector3.up * 2f, Vector3.down, out hit, 120f, 1 << NightVisuals.RoadLayer, QueryTriggerInteraction.Ignore))
             {
                 planePos = hit.point;
                 planeNormal = Vector3.Slerp(planeNormal, hit.normal, 0.3f).normalized;
+                lastRoad = Time.unscaledTime;
+            }
+            // カメラが前の路面より下にある（別の道へ切り替わったなど）と、映り込みの計算が成り立たないので、平らに戻す
+            if (Vector3.Dot(planeNormal, main.transform.position - planePos) < 0.4f)
+            {
+                planeNormal = Vector3.up;
+                planePos = main.transform.position + Vector3.down * 4f;
+            }
+            // 晴れの昼は照り返しがごく弱いので、映り込みを描かない（真っ黒を渡す＝加算する反射なし）。
+            // 濡れた路面が無い所（本物の地図の下道など）でも描かない
+            bool need = !(NightVisuals.Wetness < 0.05f && NightVisuals.Daylight >= NightVisuals.ReflSkipDaylight) && Time.unscaledTime - lastRoad < 1.5f;
+            if (refl.enabled != need)
+            {
+                refl.enabled = need;
+                Shader.SetGlobalTexture(ReflTexId, need ? (Texture)rt : Texture2D.blackTexture);
             }
         }
+
+        float lastRoad;
 
         void OnBegin(ScriptableRenderContext ctx, Camera c)
         {

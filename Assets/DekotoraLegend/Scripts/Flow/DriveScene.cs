@@ -288,11 +288,11 @@ namespace DekotoraLegend
 
             elapsed = 0f;
             remainingTimer = 0f;
-            remainingDistance = course.Remaining(course.startPosition);
+            remainingDistance = course.Remaining(course.startPosition) + aheadDistance;
             stuckTimer = 0f;
             rolledTimer = 0f;
             phase = Phase.Driving;
-            recorder.Begin(MakeReplayHeader(), painter.Custom, course.traffic, hw != null);
+            recorder.Begin(MakeReplayHeader(), painter.Custom, course.traffic, hw != null && course == hw.info);
             ExtrasOnStart();
             navi.Active = true;
             cam.mode = CameraMode.Chase;
@@ -350,7 +350,7 @@ namespace DekotoraLegend
             if (remainingTimer <= 0f)
             {
                 remainingTimer = 0.2f;
-                remainingDistance = course.Remaining(truck.transform.position);
+                remainingDistance = course.Remaining(truck.transform.position) + aheadDistance;
             }
 
             if (GameInput.GiveUpPressed) { Finish(false, "配送を断念した"); return; }
@@ -365,6 +365,7 @@ namespace DekotoraLegend
             if (Vector3.Dot(truck.transform.up, Vector3.up) < 0.3f) rolledTimer += Time.deltaTime; else rolledTimer = 0f;
             if (rolledTimer > 3f) { Finish(false, "横転してしまった"); return; }
 
+            UpdateStage();   // 本物の地図の下道 → 高速の本線（出発地）
             // 長距離便で町の届け先が付いていれば、IC を降りた先で町へ移る（納品はまだ）
             if (truck.InDeliveryZone && hw != null && townAfter != null) { GoToTown(); return; }
             if (truck.InDeliveryZone && truck.SpeedKmh < 3f) Finish(true, null);

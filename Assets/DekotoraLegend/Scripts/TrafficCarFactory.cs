@@ -32,7 +32,8 @@ namespace DekotoraLegend
 
         /// <summary>
         /// 点の列をたどるだけの一般車を作る（車線変更なし）。
-        /// model は Car_Sedan / Car_Minivan / Car_Kei / Car_Taxi / Car_BoxTruck / Car_Bus。
+        /// model は Car_Sedan / Car_Compact / Car_Kei / Car_KeiVan / Car_KeiTruck / Car_Minivan / Car_VanCargo / Car_Taxi / Car_Bus /
+        /// Car_BoxTruck / Car_LargeTruck / Car_Trailer / Car_Tanker / Car_Dump（Tools/make_traffic_cars.py で作る）。
         /// モデルが無いときは箱で作る。
         /// </summary>
         public static TrafficCar Create(Transform parent, string name, Vector3[] path, float cruiseSpeed, bool loop, Color color, string model)
@@ -154,6 +155,10 @@ namespace DekotoraLegend
                     else if (n.StartsWith("TC_Tail")) x = tail;
                     else if (n.StartsWith("TC_Amber")) { x = blinkL; amber = i; }
                     else if (n.StartsWith("TC_PlateKei")) x = Prim.Mat(new Color(0.95f, 0.8f, 0.1f), 0.4f);
+                    else if (n.StartsWith("TC_PlateGreen")) x = Prim.Mat(new Color(0.02f, 0.2f, 0.1f), 0.2f);
+                    else if (n.StartsWith("TC_Soil")) x = Prim.Mat(new Color(0.22f, 0.16f, 0.1f), 0f, 0f, 0.05f);
+                    else if (n.StartsWith("TC_Stripe")) x = Prim.Mat(new Color(0.03f, 0.2f, 0.42f), 0f, 0.4f, 0.8f);
+                    else if (n.StartsWith("TC_Sign")) x = Prim.Mat(new Color(1f, 0.6f, 0.15f), 2f);
                     else if (n.StartsWith("TC_Plate")) x = Prim.Mat(new Color(0.92f, 0.92f, 0.88f), 0.4f);
                     else if (n.StartsWith("TC_Tire")) x = Prim.Mat(new Color(0.02f, 0.02f, 0.02f), 0f, 0f, 0.2f);
                     else if (n.StartsWith("TC_Rim")) x = Prim.Mat(new Color(0.55f, 0.57f, 0.6f), 0f, 0.9f, 0.7f);
@@ -198,7 +203,9 @@ namespace DekotoraLegend
             {
                 BoxCollider col = go.AddComponent<BoxCollider>();
                 col.center = go.transform.InverseTransformPoint(bounds.center);
-                col.size = bounds.size;
+                Vector3 size = bounds.size;
+                size.x = size.x > 2.2f ? Mathf.Min(size.x, 2.5f) : size.x - 0.2f;   // ミラーの出っ張りは当たりに入れない
+                col.size = size;
             }
 
             Body body = new Body { go = go, halfLength = bounds.size.z * 0.5f, tailLamp = tail };

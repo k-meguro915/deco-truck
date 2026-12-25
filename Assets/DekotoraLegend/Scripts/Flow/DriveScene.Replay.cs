@@ -94,13 +94,18 @@ namespace DekotoraLegend
             shown.weather = (WeatherKind)watching.header.weather;
             truck.ApplyLoadout(shown, job, LoadBalance.Center, false);
             truck.SetParked(true);
-            foreach (ReplayData.Segment s in watching.segments)
-                s.Bind(s.highway && hw != null ? hw.info.traffic : cityCourse.traffic);
+            for (int i = 0; i < watching.segments.Count; i++)
+            {
+                ReplayData.Segment s = watching.segments[i];
+                CourseInfo stage = StageAt(i, watching.segments.Count);
+                s.Bind(stage != null ? stage.traffic : s.highway && hw != null ? hw.info.traffic : cityCourse.traffic);
+            }
             foreach (ReplayData.Segment s in watching.segments)
                 foreach (TrafficCar c in s.cars)
                     if (c != null) c.running = false;
             cityCourse.StopTraffic();
             if (hw != null) hw.info.StopTraffic();   // 生成役が車を出し入れしないように
+            foreach (Stage st in stages) st.info.StopTraffic();
             phase = Phase.Result;
             SetActive(resultPanel, false);
             BeginReplay(watching);
@@ -260,6 +265,16 @@ namespace DekotoraLegend
         /// <summary>見せる区間に合わせて、高速と町を出し分ける。</summary>
         void ShowReplaySegment(bool highway)
         {
+            int count = replay != null ? replay.SegmentCount : 0;
+            if (replay != null && StageAt(replay.ShownSegment, count) != null)   // 本物の地図の下道がある便：区間ごとの世界だけを出す
+            {
+                for (int i = 0; i < stages.Count; i++)
+                    if (stages[i].root != null) stages[i].root.SetActive(i == replay.ShownSegment);
+                if (cityRoot != null) cityRoot.SetActive(false);
+                if (skyline != null) skyline.SetActive(false);
+                if (sceneCamera != null) sceneCamera.farClipPlane = highway ? 6000f : RealTownFarClip;
+                return;
+            }
             GameObject hwRoot = hw != null ? hw.root : replayHighway;
             if (hwRoot != null && hwRoot.activeSelf != highway) hwRoot.SetActive(highway);
             if (cityRoot != null && cityRoot.activeSelf == highway) cityRoot.SetActive(!highway);

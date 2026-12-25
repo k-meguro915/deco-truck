@@ -11,17 +11,21 @@ namespace DekotoraLegend
     public class TrafficSignal : MonoBehaviour
     {
         public const int NS = 0, EW = 1;
+        /// <summary>時差式の交差点で、NS の対向側（NS より先に青になり、先に赤になる）。</summary>
+        public const int NSOpposite = 2;
         public const int Green = 0, Yellow = 1, Red = 2;
         const float Cycle = 32f;
 
         public float offset;
+        /// <summary>時差式：NS を 2 つに分け、対向が止まってから NS を青にする（右折しやすい交差点）。</summary>
+        public bool split;
 
         /// <summary>リプレイの再生中は、記録した時の時刻で色を決める（NaN ならふだんの Time.time）。</summary>
         public static float ClockOverride = float.NaN;
 
         // 方向ごとの灯器（[青, 黄, 赤] のレンダラー）
-        readonly List<Renderer[]>[] heads = { new List<Renderer[]>(), new List<Renderer[]>() };
-        readonly int[] shown = { -1, -1 };
+        readonly List<Renderer[]>[] heads = { new List<Renderer[]>(), new List<Renderer[]>(), new List<Renderer[]>() };
+        readonly int[] shown = { -1, -1, -1 };
 
         static Material matOff, matGreen, matYellow, matRed, housing;
 
@@ -41,8 +45,11 @@ namespace DekotoraLegend
         {
             float now = float.IsNaN(ClockOverride) ? Time.time : ClockOverride;
             float t = Mathf.Repeat(now + offset, Cycle);
+            if (axis == NSOpposite)
+                return t < 5f ? Green : t < 7f ? Yellow : Red;
             if (axis == NS)
             {
+                if (split && t < 8f) return Red;
                 if (t < 13f) return Green;
                 if (t < 16f) return Yellow;
                 return Red;
@@ -96,7 +103,7 @@ namespace DekotoraLegend
 
         void Update()
         {
-            for (int axis = 0; axis < 2; axis++)
+            for (int axis = 0; axis < heads.Length; axis++)
             {
                 int s = State(axis);
                 if (s == shown[axis]) continue;

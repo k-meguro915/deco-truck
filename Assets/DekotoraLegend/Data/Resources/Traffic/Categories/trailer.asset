@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 708220a689f841ec840b914349260f91, type: 3}
+  m_Name: trailer
+  m_EditorClassIdentifier: Assembly-CSharp::DekotoraLegend.VehicleCategory
+  id: "trailer"
+  displayName: "\u30c8\u30ec\u30fc\u30e9\u30fc"
+  models:
+  - Car_Trailer
+  speedMul: 0.88
+  accelMul: 0.36
+  decelMul: 0.6
+  massMul: 20
+  stopDistanceMul: 1.6
+  laneChangeTimeMul: 2.1
+  overtakeMul: 0.2
+  keepLeftMul: 1.9
+  paintColors:
+  - {r: 0.88, g: 0.88, b: 0.9, a: 1}
+  - {r: 0.08, g: 0.2, b: 0.48, a: 1}
+  - {r: 0.55, g: 0.06, b: 0.06, a: 1}
+  - {r: 0.12, g: 0.13, b: 0.15, a: 1}

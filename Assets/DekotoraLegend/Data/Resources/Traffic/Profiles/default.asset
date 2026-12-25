@@ -16,17 +16,33 @@ MonoBehaviour:
   displayName: "\u6a19\u6e96"
   categories:
   - category: {fileID: 11400000, guid: 8bec878ff4704957b5ecb5cc61260398, type: 2}
-    weight: 1
+    weight: 1.5
   - category: {fileID: 11400000, guid: 553d9493d21b44a0a600c2c7b3b1ec20, type: 2}
-    weight: 1
+    weight: 1.3
   - category: {fileID: 11400000, guid: 09cad382a01649d696d70cc1cd0292a2, type: 2}
-    weight: 1
+    weight: 1.2
   - category: {fileID: 11400000, guid: d027d94aae6145c5912e27f3b731686b, type: 2}
-    weight: 1
+    weight: 0.5
   - category: {fileID: 11400000, guid: b46a3c138baf48e98339e770ebefb939, type: 2}
-    weight: 1
+    weight: 0.6
   - category: {fileID: 11400000, guid: 0c3c20e60b5d412084300df4cdde3979, type: 2}
-    weight: 1
+    weight: 0.3
+  - category: {fileID: 11400000, guid: 1f18671a8b6754a9b0cdd6c5068d80ac, type: 2}
+    weight: 1.5
+  - category: {fileID: 11400000, guid: 0bf3e4eda3745a87a0898d0aa9e2f4b9, type: 2}
+    weight: 0.55
+  - category: {fileID: 11400000, guid: ac2af382fdd358879597050d1966fc82, type: 2}
+    weight: 0.5
+  - category: {fileID: 11400000, guid: 7fee13561a085898b19d12be02a6da21, type: 2}
+    weight: 0.65
+  - category: {fileID: 11400000, guid: c14e74f6982f5bed86d7c2c30e0f082a, type: 2}
+    weight: 0.5
+  - category: {fileID: 11400000, guid: fb3256b69363541da7ad9f1bc99021b2, type: 2}
+    weight: 0.28
+  - category: {fileID: 11400000, guid: dbca74639f1d5d3f87ec8bf3c1a584bf, type: 2}
+    weight: 0.16
+  - category: {fileID: 11400000, guid: 4d6d4129450d53bba7e7e4d1606ffe7c, type: 2}
+    weight: 0.22
   personalities:
   - personality: {fileID: 11400000, guid: f7ee1f14b8a94b28a33cd5eaf6d8e66f, type: 2}
     weight: 1

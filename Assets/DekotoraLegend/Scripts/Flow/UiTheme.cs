@@ -89,7 +89,16 @@ namespace DekotoraLegend
 
         static void StyleButton(Button b)
         {
-            if (b != null) UiButtonSkin.Of(b);
+            if (b == null || IsInvisible(b)) return;
+            UiButtonSkin.Of(b);
+        }
+
+        /// <summary>画面いっぱいの透明なボタン（演出を飛ばす所など）。色を付けると画面が塗りつぶされるので触らない。</summary>
+        static bool IsInvisible(Button b)
+        {
+            RectTransform rt = b.transform as RectTransform;
+            if (rt != null && rt.rect.width > 900f && rt.rect.height > 500f) return true;
+            return b.GetComponent<UiButtonSkin>() == null && b.targetGraphic != null && b.targetGraphic.color.a < 0.02f;
         }
 
         /// <summary>音量などのつまみ。入っている分は金、選んでいるつまみも金。</summary>
@@ -209,6 +218,7 @@ namespace DekotoraLegend
             if (img == null || img.gameObject.name == "Accent" || img.gameObject.name == "TitleCover") return;
             if (img.GetComponent<Button>() != null || img.GetComponent<Toggle>() != null) return;
             if (img.GetComponentInParent<UiKeep>(true) != null || img.name == "SkinFrame") return;
+            if (img.GetComponentInParent<ResultSheetView>(true) != null) return;   // 結果の伝票は紙の色のまま（失敗の影を濃くすると、紙が隠れて読めない）
             RectTransform rt = img.transform as RectTransform;
             if (rt == null) return;
             if (img.name == "Moon" || img.name == "MoonShade")
@@ -247,6 +257,7 @@ namespace DekotoraLegend
             if (t.GetComponentInParent<UiKeep>(true) != null) return;
             UiButtonSkin skin = t.GetComponentInParent<UiButtonSkin>(true);
             if (skin != null && !skin.IsCard) return;   // ボタンの文字は UiButtonSkin が決める
+            if (t.GetComponentInParent<ResultSheetView>(true) != null) return;   // 紙の上の黒い文字
             if (t.text != null && t.text.Contains("デコトラ")) return;   // ロゴは白のまま
             Color c = t.color;
             float lum = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f;

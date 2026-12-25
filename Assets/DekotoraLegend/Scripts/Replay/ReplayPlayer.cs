@@ -29,6 +29,9 @@ namespace DekotoraLegend
         public event Action<bool> SegmentShown;
 
         int shownSegment = -1;
+        /// <summary>いま見せている区間の番号。</summary>
+        public int ShownSegment { get { return shownSegment; } }
+        public int SegmentCount { get { return data.segments.Count; } }
         int eventCursor;
 
         public ReplayPlayer(ReplayData data, TruckController truck, TruckSignals signals, DamageEffects effects)

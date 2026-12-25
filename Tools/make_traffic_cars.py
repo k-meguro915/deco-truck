@@ -1,5 +1,5 @@
 """
-『デコトラ・レジェンド』一般車の生成スクリプト v2（Blender 4.2 LTS 以降 / 5.x 用）
+『デコトラ・レジェンド』一般車の生成スクリプト v3（Blender 4.2 LTS 以降 / 5.x 用）
 
 使い方:
   Blender の Scripting タブでこのファイルを開いて実行 → デスクトップに TrafficCars.fbx
@@ -7,13 +7,16 @@
   それを Unity の Assets/DekotoraLegend/Resources/ に入れる。
 
 車種（オブジェクト名を Unity 側が見ている）:
-  Car_Sedan / Car_Minivan / Car_Kei / Car_Taxi / Car_BoxTruck / Car_Bus
+  Car_Sedan / Car_Compact / Car_Kei / Car_KeiVan / Car_KeiTruck / Car_Minivan / Car_VanCargo / Car_Taxi / Car_Bus /
+  Car_BoxTruck（小型）/ Car_LargeTruck（大型ウイング）/ Car_Trailer / Car_Tanker / Car_Dump
+  どれも架空のデザイン（実在の車種・メーカーの形やマークは使わない）
 マテリアル名 TC_〜 も Unity 側で付け直す（ボディ色は車ごとに Unity で決める）。
 原点は接地面の中心、前方が +Z（Unity の向き）。
 
 作り方:
   車体は「断面（角の丸い四角）」を前後方向にたくさん並べてつないだ曲面。
-  幅・高さ・底（タイヤの所は丸く持ち上げてホイールハウス）を前後位置の関数で決める。
+  幅・高さ・底を前後位置の関数で決め、側面には折れ目（プレスライン）を入れる。
+  タイヤの所は、円柱で車体をくり抜く（ブーリアン）。
   窓・ライト・グリルなどは、車体の表面に沿わせた薄い面を少し浮かせて貼る。
 """
 
@@ -55,6 +58,10 @@ def build_materials():
         "cargo": make_material("TC_CargoBox", (0.85, 0.86, 0.88), 0.4, 0.4),
         "housing": make_material("TC_LampHousing", (0.25, 0.26, 0.28), 1.0, 0.1),
         "redlens": make_material("TC_RedLens", (0.35, 0.02, 0.02), 0.0, 0.1),
+        "gplate": make_material("TC_PlateGreen", (0.02, 0.22, 0.1), 0.0, 0.5),
+        "soil": make_material("TC_Soil", (0.24, 0.17, 0.1), 0.0, 0.9),
+        "stripe": make_material("TC_Stripe", (0.03, 0.2, 0.42), 0.3, 0.25),
+        "amber2": make_material("TC_Sign", (1.0, 0.6, 0.15), 0.0, 0.3, 2.0),
         "plastic": make_material("TC_Plastic", (0.05, 0.05, 0.055), 0.0, 0.7),
     }
 
@@ -110,6 +117,33 @@ def curve(keys):
 NB, NS, NT = 4, 6, 5   # 断面の分割数：下の角 / 側面 / 上の角
 
 
+# 側面の形：(高さの割合, 内側への引っこみ m)。すその絞り → いちばん広い所 → 折れ目 → 肩
+BODY_PROF = [(0.0, 0.05), (0.07, 0.026), (0.2, 0.014), (0.36, 0.004), (0.5, 0.0), (0.62, 0.003), (0.695, 0.009), (0.72, 0.002),
+             (0.755, 0.003), (0.84, 0.014), (0.93, 0.03), (0.975, 0.045)]
+
+
+def psec(y0, y1, w, prof, rt, crown):
+    """折れ目つきの断面（車体の下半分）。役割の並びは rsec と同じ考え方。"""
+    h = max(y1 - y0, 0.02)
+    k = min(1.0, h / 0.35)
+    pts = [(0.0, y0), (max(0.02, w - prof[0][1] * k - 0.05), y0)]
+    roles = ["bot", "botc"]
+    for (v, inn) in prof:
+        pts.append((w - inn * k, y0 + 0.012 + (h - 0.012 - rt * 0.55) * v))
+    roles += ["side"] * (len(prof) - 1)
+    x1, yy = pts[-1]
+    for (dx, f) in ((0.3, 0.55), (0.7, 0.88), (1.15, 1.0)):
+        pts.append((x1 - rt * dx, yy + (y1 - yy) * f))
+    roles += ["topc"] * 3
+    xe = pts[-1][0]
+    for (f, c) in ((0.86, 0.3), (0.8, 0.55), (0.5, 0.88), (0.0, 1.0)):
+        pts.append((xe * f, y1 + crown * c))
+    roles += ["top"] * 4
+    right = pts
+    left = [(-x, y) for (x, y) in reversed(right[1:-1])]
+    return right + left, roles + roles[::-1], right
+
+
 def rsec(y0, y1, w, wt, rb, rt, bulge, crown):
     """角の丸い断面。右半分（下の中心→上の中心）を作って左右に折り返す。
     返り値: (点の列, 各辺の役割, 右半分の点)。役割は bot / botc / side / sidetop / topc / top。"""
@@ -144,7 +178,8 @@ def rsec(y0, y1, w, wt, rb, rt, bulge, crown):
 class Shell:
     """前後方向に断面を並べた曲面。各値は z（前後位置）の関数。"""
 
-    def __init__(self, zr, zf, y0, y1, w, wt, rb=0.12, rt=0.1, bulge=0.02, crown=0.01, step=0.07, dense=()):
+    def __init__(self, zr, zf, y0, y1, w, wt, rb=0.12, rt=0.1, bulge=0.02, crown=0.01, step=0.07, dense=(), prof=None):
+        self.prof = prof
         self.zr, self.zf = zr, zf
         self.y0, self.y1, self.w, self.wt = y0, y1, w, wt
         self.rb, self.rt, self.bulge, self.crown = rb, rt, bulge, crown
@@ -162,6 +197,8 @@ class Shell:
         self.zs = sorted(zs)
 
     def sec(self, z):
+        if self.prof:
+            return psec(self.y0(z), self.y1(z), self.w(z), self.prof, self.rt, self.crown)
         return rsec(self.y0(z), self.y1(z), self.w(z), self.wt(z), self.rb, self.rt, self.bulge, self.crown)
 
     def side_x(self, z, y):
@@ -338,19 +375,23 @@ def ax_box(mb, c, half, mat):
     mb.obox(c, ((1, 0, 0), (0, 1, 0), (0, 0, 1)), half, mat)
 
 
+RIM = 0.67   # リムの大きさ（タイヤの半径に対する割合）
+
+
 def wheel(mb, x, z, R, width, spokes=5, cy=None, inner=False):
     """タイヤとホイール。spokes = スポークの本数（0 なら鉄ホイール）。"""
     o = 1.0 if x > 0 else -1.0
     cy = R if cy is None else cy
     c = (x, cy, z)
     hw = width / 2.0
-    prof = [(-hw * 0.8, R * 0.62), (-hw, R * 0.68), (-hw * 1.02, R * 0.82), (-hw * 0.95, R * 0.94), (-hw * 0.75, R * 0.995),
-            (-hw * 0.3, R), (hw * 0.3, R), (hw * 0.75, R * 0.995), (hw * 0.95, R * 0.94), (hw * 1.02, R * 0.82), (hw, R * 0.68), (hw * 0.8, R * 0.62)]
+    r0 = RIM
+    prof = [(-hw * 0.8, R * (r0 - 0.01)), (-hw, R * (r0 + 0.05)), (-hw * 1.02, R * 0.84), (-hw * 0.95, R * 0.94), (-hw * 0.75, R * 0.995),
+            (-hw * 0.3, R), (hw * 0.3, R), (hw * 0.75, R * 0.995), (hw * 0.95, R * 0.94), (hw * 1.02, R * 0.84), (hw, R * (r0 + 0.05)), (hw * 0.8, R * (r0 - 0.01))]
     mb.lathe("x", c, [(o * t, r) for (t, r) in prof], ["tire"] * (len(prof) - 1), 28)
     if inner:
         return
     face = hw * 0.82
-    rim = [(face, R * 0.63), (face + 0.004, R * 0.6), (face - 0.01, R * 0.58), (face - 0.06, R * 0.56), (face - 0.07, R * 0.2),
+    rim = [(face, R * r0), (face + 0.004, R * (r0 - 0.03)), (face - 0.01, R * (r0 - 0.05)), (face - 0.06, R * (r0 - 0.07)), (face - 0.07, R * 0.2),
            (face - 0.03, R * 0.16), (face - 0.02, R * 0.08), (face - 0.015, 0.0)]
     mats = ["rim", "rim", "rim", "black", "rim", "rim", "rim"] if spokes else ["rim"] * 7
     mb.lathe("x", c, [(o * t, r) for (t, r) in rim], mats, 28)
@@ -371,7 +412,7 @@ def wheel(mb, x, z, R, width, spokes=5, cy=None, inner=False):
     for i in range(nn):   # ナット
         a = 2 * math.pi * i / nn
         mb.cyl("x", (x + o * (face - 0.02), cy + R * 0.11 * math.cos(a), z + R * 0.11 * math.sin(a)), 0.012, 0.02, "trim", 6)
-    mb.lathe("x", c, [(o * -hw * 0.8, R * 0.62), (o * -hw * 0.8, 0.0)], ["black"], 20)
+    mb.lathe("x", c, [(o * -hw * 0.8, R * r0), (o * -hw * 0.8, 0.0)], ["black"], 20)
 
 
 def wheel_well(mb, z, R, cy, xin, xout):
@@ -426,317 +467,1012 @@ def wiper(mb, gh, z, x0, x1):
 
 
 # =============================================================================
-# 窓まわりの塗り分け
+# 車体の組み立て（v3）
 # =============================================================================
-def lower_mat(role, c, n):
-    if role == "bot":
-        return "black"
-    return "paint"
+def solid(mat):
+    return lambda role, c, n: "black" if role in ("bot", "botc") else mat
 
 
-def gh_mat_factory(pillars, roof_glass=False):
-    """キャビン（窓の部分）の塗り分け。pillars = [(z0, z1)] は窓を区切る黒い柱。"""
-    def f(role, c, n):
-        if role in ("bot", "botc"):
-            return "black"
-        if role == "side":
-            for (a, b) in pillars:
-                if a <= c[2] <= b:
-                    return "black"
-            return "glass"
-        if role == "sidetop":
-            return "black"
-        if role == "topc":
-            return "paint"
-        # 上面：前後に傾いた所はガラス、平らな所は屋根
-        if abs(n[2]) > 0.32:
-            return "glass"
-        return "glass" if roof_glass else "paint"
-    return f
+def cut_arches(obj, arches, W):
+    """車体を円柱でくり抜いて、ホイールハウスを作る。arches = [(z, 半径, 中心の高さ, 内側の x)]"""
+    names = [m.name for m in obj.data.materials]
+    if "TC_Black" not in names:
+        obj.data.materials.append(bpy.data.materials["TC_Black"])
+        names.append("TC_Black")
+    bi = names.index("TC_Black")
+    cb = MeshBuilder("cut", smooth=False)
+    for (z, R, cy, xin) in arches:
+        for s in (-1, 1):
+            x0, x1 = s * xin, s * (W + 0.3)
+            n = 32
+            prof = [(z + R * math.cos(2 * math.pi * i / n), cy + R * math.sin(2 * math.pi * i / n)) for i in range(n)]
+            cb.prism(prof, x0, x1, "black")
+    co = cb.create(bpy.context.scene.collection, {"black": bpy.data.materials["TC_Black"]})
+    co.data.materials.clear()
+    for m in obj.data.materials:
+        co.data.materials.append(m)
+    for p in co.data.polygons:
+        p.material_index = bi
+    for m in list(obj.modifiers) + []:
+        obj.modifiers.remove(m)
+    md = obj.modifiers.new("Cut", "BOOLEAN")
+    md.operation, md.object, md.solver = "DIFFERENCE", co, "EXACT"
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    obj.modifiers.remove(md)
+    obj.data = me
+    bpy.data.objects.remove(co, do_unlink=True)
 
 
-# =============================================================================
-# 車種
-# =============================================================================
+class Car:
+    """車体（くり抜く形）と、部品（窓・ライト・タイヤなど）をまとめて 1 つのモデルにする。"""
+
+    def __init__(self, name, W, bevel=0.0, angle=30.0):
+        self.name, self.W = name, W
+        self.body = MeshBuilder(name + "_b", smooth_angle=angle)
+        self.mb = MeshBuilder(name, bevel=bevel, smooth_angle=38.0)
+        self.arches = []
+
+    def create(self, collection, mats, parent=None):
+        a = self.body.create(collection, mats)
+        a.data.name = self.name + "_body"
+        if self.arches:
+            cut_arches(a, self.arches, self.W)
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(a.data)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        for f in bm.faces:
+            f.smooth = True
+        for e in bm.edges:
+            if len(e.link_faces) == 2:
+                same = e.link_faces[0].material_index == e.link_faces[1].material_index
+                e.smooth = e.calc_face_angle(0.0) < math.radians(28 if same else 20)
+        bm.to_mesh(a.data)
+        bm.free()
+        b = self.mb.create(collection, mats)
+        for o in bpy.context.scene.objects:
+            o.select_set(False)
+        a.select_set(True)
+        b.select_set(True)
+        bpy.context.view_layer.objects.active = b
+        bpy.ops.object.join()
+        b.name = self.name
+        if parent is not None:
+            b.parent = parent
+        return b
+
+
+def rows(mb, fn, nu, nv, mat, out):
+    patch(mb, fn, nu, nv, mat, out)
+
+
+def glass_front(mb, sh, xb, xt, yb, yt, mat, off, front=True, arc=0.0, nu=14, nv=8):
+    """前（後ろ）の窓。下の半幅 xb、上の半幅 xt。arc = 下辺の中央を下げる量。"""
+    sg = 1.0 if front else -1.0
+
+    def fn(u, v):
+        t = 2 * u - 1
+        x = t * lerp(xb, xt, v)
+        y = lerp(yb + arc * t * t, yt - arc * 0.4 * t * t, v)
+        z = end_z_multi(sh, x, y, front)
+        k = 0
+        while z is None and k < 60:
+            x *= 0.985
+            k += 1
+            z = end_z_multi(sh, x, y, front)
+        return (x, y + off * 0.5, (z if z is not None else 0.0) + sg * off)
+    patch(mb, fn, nu, nv, mat, (0, 0, sg))
+
+
+def glass_side(mb, sh, z0, z1, yb, yt, mat, off, sides=(1, -1), nu=14, nv=5, slant0=0.0, slant1=0.0):
+    """横の窓。yb(z)・yt(z) = 下辺・上辺。slant = 上の角を前後へずらす量。"""
+    for s in sides:
+        def fn(u, v, s=s):
+            z = lerp(z0 + slant0 * v, z1 + slant1 * v, u)
+            y = lerp(yb(z), max(yt(z), yb(z) + 0.004), v)
+            x = sh.side_x(z, y)
+            return (s * ((x if x is not None else sh.w(z)) + off), y, z)
+        patch(mb, fn, nu, nv, mat, (s, 0, 0))
+
+
+def corner_patch(mb, sh, a0, a1, yb, yt, mat, off=0.006, nu=10, nv=3, front=True, depth=0.9, sides=(1, -1)):
+    """車体の角にまたがるライトなど。a = 中央の前（後ろ）から外へ測った角度（度）。"""
+    sg = 1.0 if front else -1.0
+    zo = (sh.zf if front else sh.zr) - sg * depth
+    for s in sides:
+        def fn(u, v, s=s):
+            a = math.radians(lerp(a0, a1, u))
+            y = lerp(lerp(yb[0], yb[1], u), lerp(yt[0], yt[1], u), v)
+            dx, dz = math.sin(a), math.cos(a) * sg
+            lo, hi = 0.0, 2.6
+            for _ in range(30):
+                m = (lo + hi) / 2
+                z = zo + dz * m
+                if z <= sh.zf and z * sg <= (sh.zf if front else -sh.zr) and sh.inside(dx * m, y, max(z, sh.zr)):
+                    lo = m
+                else:
+                    hi = m
+            r = lo + off
+            return (s * dx * r, y, zo + dz * r)
+        am = math.radians((a0 + a1) / 2)
+        patch(mb, fn, nu, nv, mat, (s * math.sin(am), 0, sg * math.cos(am)))
+
+
+def top_line(mb, sh, x0, z0, x1, z1, w=0.008, mat="black", both=True):
+    """ボンネットやトランクの上の見切り線。"""
+    n = 12
+    L = math.hypot(x1 - x0, z1 - z0)
+    ux, uz = (z1 - z0) / L, -(x1 - x0) / L
+
+    def ytop(x, z):
+        r = sh.sec(z)[2]
+        x = abs(x)
+        best = None
+        for (xa, ya), (xb_, yb_) in zip(r, r[1:]):
+            if min(xa, xb_) - 1e-9 <= x <= max(xa, xb_) + 1e-9 and abs(xa - xb_) > 1e-9:
+                y = lerp(ya, yb_, (x - xa) / (xb_ - xa))
+                best = y if best is None or y > best else best
+        return best if best is not None else sh.y1(z)
+    for s in ((1, -1) if both else (1,)):
+        def fn(u, v, s=s):
+            x = lerp(x0, x1, u) + ux * w * (v - 0.5)
+            z = lerp(z0, z1, u) + uz * w * (v - 0.5)
+            return (s * x, ytop(x, z) + 0.0035, z)
+        patch(mb, fn, n, 1, mat, (0, 1, 0))
+
+
+def arch_lip(mb, sh, z, R, cy, mat="paint", w=0.03, out=0.008, a0=-8, a1=188, both=True):
+    """ホイールアーチのふち。"""
+    for s in (1, -1):
+        def fn(u, v, s=s):
+            a = math.radians(lerp(a0, a1, u))
+            r = R - 0.004 + w * v
+            zz, y = z + r * math.cos(a), cy + r * math.sin(a)
+            y = max(y, sh.y0(zz) + 0.014)
+            x = sh.side_x(zz, y)
+            return (s * ((x if x is not None else sh.w(zz)) + (out if v < 0.7 else 0.002)), y, zz)
+        patch(mb, fn, 22, 2, mat, (s, 0, 0))
+
+
+def door_mirror(mb, sh, z, y, size=1.0, mat="paint"):
+    """丸みのあるドアミラー。"""
+    for s in (-1, 1):
+        x = (sh.side_x(z, y) or sh.w(z)) * s
+        ax_box(mb, (x + s * 0.045 * size, y + 0.012, z), (0.05 * size, 0.014, 0.03), "black")
+        w, h, d = 0.1 * size, 0.062 * size, 0.055 * size
+        hx = x + s * 0.17 * size
+        pts, n = [], 14
+        secs = [(-d * 0.9, 1.0), (-d * 0.3, 1.0), (d * 0.5, 0.86), (d, 0.5)]
+        for (dz, k) in secs:
+            for i in range(n):
+                a = 2 * math.pi * i / n
+                ca, sa = math.cos(a), math.sin(a)
+                e = lambda q: math.copysign(abs(q) ** 0.55, q)
+                pts.append((hx + w * k * e(ca), y + 0.06 * size + h * k * e(sa), z + dz))
+        faces = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(secs) - 1) for j in range(n)]
+        faces += [tuple(range(n)), tuple(range((len(secs) - 1) * n, len(secs) * n))]
+        mb._add(pts, faces, [mat] * (len(faces) - 2) + ["glass", mat])
+        ax_box(mb, (hx + s * w * 0.55, y + 0.045 * size, z + d * 0.82), (w * 0.35, 0.007, 0.012), "amber")
+
+
+def grip(mb, sh, z, y, mat="paint"):
+    """ドアハンドル（くぼみと取っ手）。"""
+    for s in (-1, 1):
+        x = (sh.side_x(z, y) or sh.w(z)) * s
+        ax_box(mb, (x + s * 0.001, y, z), (0.003, 0.024, 0.075), "black")
+        ax_box(mb, (x + s * 0.014, y + 0.004, z), (0.008, 0.011, 0.092), mat)
+
+
+def tail_lamp(mb, x, y0, y1, zr, w):
+    """縦長のテールランプ（箱型の車の後ろの柱）。"""
+    for s in (-1, 1):
+        ax_box(mb, (s * x, (y0 + y1) / 2, zr + 0.01), (w, (y1 - y0) / 2, 0.03), "redlens")
+        h = y1 - y0
+        ax_box(mb, (s * x, y0 + h * 0.3, zr - 0.022), (w * 0.62, h * 0.2, 0.004), "tail")
+        ax_box(mb, (s * x, y0 + h * 0.66, zr - 0.022), (w * 0.62, h * 0.09, 0.004), "amber")
+        ax_box(mb, (s * x, y0 + h * 0.86, zr - 0.022), (w * 0.62, h * 0.07, 0.004), "plate")
+
+
+def car_body(name, W, zr, zf, belt, roof, wheels, R, sill=0.24, plan=(0.42, 0.3), wT=0.075, wheel_w=0.2, tum=0.13, rt=0.05,
+             groof=0.13, spokes=5, nose_up=0.16, tail_up=0.14, exp=2.6, gh_z=None, lip="paint", crown=0.022):
+    """乗用車の共通：下の車体 + キャビン + タイヤ。返り値 (Car, body, cabin)"""
+    car = Car(name, W)
+    top = curve(belt)
+    bot = curve([(zr, sill + tail_up), (zr + 0.1, sill + 0.05), (zr + 0.35, sill), (zf - 0.4, sill - 0.01), (zf - 0.1, sill + 0.03), (zf, sill + nose_up)])
+    wf = plan_w(W, zr, zf, plan[0], plan[1], exp)
+    body = Shell(zr, zf, bot, top, wf, wf, rt=rt, crown=crown, step=0.09,
+                 dense=[(zf - plan[0], zf, 0.03), (zf - 0.08, zf, 0.012), (zr, zr + plan[1], 0.03), (zr, zr + 0.06, 0.012)], prof=BODY_PROF)
+    body.build(car.body, solid("paint"), "paint", "paint")
+    g0, g1 = gh_z
+    rf = curve(roof)
+    gh = Shell(g0, g1, lambda z: top(z) - 0.03, rf, lambda z: min(wf(z), W) - wT, lambda z: min(wf(z), W) - wT - tum * min(1.0, max(0.05, (rf(z) - top(z)) / 0.45)),
+               rb=0.004, rt=groof, bulge=0.012, crown=0.028, step=0.06, dense=[(g0, g0 + 0.2, 0.02), (g1 - 0.15, g1, 0.02)])
+    gh.build(car.mb, solid("paint"), "paint", "paint")
+    for z in wheels:
+        car.arches.append((z, R + 0.055, R + 0.005, W - wheel_w - 0.1))
+        arch_lip(car.mb, body, z, R + 0.055, R + 0.005, lip, w=0.03 if lip == "paint" else 0.05)
+        for s in (-1, 1):
+            wheel(car.mb, s * (W - wheel_w / 2 - 0.018), z, R, wheel_w, spokes=spokes)
+        ax_box(car.mb, (0, R, z), (W - wheel_w, 0.045, 0.045), "black")
+    # すその黒い部分（サイドシル）
+    side_patch(car.mb, body, wheels[1] + R + 0.09, wheels[0] - R - 0.09, (sill + 0.015, sill + 0.015), (sill + 0.05, sill + 0.05), "plastic", off=0.004, nu=10, nv=1)
+    return car, body, gh
+
+
+def windows(mb, body, gh, cuts, zA, zC, roofgap=0.085, belt_up=0.022, slantC=0.0, mold=None):
+    """横の窓：黒いふち + ガラス。cuts = 柱の位置。zA = 前の端、zC = 後ろの端。"""
+    yb = lambda z: body.y1(z) + belt_up
+    yt = lambda z: gh.y1(z) - roofgap
+    glass_side(mb, gh, zC - 0.03, zA + 0.03, lambda z: yb(z) - 0.02, lambda z: yt(z) + 0.02, "black", 0.004, nu=26, slant0=slantC)
+    edges = [zC] + sorted(cuts) + [zA]
+    for i, (a, b) in enumerate(zip(edges, edges[1:])):
+        glass_side(mb, gh, a + (0.0 if i == 0 else 0.03), b - (0.0 if i == len(edges) - 2 else 0.03), yb, yt, "glass", 0.008, nu=12, slant0=slantC if i == 0 else 0.0)
+    if mold:
+        glass_side(mb, gh, zC - 0.03, zA + 0.03, lambda z: yb(z) - 0.034, lambda z: yb(z) - 0.018, mold, 0.009, nu=26, nv=1)
+
+
+def screen(mb, gh, xb, xt, yb, yt, front=True, arc=0.02):
+    glass_front(mb, gh, xb + 0.03, xt + 0.03, yb - 0.025, yt + 0.022, "black", 0.004, front, arc)
+    glass_front(mb, gh, xb, xt, yb, yt, "glass", 0.008, front, arc)
+
+
+def face_common(mb, body, y_plate, kei=False, plate_mat=None):
+    plate(mb, body, y_plate, True, kei=kei)
+
+
 def sedan(name, taxi=False):
-    mb = MeshBuilder(name, smooth_angle=42.0)
-    zr, zf, W = -2.38, 2.38, 0.885
-    arches = [(1.42, 0.385, 0.315), (-1.42, 0.385, 0.315)]
-    top = curve([(-2.38, 0.74), (-2.3, 0.88), (-2.12, 0.955), (-1.6, 0.975), (-1.0, 0.982), (0.95, 0.97),
-                 (1.5, 0.935), (2.0, 0.875), (2.28, 0.80), (2.38, 0.66)])
-    bot = with_arches(curve([(-2.38, 0.47), (-2.24, 0.33), (-1.9, 0.29), (1.9, 0.275), (2.24, 0.31), (2.38, 0.42)]), arches)
-    wf = plan_w(W, zr, zf, 0.46 if not taxi else 0.36, 0.36)
-    body = Shell(zr, zf, bot, top, wf, lambda z: wf(z) - 0.035, rb=0.13, rt=0.11, bulge=0.022, crown=0.012,
-                 step=0.07, dense=[(zf - 0.5, zf, 0.02), (zr, zr + 0.4, 0.02)] + arch_dense(arches))
-    body.build(mb, lower_mat, "paint", "paint")
-    # キャビン
-    if taxi:
-        roof = curve([(-1.58, 0.99), (-1.48, 1.22), (-1.25, 1.42), (-0.9, 1.48), (0.1, 1.49), (0.4, 1.42), (0.75, 1.2), (0.98, 0.985)])
-        g0, g1 = -1.58, 0.98
+    W = 0.9
+    if taxi:      # 背の高いタクシー
+        belt = [(-2.2, 0.62), (-2.17, 0.9), (-2.05, 1.03), (-1.7, 1.045), (0.95, 1.03), (1.3, 1.0), (1.8, 0.93), (2.1, 0.85), (2.17, 0.74), (2.2, 0.55)]
+        roof = [(-2.08, 1.04), (-2.0, 1.34), (-1.85, 1.58), (-1.5, 1.665), (-0.6, 1.7), (0.2, 1.68), (0.5, 1.58), (0.85, 1.32), (1.2, 1.0)]
+        car, b, g = car_body(name, W, -2.2, 2.2, belt, roof, (1.36, -1.36), 0.32, sill=0.23, gh_z=(-2.08, 1.2), plan=(0.42, 0.26), spokes=0, groof=0.12)
+        mb = car.mb
+        windows(mb, b, g, [-0.42, -1.35], 0.86, -1.86, slantC=0.03, roofgap=0.1)
+        screen(mb, g, 0.66, 0.56, 1.09, 1.57)
+        screen(mb, g, 0.62, 0.55, 1.12, 1.52, False)
+        dz = (1.02, -0.36, -1.0)
+        corner_patch(mb, b, 26, 60, (0.7, 0.74), (0.85, 0.87), "housing", nu=10, nv=3)
+        corner_patch(mb, b, 31, 45, (0.73, 0.745), (0.82, 0.825), "head", off=0.011, nu=6, nv=2)
+        corner_patch(mb, b, 48, 57, (0.75, 0.76), (0.83, 0.84), "amber", off=0.011, nu=4, nv=1)
+        front_patch(mb, b, 0.0, 0.5, (0.72, 0.72), (0.79, 0.79), "black", off=0.005, nu=6, nv=1)
+        front_patch(mb, b, 0.0, 0.5, (0.745, 0.745), (0.765, 0.765), "trim", off=0.01, nu=6, nv=1)
+        front_patch(mb, b, 0.0, 0.62, (0.34, 0.34), (0.48, 0.48), "black", off=0.005, nu=8, nv=2)
+        plate(mb, b, 0.58, True)
+        corner_patch(mb, b, 34, 62, (0.84, 0.84), (1.0, 1.0), "redlens", front=False)
+        corner_patch(mb, b, 37, 57, (0.86, 0.86), (0.92, 0.92), "tail", off=0.011, front=False, nv=1)
+        corner_patch(mb, b, 40, 57, (0.95, 0.95), (0.985, 0.985), "amber", off=0.011, front=False, nv=1)
+        plate(mb, b, 0.78, False)
+        front_patch(mb, b, 0.0, 0.7, (0.4, 0.4), (0.48, 0.48), "plastic", off=0.005, nu=8, nv=1, front=False)
+        mb.box((0, 1.735, -0.1), (0.2, 0.05, 0.24), "black")
+        for (yy, ww) in ((1.79, 0.26), (1.84, 0.23), (1.88, 0.17)):
+            mb.box((0, yy, -0.1), (ww * 1.3, 0.052, 0.11), "taxi")
+        side_patch(mb, b, -0.96, 0.98, (0.62, 0.62), (0.7, 0.7), "plate", off=0.004, nu=14, nv=1)
+        mz, my = 0.92, 1.06
     else:
-        roof = curve([(-1.68, 0.99), (-1.4, 1.17), (-1.05, 1.36), (-0.6, 1.44), (0.0, 1.455), (0.25, 1.43), (0.6, 1.24), (1.0, 0.985)])
-        g0, g1 = -1.68, 1.0
-    gh = Shell(g0, g1, lambda z: top(z) - 0.015, roof, lambda z: wf(z) - 0.075,
-               lambda z: wf(z) - 0.075 - 0.17, rb=0.01, rt=0.13, bulge=0.012, crown=0.025, step=0.05,
-               dense=[(g0, g0 + 0.15, 0.02), (g1 - 0.15, g1, 0.02)])
-    gh.build(mb, gh_mat_factory([(-0.34, -0.25)] + ([(-1.25, -1.18)] if taxi else [])), "black", "black")
-    # ベルトモール（窓の下のメッキ）
-    side_patch(mb, gh, g0 + 0.3, g1 - 0.1, (top(g0 + 0.3) + 0.004, top(g1 - 0.1) + 0.004),
-               (top(g0 + 0.3) + 0.022, top(g1 - 0.1) + 0.022), "trim", off=0.004, nu=16, nv=1)
-    seam(mb, body, 0.98, 0.42, top(0.98) - 0.02)
-    seam(mb, body, -0.3, 0.33, top(-0.3) - 0.02)
-    seam(mb, body, -1.0, 0.5, top(-1.0) - 0.02)
-    handle(mb, body, 0.55, 0.86)
-    handle(mb, body, -0.62, 0.86)
-    mirror(mb, body, 0.82, 0.93, 1)
-    mirror(mb, body, 0.82, 0.93, -1)
-    # 前：グリル、ヘッドライト、フォグ、ナンバー
-    front_patch(mb, body, 0.0, 0.44, (0.5, 0.5), (0.7, 0.7), "black", off=0.004, nu=6, nv=2)
-    for y in (0.54, 0.585, 0.63):
-        front_patch(mb, body, 0.0, 0.42, (y, y), (y + 0.012, y + 0.012), "trim", off=0.009, nu=6, nv=1)
-    front_patch(mb, body, 0.0, 0.46, (0.69, 0.69), (0.715, 0.715), "trim", off=0.009, nu=6, nv=1)
-    front_patch(mb, body, 0.5, 0.86, (0.66, 0.70), (0.76, 0.79), "housing", off=0.006, nu=8, nv=3)
-    front_patch(mb, body, 0.52, 0.80, (0.675, 0.705), (0.705, 0.73), "head", off=0.01, nu=6, nv=1)
-    front_patch(mb, body, 0.56, 0.84, (0.74, 0.765), (0.75, 0.775), "head", off=0.01, nu=6, nv=1)
-    front_patch(mb, body, 0.25, 0.7, (0.33, 0.33), (0.42, 0.44), "black", off=0.005, nu=6, nv=1)
-    front_patch(mb, body, 0.6, 0.72, (0.37, 0.37), (0.41, 0.41), "head", off=0.009, nu=3, nv=1)
-    plate(mb, body, 0.46, True)
-    # 後ろ：テール、ナンバー、ガーニッシュ
-    front_patch(mb, body, 0.45, 0.86, (0.78, 0.78), (0.9, 0.9), "redlens", off=0.006, nu=8, nv=2, front=False)
-    front_patch(mb, body, 0.5, 0.84, (0.835, 0.835), (0.855, 0.855), "tail", off=0.01, nu=6, nv=1, front=False)
-    front_patch(mb, body, 0.66, 0.78, (0.795, 0.795), (0.82, 0.82), "amber", off=0.01, nu=3, nv=1, front=False)
-    front_patch(mb, body, 0.0, 0.45, (0.8, 0.8), (0.86, 0.86), "trim", off=0.006, nu=6, nv=1, front=False)
-    front_patch(mb, body, 0.0, 0.7, (0.36, 0.36), (0.42, 0.42), "black", off=0.005, nu=6, nv=1, front=False)
-    plate(mb, body, 0.66, False)
-    for s in (-1, 1):
-        mb.cyl("z", (s * 0.48, 0.3, -2.34), 0.035, 0.08, "trim", 12)   # マフラー
-    wiper(mb, gh, g1 - 0.05, -0.55, 0.0)
-    wiper(mb, gh, g1 - 0.05, 0.05, 0.55)
-    for z in (-1.42, 1.42):
-        wheel_well(mb, z, 0.37, 0.315, 0.62, 0.84)
-        for x in (-0.785, 0.785):
-            wheel(mb, x, z, 0.315, 0.215, spokes=0 if taxi else 5)
-    if taxi:
-        mb.box((0, 1.5, -0.42), (0.26, 0.04, 0.3), "black")
-        mb.lathe("z", (0, 1.53, -0.42), [(-0.15, 0.0), (-0.15, 0.07), (-0.11, 0.09), (0.11, 0.09), (0.15, 0.07), (0.15, 0.0)],
-                 ["taxi"] * 5, 16)
-        mb.box((0, 1.6, -0.42), (0.34, 0.12, 0.05), "taxi")
-        side_patch(mb, body, -1.6, 1.4, (0.72, 0.72), (0.76, 0.76), "black", off=0.004, nu=20, nv=1)   # 帯
-    return mb
+        belt = [(-2.36, 0.6), (-2.335, 0.86), (-2.26, 0.985), (-1.9, 1.015), (-1.3, 1.01), (0.2, 0.975), (0.98, 0.955), (1.4, 0.92), (1.9, 0.845), (2.2, 0.765), (2.31, 0.69), (2.36, 0.52)]
+        roof = [(-1.95, 1.0), (-1.62, 1.14), (-1.2, 1.32), (-0.75, 1.415), (-0.2, 1.44), (0.12, 1.42), (0.45, 1.3), (0.8, 1.115), (1.12, 0.93)]
+        car, b, g = car_body(name, W, -2.36, 2.36, belt, roof, (1.42, -1.38), 0.335, sill=0.2, gh_z=(-1.95, 1.12), plan=(0.55, 0.4), wheel_w=0.215, groof=0.14, tum=0.2)
+        mb = car.mb
+        windows(mb, b, g, [-0.3], 0.78, -1.42, roofgap=0.078, mold="trim")
+        screen(mb, g, 0.7, 0.53, 1.0, 1.375)
+        screen(mb, g, 0.64, 0.53, 1.075, 1.36, False)
+        dz = (0.98, -0.25, -1.02)
+        # 薄いヘッドライトと、下が広いグリル
+        corner_patch(mb, b, 20, 52, (0.625, 0.685), (0.7, 0.755), "housing", nu=12, nv=3)
+        corner_patch(mb, b, 21, 49, (0.688, 0.735), (0.7, 0.748), "head", off=0.011, nu=12, nv=1)
+        corner_patch(mb, b, 25, 32, (0.645, 0.66), (0.68, 0.695), "head", off=0.011, nu=4, nv=1)
+        corner_patch(mb, b, 34, 41, (0.66, 0.675), (0.695, 0.71), "head", off=0.011, nu=4, nv=1)
+        front_patch(mb, b, 0.0, 0.42, (0.4, 0.44), (0.64, 0.63), "black", off=0.005, nu=8, nv=3)
+        for y in frange2(0.43, 0.61, 0.036):
+            front_patch(mb, b, 0.0, 0.39, (y, y), (y + 0.009, y + 0.009), "trim", off=0.01, nu=6, nv=1)
+        front_patch(mb, b, 0.0, 0.62, (0.27, 0.27), (0.36, 0.36), "black", off=0.005, nu=8, nv=1)
+        corner_patch(mb, b, 34, 50, (0.36, 0.37), (0.45, 0.46), "black", nu=6, nv=2)
+        corner_patch(mb, b, 38, 46, (0.39, 0.395), (0.42, 0.425), "head", off=0.011, nu=4, nv=1)
+        plate(mb, b, 0.47, True)
+        corner_patch(mb, b, 22, 56, (0.8, 0.79), (0.9, 0.93), "redlens", front=False, nu=12)
+        corner_patch(mb, b, 25, 54, (0.865, 0.88), (0.885, 0.9), "tail", off=0.011, front=False, nu=12, nv=1)
+        corner_patch(mb, b, 34, 50, (0.815, 0.815), (0.84, 0.84), "amber", off=0.011, front=False, nu=6, nv=1)
+        front_patch(mb, b, 0.0, 0.36, (0.845, 0.845), (0.87, 0.87), "redlens", off=0.007, nu=6, nv=1, front=False)
+        plate(mb, b, 0.68, False)
+        front_patch(mb, b, 0.0, 0.72, (0.36, 0.36), (0.44, 0.44), "plastic", off=0.005, nu=8, nv=1, front=False)
+        for s in (-1, 1):
+            mb.cyl("z", (s * 0.52, 0.3, -2.27), 0.032, 0.16, "trim", 14)
+        mz, my = 0.8, 0.985
+    for z in dz[:2]:
+        seam(mb, b, z, 0.27, b.y1(z) - 0.012)
+    seam(mb, b, dz[2] + 0.02, 0.62, b.y1(dz[2]) - 0.012)
+    grip(mb, b, dz[1] + 0.2, 0.855 if not taxi else 0.92)
+    grip(mb, b, dz[2] + 0.2, 0.86 if not taxi else 0.92)
+    door_mirror(mb, b, mz, my - 0.02)
+    top_line(mb, b, 0.7, 1.1, 0.6, 2.05)
+    front_patch(mb, b, 0.0, 0.6, (b.y1(b.zf - 0.05) - 0.03,) * 2, (b.y1(b.zf - 0.05) - 0.024,) * 2, "black", off=0.003, nu=8, nv=1)
+    wiper(mb, g, g.zf - 0.06, -0.6, -0.02)
+    wiper(mb, g, g.zf - 0.06, 0.05, 0.6)
+    return car
 
 
-def minivan(name):
-    mb = MeshBuilder(name, smooth_angle=42.0)
-    zr, zf, W = -2.47, 2.47, 0.925
-    arches = [(1.5, 0.405, 0.33), (-1.48, 0.405, 0.33)]
-    top = curve([(-2.47, 0.98), (-2.38, 1.05), (-2.0, 1.07), (1.3, 1.06), (1.8, 1.02), (2.2, 0.95), (2.4, 0.86), (2.47, 0.72)])
-    bot = with_arches(curve([(-2.47, 0.46), (-2.3, 0.33), (2.25, 0.31), (2.47, 0.42)]), arches)
-    wf = plan_w(W, zr, zf, 0.44, 0.22)
-    body = Shell(zr, zf, bot, top, wf, lambda z: wf(z) - 0.03, rb=0.13, rt=0.09, bulge=0.018, crown=0.01,
-                 step=0.07, dense=[(zf - 0.5, zf, 0.02), (zr, zr + 0.3, 0.02)] + arch_dense(arches))
-    body.build(mb, lower_mat, "paint", "paint")
-    roof = curve([(-2.42, 1.075), (-2.38, 1.6), (-2.3, 1.84), (-2.0, 1.9), (0.7, 1.915), (1.05, 1.82), (1.45, 1.44), (1.8, 1.07)])
-    gh = Shell(-2.42, 1.8, lambda z: top(z) - 0.015, roof, lambda z: wf(z) - 0.06, lambda z: wf(z) - 0.06 - 0.12,
-               rb=0.01, rt=0.12, bulge=0.01, crown=0.03, step=0.06, dense=[(-2.42, -2.2, 0.02), (1.5, 1.8, 0.02)])
-    gh.build(mb, gh_mat_factory([(0.6, 0.68), (-0.95, -0.86), (-2.42, -2.3)]), "glass", "black")
-    seam(mb, body, 1.15, 0.45, top(1.15) - 0.02)
-    seam(mb, body, 0.64, 0.33, top(0.64) - 0.02)
-    seam(mb, body, -0.9, 0.5, top(-0.9) - 0.02)
-    seam_h(mb, body, -0.9, 0.64, 0.98)    # スライドドアのレール
-    handle(mb, body, 0.9, 0.95)
-    handle(mb, body, 0.3, 0.95)
-    mirror(mb, body, 1.55, 1.08, 1)
-    mirror(mb, body, 1.55, 1.08, -1)
-    # 大きなメッキグリル
-    front_patch(mb, body, 0.0, 0.62, (0.42, 0.42), (0.86, 0.86), "black", off=0.004, nu=8, nv=3)
-    for y in frange2(0.47, 0.82, 0.05):
-        front_patch(mb, body, 0.0, 0.6, (y, y), (y + 0.014, y + 0.014), "trim", off=0.009, nu=8, nv=1)
-    front_patch(mb, body, 0.0, 0.64, (0.86, 0.86), (0.9, 0.9), "trim", off=0.009, nu=8, nv=1)
-    front_patch(mb, body, 0.6, 0.9, (0.84, 0.87), (0.93, 0.95), "housing", off=0.006, nu=6, nv=2)
-    front_patch(mb, body, 0.63, 0.88, (0.875, 0.895), (0.9, 0.915), "head", off=0.01, nu=6, nv=1)
-    front_patch(mb, body, 0.66, 0.86, (0.48, 0.48), (0.53, 0.53), "head", off=0.008, nu=4, nv=1)
-    plate(mb, body, 0.36, True)
-    # 後ろ：縦長のテール
-    for s_ in (-1, 1):   # 縦長のテール（後ろの柱に沿って）
-        ax_box(mb, (s_ * 0.6, 1.36, -2.43), (0.065, 0.3, 0.04), "redlens")
-        ax_box(mb, (s_ * 0.6, 1.25, -2.473), (0.04, 0.14, 0.004), "tail")
-        ax_box(mb, (s_ * 0.6, 1.52, -2.473), (0.04, 0.08, 0.004), "amber")
-    front_patch(mb, body, 0.5, 0.86, (0.92, 0.92), (1.0, 1.0), "redlens", off=0.006, nu=6, nv=1, front=False)
-    front_patch(mb, body, 0.0, 0.5, (0.9, 0.9), (0.95, 0.95), "trim", off=0.006, nu=6, nv=1, front=False)
-    plate(mb, body, 0.72, False)
-    front_patch(mb, body, 0.0, 0.85, (0.36, 0.36), (0.44, 0.44), "black", off=0.005, nu=8, nv=1, front=False)
-    for z in (-1.48, 1.5):
-        wheel_well(mb, z, 0.39, 0.33, 0.66, 0.88)
-        for x in (-0.8, 0.8):
-            wheel(mb, x, z, 0.33, 0.225, spokes=6)
-    wiper(mb, gh, 1.72, -0.6, 0.0)
-    wiper(mb, gh, 1.72, 0.05, 0.6)
-    for s in (-1, 1):
-        mb.box((s * 0.62, 1.935, -0.6), (0.03, 0.04, 2.4), "black")   # ルーフレール
-    return mb
+def compact(name):
+    W = 0.85
+    belt = [(-1.98, 0.6), (-1.96, 0.9), (-1.9, 0.99), (-1.4, 1.015), (0.9, 0.97), (1.3, 0.93), (1.65, 0.85), (1.86, 0.76), (1.95, 0.68), (1.98, 0.52)]
+    roof = [(-1.9, 0.98), (-1.82, 1.2), (-1.66, 1.42), (-1.4, 1.485), (-0.6, 1.52), (0.0, 1.505), (0.3, 1.41), (0.7, 1.18), (1.08, 0.94)]
+    car, b, g = car_body(name, W, -1.98, 1.98, belt, roof, (1.24, -1.24), 0.305, sill=0.21, gh_z=(-1.9, 1.08), plan=(0.5, 0.34), wheel_w=0.19, groof=0.13, tum=0.17)
+    mb = car.mb
+    windows(mb, b, g, [-0.28, -1.12], 0.74, -1.55, roofgap=0.085)
+    screen(mb, g, 0.64, 0.52, 1.0, 1.43)
+    screen(mb, g, 0.58, 0.5, 1.12, 1.4, False)
+    corner_patch(mb, b, 22, 55, (0.62, 0.68), (0.77, 0.83), "housing", nu=12, nv=3)
+    corner_patch(mb, b, 27, 38, (0.66, 0.68), (0.74, 0.765), "head", off=0.011, nu=6, nv=2)
+    corner_patch(mb, b, 23, 53, (0.622, 0.68), (0.637, 0.695), "head", off=0.011, nu=10, nv=1)
+    corner_patch(mb, b, 43, 52, (0.72, 0.74), (0.76, 0.785), "amber", off=0.011, nu=4, nv=1)
+    front_patch(mb, b, 0.0, 0.4, (0.64, 0.64), (0.69, 0.69), "black", off=0.005, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.56, (0.3, 0.33), (0.47, 0.45), "black", off=0.005, nu=8, nv=2)
+    for y in (0.35, 0.4):
+        front_patch(mb, b, 0.0, 0.5, (y, y), (y + 0.01, y + 0.01), "plastic", off=0.01, nu=6, nv=1)
+    plate(mb, b, 0.54, True)
+    corner_patch(mb, b, 34, 60, (0.8, 0.8), (0.97, 0.98), "redlens", front=False)
+    corner_patch(mb, b, 37, 57, (0.9, 0.9), (0.945, 0.945), "tail", off=0.011, front=False, nv=1)
+    corner_patch(mb, b, 40, 56, (0.825, 0.825), (0.86, 0.86), "amber", off=0.011, front=False, nv=1)
+    plate(mb, b, 0.76, False)
+    front_patch(mb, b, 0.0, 0.66, (0.36, 0.36), (0.5, 0.5), "plastic", off=0.005, nu=8, nv=2, front=False)
+    for z in (0.93, -0.24):
+        seam(mb, b, z, 0.27, b.y1(z) - 0.012)
+    seam(mb, b, -0.94, 0.6, b.y1(-0.94) - 0.012)
+    grip(mb, b, -0.05, 0.86)
+    grip(mb, b, -0.75, 0.87)
+    door_mirror(mb, b, 0.78, 0.97, size=0.95)
+    top_line(mb, b, 0.66, 1.05, 0.56, 1.72)
+    mb.prism([(-1.45, 1.49), (-1.8, 1.45), (-1.8, 1.43), (-1.5, 1.4)], -0.53, 0.53, "paint")   # 屋根の後ろの羽
+    wiper(mb, g, g.zf - 0.06, -0.55, -0.02)
+    wiper(mb, g, g.zf - 0.06, 0.05, 0.55)
+    return car
 
 
 def kei(name):
-    mb = MeshBuilder(name, smooth_angle=42.0)
-    zr, zf, W = -1.695, 1.695, 0.737
-    arches = [(1.13, 0.33, 0.28), (-1.13, 0.33, 0.28)]
-    top = curve([(-1.695, 0.95), (-1.62, 1.0), (-1.2, 1.02), (0.85, 1.01), (1.25, 0.97), (1.55, 0.9), (1.695, 0.76)])
-    bot = with_arches(curve([(-1.695, 0.42), (-1.58, 0.31), (1.58, 0.30), (1.695, 0.40)]), arches)
-    wf = plan_w(W, zr, zf, 0.3, 0.16)
-    body = Shell(zr, zf, bot, top, wf, lambda z: wf(z) - 0.025, rb=0.11, rt=0.08, bulge=0.012, crown=0.01,
-                 step=0.06, dense=[(zf - 0.35, zf, 0.02), (zr, zr + 0.2, 0.02)] + arch_dense(arches))
-    body.build(mb, lower_mat, "paint", "paint")
-    roof = curve([(-1.66, 1.025), (-1.63, 1.55), (-1.56, 1.76), (-1.2, 1.79), (0.55, 1.8), (0.85, 1.72), (1.12, 1.4), (1.28, 1.02)])
-    gh = Shell(-1.66, 1.28, lambda z: top(z) - 0.015, roof, lambda z: wf(z) - 0.05, lambda z: wf(z) - 0.05 - 0.08,
-               rb=0.01, rt=0.1, bulge=0.006, crown=0.02, step=0.05, dense=[(-1.66, -1.5, 0.02), (1.1, 1.28, 0.02)])
-    gh.build(mb, gh_mat_factory([(-0.08, -0.01), (-1.66, -1.56)]), "glass", "black")
-    seam(mb, body, 0.92, 0.42, top(0.92) - 0.02)
-    seam(mb, body, -0.05, 0.32, top(-0.05) - 0.02)
-    handle(mb, body, 0.25, 0.92)
-    handle(mb, body, -0.7, 0.92)
-    mirror(mb, body, 1.05, 1.06, 1, size=0.85)
-    mirror(mb, body, 1.05, 1.06, -1, size=0.85)
-    front_patch(mb, body, 0.0, 0.36, (0.66, 0.66), (0.74, 0.74), "trim", off=0.006, nu=4, nv=1)
-    front_patch(mb, body, 0.38, 0.66, (0.66, 0.66), (0.86, 0.84), "housing", off=0.006, nu=6, nv=3)
-    front_patch(mb, body, 0.42, 0.62, (0.72, 0.72), (0.8, 0.79), "head", off=0.01, nu=4, nv=2)
-    front_patch(mb, body, 0.0, 0.45, (0.36, 0.36), (0.48, 0.48), "black", off=0.005, nu=4, nv=1)
-    plate(mb, body, 0.56, True, kei=True)
-    for s_ in (-1, 1):
-        ax_box(mb, (s_ * 0.56, 1.06, -1.665), (0.065, 0.2, 0.045), "redlens")
-        ax_box(mb, (s_ * 0.56, 0.98, -1.712), (0.042, 0.08, 0.004), "tail")
-        ax_box(mb, (s_ * 0.56, 1.16, -1.712), (0.042, 0.06, 0.004), "amber")
-    plate(mb, body, 0.66, False, kei=True)
-    for z in (-1.13, 1.13):
-        wheel_well(mb, z, 0.31, 0.28, 0.52, 0.71)
-        for x in (-0.65, 0.65):
-            wheel(mb, x, z, 0.28, 0.165, spokes=0)
-    wiper(mb, gh, 1.22, -0.45, 0.0)
-    wiper(mb, gh, 1.22, 0.05, 0.45)
-    return mb
+    W = 0.7375
+    belt = [(-1.695, 0.6), (-1.685, 0.9), (-1.65, 0.97), (-1.2, 0.99), (0.8, 0.98), (1.15, 0.965), (1.45, 0.915), (1.6, 0.85), (1.67, 0.74), (1.695, 0.55)]
+    roof = [(-1.655, 0.97), (-1.62, 1.35), (-1.56, 1.62), (-1.4, 1.715), (-0.5, 1.75), (0.35, 1.735), (0.6, 1.66), (0.88, 1.38), (1.2, 0.95)]
+    car, b, g = car_body(name, W, -1.695, 1.695, belt, roof, (1.17, -1.17), 0.275, sill=0.2, gh_z=(-1.655, 1.2), plan=(0.3, 0.18), wheel_w=0.155, groof=0.1, tum=0.1, wT=0.05, exp=3.0)
+    mb = car.mb
+    windows(mb, b, g, [-0.12, -1.02], 0.92, -1.44, roofgap=0.09, slantC=0.02)
+    screen(mb, g, 0.6, 0.54, 1.02, 1.64)
+    screen(mb, g, 0.54, 0.5, 1.06, 1.58, False)
+    corner_patch(mb, b, 28, 48, (0.68, 0.7), (0.86, 0.87), "housing", nu=8, nv=4, depth=0.7)
+    corner_patch(mb, b, 31, 41, (0.71, 0.715), (0.83, 0.835), "head", off=0.011, nu=6, nv=3, depth=0.7)
+    corner_patch(mb, b, 43, 47.5, (0.72, 0.72), (0.84, 0.845), "amber", off=0.011, nu=3, nv=2, depth=0.7)
+    front_patch(mb, b, 0.0, 0.34, (0.71, 0.71), (0.8, 0.8), "black", off=0.005, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.33, (0.745, 0.745), (0.765, 0.765), "trim", off=0.01, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.5, (0.3, 0.3), (0.42, 0.42), "black", off=0.005, nu=6, nv=2)
+    plate(mb, b, 0.55, True, kei=True)
+    tail_lamp(mb, 0.61, 1.0, 1.44, -1.63, 0.04)
+    plate(mb, b, 0.74, False, kei=True)
+    front_patch(mb, b, 0.0, 0.62, (0.32, 0.32), (0.44, 0.44), "plastic", off=0.005, nu=8, nv=1, front=False)
+    for z in (0.92, -0.08):
+        seam(mb, b, z, 0.26, b.y1(z) - 0.012)
+    seam(mb, b, -0.98, 0.6, b.y1(-0.98) - 0.012)
+    seam_h(mb, b, -1.6, -0.98, 0.9)
+    grip(mb, b, 0.1, 0.86)
+    grip(mb, b, -0.28, 0.86)
+    door_mirror(mb, b, 0.98, 0.99, size=0.88)
+    top_line(mb, b, 0.58, 1.18, 0.54, 1.5)
+    wiper(mb, g, g.zf - 0.05, -0.5, -0.02)
+    wiper(mb, g, g.zf - 0.05, 0.04, 0.5)
+    return car
+
+
+def kei_van(name):
+    """軽バン（配達などの四角い車）。"""
+    W = 0.7375
+    belt = [(-1.695, 0.6), (-1.688, 0.96), (-1.66, 1.02), (-1.2, 1.03), (0.9, 1.03), (1.25, 1.01), (1.45, 0.96), (1.6, 0.89), (1.675, 0.77), (1.695, 0.55)]
+    roof = [(-1.665, 1.02), (-1.64, 1.5), (-1.6, 1.78), (-1.45, 1.86), (0.4, 1.885), (0.72, 1.86), (0.92, 1.72), (1.15, 1.4), (1.42, 0.98)]
+    car, b, g = car_body(name, W, -1.695, 1.695, belt, roof, (1.13, -1.15), 0.27, sill=0.22, gh_z=(-1.665, 1.42), plan=(0.26, 0.12), wheel_w=0.15, groof=0.085, tum=0.07, wT=0.04, exp=3.2, spokes=0, lip="plastic")
+    mb = car.mb
+    windows(mb, b, g, [0.12, -0.72], 1.1, -1.42, roofgap=0.12)
+    screen(mb, g, 0.62, 0.56, 1.08, 1.76)
+    screen(mb, g, 0.55, 0.53, 1.12, 1.68, False)
+    corner_patch(mb, b, 32, 48, (0.72, 0.72), (0.9, 0.89), "housing", nu=8, nv=4, depth=0.7)
+    corner_patch(mb, b, 34, 43, (0.75, 0.75), (0.87, 0.865), "head", off=0.011, nu=6, nv=3, depth=0.7)
+    corner_patch(mb, b, 44.5, 47.5, (0.75, 0.75), (0.87, 0.865), "amber", off=0.011, nu=3, nv=2, depth=0.7)
+    front_patch(mb, b, 0.0, 0.4, (0.8, 0.8), (0.86, 0.86), "black", off=0.005, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.62, (0.26, 0.26), (0.5, 0.5), "plastic", off=0.006, nu=8, nv=2)
+    plate(mb, b, 0.6, True, kei=True)
+    tail_lamp(mb, 0.65, 0.62, 0.98, -1.68, 0.045)
+    plate(mb, b, 0.78, False, kei=True)
+    front_patch(mb, b, 0.0, 0.66, (0.3, 0.3), (0.5, 0.5), "plastic", off=0.006, nu=8, nv=1, front=False)
+    seam(mb, b, 1.02, 0.6, b.y1(1.0) - 0.012)
+    seam(mb, b, 0.16, 0.28, b.y1(0.16) - 0.012)
+    seam(mb, b, -0.7, 0.28, b.y1(-0.7) - 0.012)
+    seam_h(mb, b, -1.6, -0.7, 0.93)
+    grip(mb, b, 0.32, 0.9, "black")
+    grip(mb, b, 0.0, 0.9, "black")
+    door_mirror(mb, b, 1.18, 1.03, size=0.88, mat="plastic")
+    wiper(mb, g, g.zf - 0.05, -0.5, -0.02)
+    wiper(mb, g, g.zf - 0.05, 0.04, 0.5)
+    return car
+
+
+def kei_truck(name):
+    """軽トラ：キャブ + あおりのある荷台。"""
+    W = 0.7375
+    belt = [(0.48, 1.0), (0.9, 1.0), (1.3, 0.985), (1.5, 0.94), (1.63, 0.86), (1.68, 0.74), (1.695, 0.55)]
+    roof = [(0.5, 1.0), (0.52, 1.6), (0.57, 1.72), (0.7, 1.765), (0.98, 1.755), (1.08, 1.68), (1.28, 1.35), (1.48, 0.95)]
+    car = Car(name, W)
+    mb = car.mb
+    top = curve(belt)
+    wf = plan_w(W, 0.48, 1.695, 0.24, 0.03, 3.2)
+    b = Shell(0.48, 1.695, curve([(0.48, 0.3), (1.4, 0.26), (1.66, 0.3), (1.695, 0.4)]), top, wf, wf, rt=0.045, crown=0.015, step=0.07,
+              dense=[(1.45, 1.695, 0.03), (1.62, 1.695, 0.012)], prof=BODY_PROF)
+    b.build(car.body, solid("paint"), "paint", "paint")
+    rf = curve(roof)
+    g = Shell(0.5, 1.48, lambda z: top(z) - 0.03, rf, lambda z: wf(z) - 0.035, lambda z: wf(z) - 0.035 - 0.07, rb=0.004, rt=0.075, bulge=0.008, crown=0.02, step=0.05)
+    g.build(mb, solid("paint"), "paint", "paint")
+    glass_side(mb, g, 0.63, 1.31, lambda z: top(z) + 0.0, lambda z: rf(z) - 0.09, "black", 0.004)
+    glass_side(mb, g, 0.66, 1.28, lambda z: top(z) + 0.022, lambda z: rf(z) - 0.11, "glass", 0.008)
+    screen(mb, g, 0.62, 0.56, 1.06, 1.66)
+    screen(mb, g, 0.5, 0.5, 1.12, 1.6, False, arc=0)
+    corner_patch(mb, b, 32, 48, (0.68, 0.68), (0.84, 0.835), "housing", nu=8, nv=4, depth=0.7)
+    corner_patch(mb, b, 34, 43, (0.71, 0.71), (0.81, 0.805), "head", off=0.011, nu=6, nv=3, depth=0.7)
+    corner_patch(mb, b, 44.5, 47.5, (0.71, 0.71), (0.81, 0.805), "amber", off=0.011, nu=3, nv=2, depth=0.7)
+    front_patch(mb, b, 0.0, 0.42, (0.76, 0.76), (0.81, 0.81), "black", off=0.005, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.62, (0.3, 0.3), (0.48, 0.48), "plastic", off=0.006, nu=8, nv=2)
+    plate(mb, b, 0.58, True, kei=True)
+    seam(mb, b, 0.62, 0.36, top(0.62) - 0.012)
+    grip(mb, b, 0.8, 0.88, "black")
+    door_mirror(mb, b, 1.24, 1.0, size=0.85, mat="plastic")
+    R = 0.265
+    car.arches.append((1.12, R + 0.05, R, W - 0.26))
+    arch_lip(mb, b, 1.12, R + 0.05, R, "plastic", w=0.04)
+    # 荷台
+    mb.box((0, 0.66, -0.63), (1.4, 0.05, 2.06), "black")
+    for s in (-1, 1):
+        mb.box((s * 0.36, 0.52, -0.5), (0.07, 0.16, 2.4), "black")
+        mb.box((s * 0.715, 0.82, -0.63), (0.035, 0.3, 2.06), "paint")
+        mb.box((s * 0.737, 0.95, -0.63), (0.014, 0.035, 2.06), "paint")
+        mb.box((s * 0.737, 0.70, -0.63), (0.014, 0.035, 2.06), "paint")
+        for z in (-1.3, -0.63, 0.04):
+            mb.box((s * 0.738, 0.82, z), (0.012, 0.22, 0.03), "paint")
+        for z in (-1.6, 0.33):
+            mb.box((s * 0.742, 0.86, z), (0.02, 0.06, 0.05), "trim")
+        ax_box(mb, (s * 0.6, 0.55, -1.655), (0.09, 0.045, 0.02), "redlens")
+        ax_box(mb, (s * 0.565, 0.55, -1.678), (0.04, 0.032, 0.003), "tail")
+        ax_box(mb, (s * 0.655, 0.55, -1.678), (0.025, 0.032, 0.003), "amber")
+        mb.prism([(-1.48, 0.62), (-1.48, 0.44), (-1.45, 0.62)], s * 0.55, s * 0.72, "plastic")
+        mb.cyl("y", (s * 0.6, 1.36, 0.43), 0.018, 0.8, "black", 10)   # 鳥居
+    mb.box((0, 0.82, -1.655), (1.44, 0.3, 0.035), "paint")
+    mb.box((0, 0.95, -1.677), (1.44, 0.035, 0.012), "paint")
+    mb.box((0, 0.82, 0.4), (1.44, 0.3, 0.035), "paint")
+    mb.box((0, 1.75, 0.43), (1.24, 0.04, 0.04), "black")
+    mb.box((0, 1.35, 0.43), (1.2, 0.03, 0.03), "black")
+    mb.box((0, 0.56, -1.665), (0.36, 0.18, 0.02), "kplate")
+    mb.box((0, 0.46, -1.62), (1.3, 0.06, 0.05), "black")
+    for z in (1.12, -0.95):
+        for s in (-1, 1):
+            wheel(mb, s * (W - 0.09), z, R, 0.15, spokes=0)
+        mb.box((0, R, z), (1.2, 0.07, 0.07), "black")
+    wiper(mb, g, 1.43, -0.5, -0.02)
+    wiper(mb, g, 1.43, 0.04, 0.5)
+    return car
+
+
+def minivan(name):
+    W = 0.925
+    belt = [(-2.42, 0.62), (-2.41, 0.98), (-2.36, 1.05), (-1.9, 1.07), (1.0, 1.05), (1.5, 1.03), (1.9, 0.975), (2.2, 0.9), (2.36, 0.8), (2.42, 0.56)]
+    roof = [(-2.37, 1.05), (-2.32, 1.45), (-2.2, 1.76), (-1.95, 1.84), (-1.0, 1.885), (0.3, 1.875), (0.65, 1.79), (1.05, 1.5), (1.62, 1.0)]
+    car, b, g = car_body(name, W, -2.42, 2.42, belt, roof, (1.5, -1.42), 0.345, sill=0.21, gh_z=(-2.37, 1.62), plan=(0.44, 0.24), wheel_w=0.215, groof=0.13, tum=0.14, wT=0.06, exp=2.9, spokes=6)
+    mb = car.mb
+    windows(mb, b, g, [0.42, -0.78], 1.22, -2.0, roofgap=0.11, mold="trim")
+    screen(mb, g, 0.74, 0.62, 1.1, 1.78)
+    screen(mb, g, 0.66, 0.6, 1.2, 1.7, False)
+    # 大きなグリルと、細い上下 2 段のライト
+    corner_patch(mb, b, 24, 50, (0.8, 0.84), (0.9, 0.93), "housing", nu=12, nv=2)
+    corner_patch(mb, b, 25, 48, (0.875, 0.9), (0.89, 0.918), "head", off=0.011, nu=12, nv=1)
+    corner_patch(mb, b, 27, 41, (0.82, 0.84), (0.85, 0.868), "head", off=0.011, nu=8, nv=1)
+    front_patch(mb, b, 0.0, 0.56, (0.4, 0.46), (0.82, 0.8), "black", off=0.005, nu=8, nv=3)
+    for y in frange2(0.46, 0.78, 0.055):
+        front_patch(mb, b, 0.0, 0.53, (y, y), (y + 0.016, y + 0.016), "trim", off=0.01, nu=8, nv=1)
+    front_patch(mb, b, 0.0, 0.58, (0.82, 0.8), (0.85, 0.83), "trim", off=0.01, nu=8, nv=1)
+    corner_patch(mb, b, 35, 47, (0.42, 0.42), (0.62, 0.62), "black", nu=5, nv=2)
+    corner_patch(mb, b, 38, 44, (0.46, 0.46), (0.58, 0.58), "head", off=0.011, nu=3, nv=2)
+    front_patch(mb, b, 0.0, 0.7, (0.26, 0.26), (0.34, 0.34), "plastic", off=0.005, nu=8, nv=1)
+    plate(mb, b, 0.42, True)
+    tail_lamp(mb, 0.765, 1.12, 1.56, -2.275, 0.045)
+    corner_patch(mb, b, 38, 58, (0.92, 0.92), (1.02, 1.02), "redlens", front=False)
+    front_patch(mb, b, 0.0, 0.6, (0.95, 0.95), (0.99, 0.99), "trim", off=0.007, nu=8, nv=1, front=False)
+    plate(mb, b, 0.82, False)
+    front_patch(mb, b, 0.0, 0.8, (0.34, 0.34), (0.46, 0.46), "plastic", off=0.005, nu=8, nv=1, front=False)
+    for z in (1.02, 0.42, -0.84):
+        seam(mb, b, z, 0.28, b.y1(z) - 0.012)
+    seam_h(mb, b, -2.25, -0.84, 0.97)
+    grip(mb, b, 0.58, 0.93)
+    grip(mb, b, 0.26, 0.93)
+    door_mirror(mb, b, 1.26, 1.06)
+    top_line(mb, b, 0.74, 1.6, 0.66, 2.2)
+    wiper(mb, g, g.zf - 0.08, -0.62, -0.02)
+    wiper(mb, g, g.zf - 0.08, 0.05, 0.62)
+    mb.prism([(-1.95, 1.845), (-2.27, 1.8), (-2.27, 1.775), (-1.95, 1.77)], -0.6, 0.6, "paint")
+    return car
+
+
+def van_cargo(name):
+    """商用バン（鼻の短い、四角い箱の車）。"""
+    W = 0.86
+    belt = [(-2.35, 0.62), (-2.342, 1.06), (-2.31, 1.12), (-1.9, 1.13), (1.4, 1.13), (1.8, 1.09), (2.1, 1.0), (2.27, 0.88), (2.335, 0.74), (2.35, 0.55)]
+    roof = [(-2.32, 1.12), (-2.29, 1.6), (-2.24, 1.9), (-2.05, 1.965), (0.9, 1.985), (1.2, 1.94), (1.42, 1.78), (1.7, 1.45), (2.02, 1.02)]
+    car, b, g = car_body(name, W, -2.35, 2.35, belt, roof, (1.5, -1.15), 0.32, sill=0.24, gh_z=(-2.32, 2.02), plan=(0.32, 0.12), wheel_w=0.19, groof=0.1, tum=0.08, wT=0.04, exp=3.2, spokes=0, lip="paint")
+    mb = car.mb
+    windows(mb, b, g, [0.75, -0.55], 1.66, -2.0, roofgap=0.14)
+    screen(mb, g, 0.72, 0.63, 1.17, 1.86)
+    screen(mb, g, 0.62, 0.6, 1.2, 1.78, False)
+    corner_patch(mb, b, 30, 50, (0.7, 0.73), (0.92, 0.94), "housing", nu=8, nv=4)
+    corner_patch(mb, b, 32, 42, (0.74, 0.75), (0.88, 0.89), "head", off=0.011, nu=6, nv=3)
+    corner_patch(mb, b, 44.5, 49, (0.76, 0.77), (0.9, 0.905), "amber", off=0.011, nu=3, nv=2)
+    front_patch(mb, b, 0.0, 0.52, (0.72, 0.72), (0.88, 0.88), "black", off=0.005, nu=8, nv=2)
+    for y in (0.76, 0.82):
+        front_patch(mb, b, 0.0, 0.5, (y, y), (y + 0.018, y + 0.018), "plastic", off=0.012, nu=6, nv=1)
+    front_patch(mb, b, 0.0, 0.76, (0.28, 0.28), (0.56, 0.56), "plastic", off=0.006, nu=8, nv=3)
+    corner_patch(mb, b, 42, 62, (0.3, 0.3), (0.56, 0.56), "plastic", nu=8, nv=2)
+    plate(mb, b, 0.46, True)
+    tail_lamp(mb, 0.775, 0.72, 1.12, -2.335, 0.05)
+    plate(mb, b, 0.86, False)
+    front_patch(mb, b, 0.0, 0.78, (0.34, 0.34), (0.56, 0.56), "plastic", off=0.006, nu=8, nv=1, front=False)
+    seam(mb, b, 1.0, 0.32, b.y1(1.0) - 0.012)
+    seam(mb, b, 0.72, 0.32, b.y1(0.72) - 0.012)
+    seam(mb, b, -0.55, 0.32, b.y1(-0.55) - 0.012)
+    seam_h(mb, b, -2.2, -0.55, 1.0)
+    grip(mb, b, 0.9, 0.98, "black")
+    grip(mb, b, 0.55, 0.98, "black")
+    door_mirror(mb, b, 1.72, 1.12, mat="plastic")
+    wiper(mb, g, g.zf - 0.06, -0.6, -0.02)
+    wiper(mb, g, g.zf - 0.06, 0.05, 0.6)
+    return car
+
+
+# =============================================================================
+# トラック
+# =============================================================================
+TRUCK_PROF = [(0.0, 0.03), (0.04, 0.012), (0.2, 0.004), (0.36, 0.0), (0.44, 0.002), (0.455, 0.012), (0.5, 0.014), (0.75, 0.04), (0.9, 0.058), (0.965, 0.075)]
+
+
+def truck_cab(car, zr, zf, W, y0, y1, wz, R, belt, big):
+    """キャブ（前が平らなトラック）。belt = 窓の下の高さ。"""
+    mb = car.mb
+    h = y1 - y0
+    top = curve([(zr, y1 - 0.02), (zr + 0.15, y1), (zf - 0.55, y1), (zf - 0.3, y1 - 0.06), (zf - 0.17, y1 - 0.2), (zf - 0.07, belt + 0.15), (zf - 0.015, belt - 0.02), (zf, belt - 0.25)])
+    wf = plan_w(W, zr, zf, 0.24 if big else 0.2, 0.03, 3.0)
+    prof = [(v, inn * (1.2 if big else 1.0)) for (v, inn) in TRUCK_PROF]
+    sh = Shell(zr, zf, curve([(zr, y0), (zf - 0.1, y0), (zf, y0 + 0.03)]), top, wf, wf, rt=0.09, crown=0.03, step=0.08,
+               dense=[(zf - 0.35, zf, 0.025), (zf - 0.06, zf, 0.01)], prof=prof)
+    sh.build(car.body, solid("paint"), "paint", "paint")
+    car.arches.append((wz, R + 0.07, R, W - 0.42))
+    arch_lip(mb, sh, wz, R + 0.07, R, "plastic", w=0.05, out=0.02)
+    # 窓
+    ty = y1 - (0.34 if big else 0.2)
+    glass_front(mb, sh, W * 0.93, W * 0.87, belt - 0.03, ty + 0.03, "black", 0.005, arc=0.0)
+    glass_front(mb, sh, W * 0.885, W * 0.83, belt + 0.02, ty, "glass", 0.01, arc=0.015)
+    wz0, wz1 = zr + (0.62 if big else 0.42), zf - 0.2
+    glass_side(mb, sh, wz0 - 0.04, wz1 + 0.02, lambda z: belt - 0.03, lambda z: min(ty + 0.03, sh.y1(z) - 0.1), "black", 0.004)
+    glass_side(mb, sh, wz0, wz1, lambda z: belt + 0.01 - 0.1 * max(0.0, (z - (wz1 - 0.35)) / 0.35), lambda z: min(ty, sh.y1(z) - 0.12), "glass", 0.009)
+    for z in (wz0 - 0.08, zf - 0.13):
+        seam(mb, sh, z, y0 + 0.05, min(ty + 0.1, sh.y1(z) - 0.1))
+    grip(mb, sh, wz0 + 0.08, belt - 0.13, "black")
+    # 前：グリル、ライト、バンパー
+    gy0, gy1 = y0 + h * 0.18, belt - 0.12
+    front_patch(mb, sh, 0.0, W * 0.72, (gy0, gy0), (gy1, gy1), "black", off=0.006, nu=8, nv=3)
+    k = 5 if big else 3
+    for i in range(k):
+        y = lerp(gy0 + 0.03, gy1 - 0.06, i / (k - 1))
+        front_patch(mb, sh, 0.0, W * 0.7, (y, y), (y + 0.022, y + 0.022), "trim" if i in (0, k - 1) else "plastic", off=0.013, nu=6, nv=1)
+    by = y0 - (0.02 if big else 0.06)      # バンパー
+    bh = 0.36 if big else 0.27
+    bw = plan_w(W + 0.005, zf - 0.34, zf + 0.075, 0.2, 0.01, 3.2)
+    zb = zf - (0.34 if big else 0.15)
+    bump = Shell(zb, zf + 0.075, lambda z: by, lambda z: by + bh, bw, bw, rb=0.03, rt=0.03, bulge=0.0, crown=0.0, step=0.05, dense=[(zf - 0.12, zf + 0.075, 0.015)])
+    bump.build(car.body if big else mb, solid("paint" if big else "plastic"), "plastic", "paint" if big else "plastic")
+    corner_patch(mb, bump, 34 if big else 32, 62, (by + 0.07,) * 2, (by + bh - 0.05,) * 2, "housing", nu=8, nv=3, depth=0.4 + W * 0.45)
+    corner_patch(mb, bump, 37, 46, (by + 0.1,) * 2, (by + bh - 0.08,) * 2, "head", off=0.011, nu=5, nv=2, depth=0.4 + W * 0.45)
+    corner_patch(mb, bump, 48, 54, (by + 0.1,) * 2, (by + bh - 0.08,) * 2, "head", off=0.011, nu=4, nv=2, depth=0.4 + W * 0.45)
+    corner_patch(mb, bump, 56, 61, (by + 0.09,) * 2, (by + bh - 0.07,) * 2, "amber", off=0.011, nu=3, nv=2, depth=0.4 + W * 0.45)
+    front_patch(mb, bump, 0.0, W * 0.42, (by + 0.05,) * 2, (by + bh * 0.55,) * 2, "black", off=0.005, nu=6, nv=2)
+    pm = "gplate" if big else "plate"
+    mb.box((0, by + bh * 0.42, zf + 0.09), (0.44, 0.22, 0.012) if big else (0.34, 0.17, 0.012), pm)
+    # ワイパー、ミラー、ステップ、日よけ
+    for x in (-0.55, 0.1):
+        ax_box(mb, (x * W + 0.18, belt + 0.03, zf - 0.02), (0.3 * W, 0.01, 0.012), "black")
+    for s in (-1, 1):
+        x = s * (W + 0.12)
+        z = zf - 0.02
+        for y in (belt + 0.52 * (1.3 if big else 1), belt + 0.02):
+            ax_box(mb, (s * (W + 0.02), y, z - 0.03), (0.11, 0.014, 0.014), "black")
+        ax_box(mb, (x + s * 0.03, belt + 0.3 * (1.25 if big else 1), z), (0.085, 0.2 if big else 0.15, 0.045), "plastic")
+        ax_box(mb, (x + s * 0.03, belt + 0.3 * (1.25 if big else 1), z - 0.048), (0.075, 0.18 if big else 0.135, 0.004), "glass")
+        ax_box(mb, (s * (W - 0.03), y0 + h * 0.31, zf - 0.23), (0.045, 0.03, 0.03), "amber")
+        if big:
+            for y in (y0 - 0.12, y0 + 0.12):
+                ax_box(mb, (s * (W - 0.06), y, zr + 0.45), (0.05, 0.02, 0.2), "trim")
+    if big:
+        mb.box((0, y1 - 0.2, zf - 0.06), (W * 1.72, 0.09, 0.2), "glass")       # サンバイザー
+        for x in (-0.8, -0.4, 0.0, 0.4, 0.8):
+            ax_box(mb, (x * W, y1 - 0.03, zf - 0.36), (0.05, 0.022, 0.03), "amber")
+    return sh
+
+
+def chassis(mb, zr, zf, y, half=0.42, hgt=0.22):
+    for s in (-1, 1):
+        mb.box((s * half, y, (zr + zf) / 2), (0.09, hgt, zf - zr), "black")
+    z = zr + 0.3
+    while z < zf - 0.2:
+        mb.box((0, y, z), (half * 2, hgt * 0.7, 0.08), "black")
+        z += 1.1
+
+
+def duals(mb, z, R, W, width=0.26, axle=True):
+    for s in (-1, 1):
+        wheel(mb, s * (W - width / 2 - 0.03), z, R, width, spokes=0)
+        wheel(mb, s * (W - width * 1.5 - 0.06), z, R, width, inner=True)
+    if axle:
+        mb.box((0, R, z), (1.4, 0.16, 0.16), "black")
+
+
+def mudguard(mb, z, R, W, width, y, mat="plastic", z2=None):
+    """後輪の泥よけ（丸い板）と、後ろの垂れゴム。"""
+    r = R + 0.06
+    zb = z if z2 is None else z2
+    n = 8
+    arc = [(z + r * math.cos(math.radians(a)), R + r * math.sin(math.radians(a))) for a in [15 + 75 * i / n for i in range(n + 1)]]
+    arc += [(zb + r * math.cos(math.radians(a)), R + r * math.sin(math.radians(a))) for a in [90 + 75 * i / n for i in range(n + 1)]]
+    inner = [(zz + (0.012 if zz < (z + zb) / 2 else -0.012), yy - 0.02) for (zz, yy) in arc]
+    for s in (-1, 1):
+        mb.prism(arc + inner[::-1], s * (W - width), s * (W - 0.01), mat)
+        mb.box((s * (W - width / 2), R * 0.95, zb - r - 0.03), (width * 0.9, R * 1.1, 0.012), "black")
+
+
+def side_guard(mb, z0, z1, W, ys=(0.55, 0.78)):
+    """巻きこみ防止の柵。"""
+    for s in (-1, 1):
+        for y in ys:
+            mb.box((s * (W - 0.05), y, (z0 + z1) / 2), (0.025, 0.09, z1 - z0), "trim")
+        for z in frange2(z0 + 0.15, z1 - 0.1, max(0.5, (z1 - z0 - 0.3) / 3)):
+            mb.box((s * (W - 0.08), (ys[0] + ys[1]) / 2 + 0.08, z), (0.03, ys[1] - ys[0] + 0.3, 0.05), "black")
+
+
+def rear_lights(mb, zr, y, W, big):
+    mb.box((0, y, zr + 0.06), (W * 1.9, 0.12, 0.08), "black")
+    for s in (-1, 1):
+        n = 3 if big else 1
+        ax_box(mb, (s * (W - 0.28), y, zr), (0.24 if big else 0.17, 0.065, 0.03), "black")
+        for i, m in enumerate(("amber", "tail", "tail") if big else ("amber", "tail")):
+            ax_box(mb, (s * (W - 0.11 - i * (0.155 if big else 0.15)), y, zr - 0.033), (0.065, 0.048, 0.006), m)
+    mb.box((0, y + 0.01, zr - 0.0), (0.44, 0.22, 0.02) if big else (0.34, 0.17, 0.02), "gplate" if big else "plate")
+    if big:      # 後ろの反射板（赤と黄のしま）
+        for s in (-1, 1):
+            for i in range(5):
+                mb.box((s * (0.36 + i * 0.09), y - 0.14, zr + 0.01), (0.088, 0.1, 0.012), "kplate" if i % 2 else "redlens")
+        mb.box((0, 0.48, zr + 0.12), (W * 1.86, 0.12, 0.1), "trim")
+        for s in (-1, 1):
+            mb.box((s * 0.6, (y + 0.48) / 2, zr + 0.12), (0.07, y - 0.45, 0.07), "black")
+
+
+def box_body(mb, zr, zf, y0, y1, W, wing, stripe=True):
+    """アルミの箱。wing=True なら横が開くウイングの形（あおりと、上の折れ目）。"""
+    L, zc, yc, H = zf - zr, (zf + zr) / 2, (y0 + y1) / 2, y1 - y0
+    mb.box((0, yc, zc), (2 * W - 0.02, H, L), "cargo")
+    f = 0.05
+    for s in (-1, 1):
+        for y in (y0 + f / 2, y1 - f / 2):
+            mb.box((s * (W - 0.01), y, zc), (0.045, f, L + 0.02), "trim")
+        for z in (zr + f / 2, zf - f / 2):
+            mb.box((s * (W - 0.01), yc, z), (0.045, H, f), "trim")
+        if wing:
+            ya = y0 + 0.55
+            mb.box((s * (W - 0.004), ya, zc), (0.03, 0.03, L - 0.1), "black")
+            mb.box((s * (W - 0.004), ya + 0.035, zc), (0.035, 0.03, L - 0.1), "trim")
+            n = max(3, round(L / 2.4))
+            for i in range(1, n):
+                z = lerp(zr, zf, i / n)
+                mb.box((s * (W - 0.002), (y0 + ya) / 2, z), (0.03, ya - y0 - 0.06, 0.06), "trim")
+            for i in range(n * 2):
+                z = lerp(zr, zf, (i + 0.5) / (n * 2))
+                ax_box(mb, (s * (W + 0.012), ya - 0.11, z), (0.012, 0.05, 0.018), "black")
+            if stripe:
+                mb.box((s * (W - 0.0055), lerp(ya, y1, 0.42), zc), (0.012, 0.26, L - 0.14), "paint")
+            ax_box(mb, (s * (W - 0.02), y1 + 0.005, zc), (0.05, 0.02, L / 2 - 0.05), "trim")
+            for z in frange2(zr + 0.5, zf - 0.4, 1.9):
+                ax_box(mb, (s * (W + 0.02), y0 - 0.05, z), (0.02, 0.025, 0.045), "amber" if s > 0 or True else "tail")
+        else:
+            for z in frange2(zr + 0.4, zf - 0.3, 0.42):
+                mb.box((s * (W - 0.006), yc, z), (0.014, H - 0.12, 0.03), "cargo")
+            if stripe:
+                mb.box((s * (W + 0.002), y0 + H * 0.3, zc), (0.01, 0.2, L - 0.12), "paint")
+    # 後ろの扉
+    mb.box((0, yc, zr - 0.004), (0.018, H - 0.1, 0.02), "black")
+    for y in (y0 + f / 2, y1 - f / 2):
+        mb.box((0, y, zr), (2 * W, f, 0.05), "trim")
+    for s in (-1, 1):
+        for x in (0.22, 0.62):
+            mb.cyl("y", (s * x * W, yc, zr - 0.03), 0.016, H - 0.16, "trim", 8)
+            ax_box(mb, (s * x * W + s * 0.07, y0 + 0.5, zr - 0.035), (0.09, 0.014, 0.01), "trim")
+        for k in (0.12, 0.38, 0.64, 0.9):
+            ax_box(mb, (s * (W - 0.05), y0 + H * k, zr - 0.012), (0.05, 0.03, 0.012), "trim")
+        ax_box(mb, (s * (W - 0.16), y1 - 0.1, zr - 0.02), (0.06, 0.025, 0.01), "tail")
+
+
+def tanks(mb, z, W, y, s=1):
+    """燃料タンクとバッテリー箱。"""
+    mb.cyl("z", (s * (W - 0.36), y, z), 0.27, 1.0, "trim", 22)
+    for dz in (-0.3, 0.3):
+        mb.cyl("z", (s * (W - 0.36), y, z + dz), 0.278, 0.05, "black", 22)
+    mb.box((-s * (W - 0.32), y, z), (0.45, 0.45, 0.7), "plastic")
+    for dz in (0.55,):
+        mb.cyl("z", (-s * (W - 0.3), y - 0.02, z + dz + 0.12), 0.13, 0.5, "black", 16)
 
 
 def box_truck(name):
-    mb = MeshBuilder(name, bevel=0.008, smooth_angle=42.0)
-    W = 0.94
-    zr, zf = 1.95, 3.42
-    arches = [(2.75, 0.45, 0.38)]
-    top = curve([(1.95, 2.12), (2.9, 2.13), (3.2, 2.09), (3.36, 1.98), (3.42, 1.8)])
-    bot = with_arches(curve([(1.95, 0.7), (3.2, 0.68), (3.42, 0.62)]), arches)
-    wf = plan_w(W, zr, zf, 0.2, 0.03)
-    cab = Shell(zr, zf, bot, top, wf, lambda z: wf(z) - 0.06, rb=0.05, rt=0.14, bulge=0.012, crown=0.02,
-                step=0.06, dense=[(zf - 0.25, zf, 0.015)] + arch_dense(arches))
-    cab.build(mb, lower_mat, "paint", "paint")
-    # フロントガラスとサイドウインドウ
-    front_patch(mb, cab, 0.0, 0.82, (1.32, 1.32), (1.98, 1.96), "glass", off=0.005, nu=8, nv=5)
-    front_patch(mb, cab, 0.0, 0.86, (1.29, 1.29), (1.32, 1.32), "black", off=0.005, nu=8, nv=1)
-    side_patch(mb, cab, 2.4, 3.22, (1.32, 1.32), (1.98, 1.95), "glass", off=0.005, nu=8, nv=4)
-    side_patch(mb, cab, 2.32, 2.4, (1.32, 1.32), (1.98, 1.98), "black", off=0.005, nu=1, nv=4)
-    seam(mb, cab, 2.32, 0.75, 2.02)
-    seam(mb, cab, 3.24, 0.75, 1.98)
-    handle(mb, cab, 2.5, 1.2)
-    # 前：グリル帯、ライト、バンパー
-    front_patch(mb, cab, 0.0, 0.7, (0.98, 0.98), (1.2, 1.2), "black", off=0.005, nu=8, nv=2)
-    for y in (1.03, 1.09, 1.15):
-        front_patch(mb, cab, 0.0, 0.68, (y, y), (y + 0.012, y + 0.012), "trim", off=0.009, nu=6, nv=1)
-    front_patch(mb, cab, 0.62, 0.92, (0.96, 0.96), (1.2, 1.2), "housing", off=0.006, nu=6, nv=2)
-    front_patch(mb, cab, 0.66, 0.88, (1.0, 1.0), (1.16, 1.16), "head", off=0.01, nu=4, nv=2)
-    front_patch(mb, cab, 0.8, 0.93, (0.88, 0.88), (0.94, 0.94), "amber", off=0.008, nu=3, nv=1)
-    mb.box((0, 0.66, 3.42), (1.9, 0.26, 0.14), "plastic")
-    mb.box((0, 0.66, 3.495), (0.36, 0.18, 0.012), "plate")
+    W = 0.95
+    car = Car(name, W + 0.08, bevel=0.006)
+    mb = car.mb
+    truck_cab(car, 1.92, 3.4, W, 0.52, 2.16, 2.78, 0.38, 1.36, False)
+    chassis(mb, -3.3, 2.0, 0.72)
+    box_body(mb, -3.42, 1.8, 0.98, 3.16, 1.02, False)
+    mb.box((0, 0.9, -0.8), (1.9, 0.1, 5.0), "black")
+    for z in (2.78,):
+        for s in (-1, 1):
+            wheel(mb, s * (W - 0.12), z, 0.38, 0.22, spokes=0)
+    duals(mb, -2.2, 0.38, W, 0.2)
+    mudguard(mb, -2.2, 0.38, W, 0.45, 0.8)
+    side_guard(mb, -1.6, 1.2, W + 0.03, (0.5, 0.68))
+    tanks(mb, 1.45, W, 0.62)
+    rear_lights(mb, -3.42, 0.78, W + 0.02, False)
+    return car
+
+
+BW = 1.245
+
+
+def big_front(car, zf, sleeper=True):
+    zr = zf - (2.25 if sleeper else 1.75)
+    truck_cab(car, zr, zf, BW, 0.62, 2.95 if sleeper else 2.75, zf - 1.38 if sleeper else zf - 1.3, 0.5, 1.72, True)
     for s in (-1, 1):
-        x = s * 1.0
-        mb.cyl("y", (x, 1.65, 3.2), 0.012, 0.6, "black", 8)
-        ax_box(mb, (x + s * 0.06, 1.68, 3.2), (0.04, 0.16, 0.08), "black")
-        ax_box(mb, (x + s * 0.06, 1.68, 3.115), (0.035, 0.15, 0.004), "glass")
-    # 荷台の箱（アルミバン）
-    mb.box((0, 2.08, -0.8), (2.0, 2.2, 5.2), "cargo")
-    for z in frange2(-3.2, 1.6, 0.4):
-        mb.both((1.004, 2.08, z), (0.012, 2.12, 0.035), "cargo")
-    mb.both((1.01, 3.15, -0.8), (0.03, 0.06, 5.22), "trim")
-    mb.both((1.01, 1.0, -0.8), (0.03, 0.06, 5.22), "trim")
-    for z in (1.8, -3.4):
-        mb.both((0.99, 2.08, z), (0.05, 2.2, 0.05), "trim")
-    mb.box((0, 2.08, -3.41), (0.02, 2.1, 0.02), "black")
-    for x in (-0.6, -0.2, 0.2, 0.6):
-        mb.cyl("y", (x, 2.0, -3.43), 0.015, 1.9, "trim", 8)
-    mb.box((0, 0.84, -0.6), (1.5, 0.16, 6.0), "black")             # フレーム
-    mb.both((0.95, 0.75, -2.25), (0.3, 0.04, 1.1), "black")        # 後輪の泥よけ
-    mb.both((0.78, 0.86, -3.43), (0.28, 0.12, 0.04), "redlens")
-    mb.both((0.72, 0.86, -3.455), (0.12, 0.08, 0.02), "tail")
-    mb.both((0.88, 0.86, -3.455), (0.06, 0.08, 0.02), "amber")
-    mb.box((0, 0.66, -3.42), (1.8, 0.1, 0.08), "black")
-    mb.box((0, 0.8, -3.46), (0.36, 0.18, 0.02), "plate")
-    mb.cyl("z", (-0.75, 0.62, 0.2), 0.2, 0.8, "trim", 18)          # 燃料タンク
-    mb.box((0.75, 0.66, 0.4), (0.4, 0.3, 0.5), "black")
-    for x in (-0.8, 0.8):
-        wheel(mb, x, 2.75, 0.38, 0.24, spokes=0)
-        wheel(mb, x, -2.25, 0.38, 0.22, spokes=0)
-        wheel(mb, x * 0.71, -2.25, 0.38, 0.22, inner=True)
-    wheel_well(mb, 2.75, 0.43, 0.38, 0.7, 0.92)
-    return mb
+        wheel(car.mb, s * (BW - 0.17), zf - (1.38 if sleeper else 1.3), 0.5, 0.29, spokes=0)
+    car.mb.box((0, 0.5, zf - 1.35), (1.7, 0.16, 0.16), "black")
+    return zr
+
+
+def large_truck(name):
+    """大型トラック（ウイング車）。"""
+    car = Car(name, BW, bevel=0.006)
+    mb = car.mb
+    zf, zr = 5.9, -5.95
+    cz = big_front(car, zf)
+    chassis(mb, zr + 0.1, cz + 0.1, 0.88, 0.45, 0.28)
+    box_body(mb, zr, cz - 0.12, 1.12, 3.72, BW, True)
+    mb.box((0, 1.07, (zr + cz) / 2), (2.3, 0.08, cz - zr - 0.3), "black")
+    # 風よけ
+    mb.loft_x([(x, [(cz + 0.1, 2.9), (cz + 1.7, 2.95), (cz + 1.45, 3.1), (cz + 0.7, 3.5), (cz + 0.1, 3.66)]) for x in (-1.0, 1.0)], "paint", "paint")
+    for z in (-3.0, -4.32):
+        duals(mb, z, 0.5, BW, 0.27)
+    mudguard(mb, -3.0, 0.5, BW, 0.6, 1.0, z2=-4.32)
+    side_guard(mb, -2.25, 2.1, BW)
+    tanks(mb, 2.85, BW, 0.72)
+    rear_lights(mb, zr, 0.95, BW, True)
+    return car
+
+
+def trailer(name):
+    """トラクタと、箱のトレーラー。"""
+    car = Car(name, BW, bevel=0.006)
+    mb = car.mb
+    zf, zr = 7.3, -7.3
+    cz = big_front(car, zf)
+    chassis(mb, 1.6, cz + 0.1, 0.82, 0.42, 0.24)
+    mb.loft_x([(x, [(cz + 0.1, 2.9), (cz + 1.7, 2.95), (cz + 1.45, 3.1), (cz + 0.7, 3.45), (cz + 0.1, 3.6)]) for x in (-1.0, 1.0)], "paint", "paint")
+    duals(mb, 2.65, 0.5, BW, 0.27)
+    mudguard(mb, 2.65, 0.5, BW, 0.6, 1.0)
+    mb.box((0, 1.05, 2.65), (1.0, 0.1, 0.9), "black")
+    tanks(mb, 3.95, BW, 0.72)
+    # トレーラー
+    box_body(mb, zr, 4.35, 1.2, 3.75, BW, True)
+    mb.box((0, 1.14, (zr + 4.3) / 2), (2.3, 0.1, 4.2 - zr), "black")
+    chassis(mb, zr + 0.1, 1.2, 0.98, 0.5, 0.26)
+    for z in (-4.0, -5.3):
+        duals(mb, z, 0.5, BW, 0.27)
+    mudguard(mb, -4.0, 0.5, BW, 0.6, 1.0, z2=-5.3)
+    side_guard(mb, -3.2, 0.2, BW, (0.6, 0.85))
+    for s in (-1, 1):      # 支えの脚
+        mb.box((s * 0.75, 0.75, 1.0), (0.12, 0.8, 0.12), "black")
+        mb.box((s * 0.75, 0.36, 1.0), (0.26, 0.03, 0.26), "black")
+    for (y, m) in ((2.0, "redlens"), (2.12, "kplate"), (2.24, "redlens")):      # ブレーキのホース
+        mb.cyl("z", (-0.2 + (y - 2) * 1.5, 1.7, (cz + 4.35) / 2), 0.018, abs(cz - 4.35) + 0.04, m, 8)
+    rear_lights(mb, zr, 0.98, BW, True)
+    return car
+
+
+def tanker(name):
+    """タンクローリー。"""
+    car = Car(name, BW, bevel=0.006)
+    mb = car.mb
+    zf, zr = 5.2, -5.2
+    cz = big_front(car, zf, False)
+    chassis(mb, zr + 0.1, cz + 0.1, 0.88, 0.45, 0.28)
+    z0, z1 = zr + 0.35, cz - 0.3
+    R, yc = 1.08, 2.18
+    n = 10
+    prof = [(z0 - 0.22 * math.cos(math.pi / 2 * i / n), R * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+    prof += [(z1 + 0.22 * math.sin(math.pi / 2 * i / n), R * math.cos(math.pi / 2 * i / n)) for i in range(n + 1)]
+    v0 = len(mb.verts)
+    mb.lathe("z", (0, yc, 0), prof, ["trim"] * (len(prof) - 1), 48)
+    for i in range(v0, len(mb.verts)):      # 横に広い楕円にする
+        x, y, z = mb.verts[i]
+        mb.verts[i] = (x * 1.12, y, z)
+    for k in range(5):
+        z = lerp(z0 + 0.1, z1 - 0.1, k / 4)
+        v0 = len(mb.verts)
+        mb.lathe("z", (0, yc, z), [(-0.04, R - 0.01), (-0.03, R + 0.018), (0.03, R + 0.018), (0.04, R - 0.01)], ["trim"] * 3, 48)
+        for i in range(v0, len(mb.verts)):
+            x, y, zz = mb.verts[i]
+            mb.verts[i] = (x * 1.12, y, zz)
+    v0 = len(mb.verts)      # 横の帯
+    for s in (-1, 1):
+        def fn(u, v, s=s):
+            a = math.radians(lerp(-7, 9, v))
+            return (s * 1.12 * (R + 0.006) * math.cos(a), yc + (R + 0.006) * math.sin(a), lerp(z0 + 0.06, z1 - 0.06, u))
+        patch(mb, fn, 8, 4, "paint", (s, 0, 0))
+    mb.box((0, yc + R + 0.09, (z0 + z1) / 2), (0.7, 0.03, z1 - z0 - 0.4), "plastic")      # 上の通路
+    for s in (-1, 1):
+        mb.box((s * 0.55, yc + R + 0.12, (z0 + z1) / 2), (0.04, 0.2, z1 - z0 - 0.3), "trim")
+    for k in range(4):
+        z = lerp(z0 + 0.7, z1 - 0.7, k / 3)
+        mb.cyl("y", (0, yc + R + 0.13, z), 0.27, 0.12, "trim", 22)
+        mb.cyl("y", (0, yc + R + 0.21, z), 0.22, 0.05, "plastic", 22)
+    for s in (-1, 1):
+        mb.box((s * 0.62, 1.13, (z0 + z1) / 2), (0.12, 0.3, z1 - z0 - 0.2), "black")
+        mb.box((s * (BW - 0.2), 0.98, 0.35), (0.38, 0.34, 1.7), "paint")      # 弁の箱
+        mb.box((s * (BW - 0.005), 0.98, 0.35), (0.02, 0.28, 0.8), "trim")
+        mb.box((s * 0.3, 1.95, zr + 0.12), (0.03, 2.4, 0.03), "trim")      # はしご
+        for x in (0.95,):      # 「危」の札（黒地に黄）
+            pass
+    for y in frange2(0.95, 3.1, 0.28):
+        mb.box((0, y, zr + 0.12), (0.6, 0.03, 0.03), "trim")
+    mb.box((0.72, 1.35, zr + 0.09), (0.3, 0.3, 0.02), "black")
+    mb.box((0.72, 1.35, zr + 0.077), (0.2, 0.2, 0.01), "kplate")
+    for z in (-2.7, -4.0):
+        duals(mb, z, 0.5, BW, 0.27)
+    mudguard(mb, -2.7, 0.5, BW, 0.6, 1.0, z2=-4.0)
+    side_guard(mb, -1.9, -0.65, BW)
+    tanks(mb, 2.25, BW, 0.72)
+    rear_lights(mb, zr, 0.92, BW, True)
+    return car
+
+
+def dump(name):
+    """大型ダンプ。"""
+    car = Car(name, BW, bevel=0.008)
+    mb = car.mb
+    zf, zr = 3.85, -3.85
+    cz = big_front(car, zf, False)
+    chassis(mb, zr + 0.25, cz + 0.1, 0.88, 0.45, 0.28)
+    z0, z1, y0, y1 = zr + 0.02, cz - 0.12, 1.18, 2.32
+    W = BW - 0.02
+    mb.box((0, y0 + 0.04, (z0 + z1) / 2), (2 * W, 0.12, z1 - z0), "paint")
+    mb.box((0, y0 + 0.13, (z0 + z1) / 2), (2 * W - 0.16, 0.04, z1 - z0 - 0.1), "plastic")
+    for s in (-1, 1):
+        mb.box((s * (W - 0.05), (y0 + y1) / 2, (z0 + z1) / 2), (0.05, y1 - y0, z1 - z0), "paint")
+        mb.box((s * (W - 0.03), y1 - 0.05, (z0 + z1) / 2), (0.13, 0.12, z1 - z0), "paint")
+        mb.box((s * (W - 0.03), y0 + 0.06, (z0 + z1) / 2), (0.13, 0.14, z1 - z0), "paint")
+        for k in range(7):
+            z = lerp(z0 + 0.08, z1 - 0.08, k / 6)
+            mb.box((s * (W - 0.015), (y0 + y1) / 2, z), (0.09, y1 - y0 - 0.1, 0.1), "paint")
+        mb.box((s * 0.7, 1.02, (z0 + z1) / 2 - 0.2), (0.1, 0.2, z1 - z0 - 0.8), "black")
+    mb.box((0, (y0 + y1) / 2 + 0.12, z1 - 0.04), (2 * W, y1 - y0 + 0.24, 0.08), "paint")
+    mb.prism([(z1 - 0.06, y1 + 0.2), (z1 + 0.62, y1 + 0.62), (z1 + 0.62, y1 + 0.68), (z1 - 0.06, y1 + 0.28)], -W * 0.86, W * 0.86, "paint")   # キャブの上のひさし
+    mb.box((0, (y0 + y1) / 2 - 0.02, z0 + 0.03), (2 * W - 0.12, y1 - y0 - 0.06, 0.07), "paint")
+    for x in (-0.8, -0.27, 0.27, 0.8):
+        mb.box((x, (y0 + y1) / 2, z0 - 0.02), (0.09, y1 - y0 - 0.12, 0.05), "paint")
+    mb.cyl("x", (0, y1 + 0.02, z0 + 0.02), 0.045, 2 * W + 0.06, "trim", 12)
+    mb.cyl("z", (0, 1.0, 0.4), 0.13, 1.4, "trim", 16)      # 持ち上げる筒
+    nz = 26      # 積み荷の土
+    pts = [(lerp(-W + 0.09, W - 0.09, i / 8), y1 - 0.42 + 0.34 * math.sin(math.pi * i / 8) * max(0.0, math.sin(math.pi * j / nz)) ** 0.6 + 0.03 * math.sin(i * 7.3 + j * 3.1), lerp(z0 + 0.1, z1 - 0.1, j / nz)) for j in range(nz + 1) for i in range(9)]
+    mb._add(pts, [(j * 9 + i, (j + 1) * 9 + i, (j + 1) * 9 + i + 1, j * 9 + i + 1) for j in range(nz) for i in range(8)], "soil")
+    for z in (-1.45, -2.78):
+        duals(mb, z, 0.5, BW, 0.27)
+    mudguard(mb, -1.45, 0.5, BW, 0.6, 1.0, z2=-2.78)
+    side_guard(mb, -0.75, 0.55, BW)
+    tanks(mb, 1.2, BW, 0.72)
+    rear_lights(mb, zr + 0.1, 0.88, BW, True)
+    return car
 
 
 def bus(name):
-    mb = MeshBuilder(name, bevel=0.006, smooth_angle=42.0)
-    zr, zf, W = -5.75, 5.75, 1.245
-    arches = [(3.9, 0.56, 0.48), (-3.0, 0.56, 0.48)]
-    top = curve([(-5.75, 3.0), (-5.68, 3.16), (-5.4, 3.24), (5.35, 3.24), (5.66, 3.17), (5.75, 3.02)])
-    bot = with_arches(curve([(-5.75, 0.48), (-5.5, 0.33), (5.5, 0.33), (5.75, 0.46)]), arches)
-    wf = plan_w(W, zr, zf, 0.3, 0.25)
-    body = Shell(zr, zf, bot, top, wf, lambda z: wf(z) - 0.03, rb=0.1, rt=0.28, bulge=0.012, crown=0.03,
-                 step=0.15, dense=[(zf - 0.35, zf, 0.03), (zr, zr + 0.3, 0.03)] + arch_dense(arches))
-    body.build(mb, lower_mat, "paint", "paint")
-    # 側面の窓（左右）と柱
-    side_patch(mb, body, -5.35, 4.4, (1.55, 1.55), (2.85, 2.85), "glass", off=0.006, nu=40, nv=4)
-    for z in frange2(-5.0, 4.0, 1.3):
-        side_patch(mb, body, z - 0.04, z + 0.04, (1.55, 1.55), (2.85, 2.85), "black", off=0.01, nu=1, nv=4)
-    side_patch(mb, body, -5.35, 4.4, (1.5, 1.5), (1.55, 1.55), "black", off=0.006, nu=40, nv=1)
-    side_patch(mb, body, -5.35, 4.4, (2.85, 2.85), (2.9, 2.9), "black", off=0.006, nu=40, nv=1)
-    side_patch(mb, body, 4.5, 5.45, (1.4, 1.4), (2.85, 2.85), "glass", off=0.006, nu=6, nv=4, sides=(1,))
-    # 乗降口（左側 = -x）：2枚の縦長の扉
-    side_patch(mb, body, 4.5, 5.5, (0.42, 0.42), (2.88, 2.88), "black", off=0.005, nu=6, nv=8, sides=(-1,))
-    for (z0, z1) in ((4.55, 4.98), (5.02, 5.45)):
-        side_patch(mb, body, z0, z1, (0.5, 0.5), (2.82, 2.82), "glass", off=0.009, nu=3, nv=8, sides=(-1,))
-    # 前面：大きなフロントガラス、行先表示、ライト
-    front_patch(mb, body, 0.0, 1.14, (1.25, 1.25), (2.7, 2.7), "glass", off=0.006, nu=8, nv=5)
-    front_patch(mb, body, 0.0, 1.18, (1.2, 1.2), (1.25, 1.25), "black", off=0.006, nu=8, nv=1)
-    front_patch(mb, body, 0.0, 0.78, (2.76, 2.76), (3.02, 3.02), "black", off=0.006, nu=6, nv=1)
-    front_patch(mb, body, 0.0, 0.72, (2.8, 2.8), (2.98, 2.98), "amber", off=0.01, nu=6, nv=1)
-    front_patch(mb, body, 0.0, 0.5, (0.55, 0.55), (0.9, 0.9), "black", off=0.005, nu=6, nv=2)
-    for y in (0.62, 0.72, 0.82):
-        front_patch(mb, body, 0.0, 0.48, (y, y), (y + 0.015, y + 0.015), "trim", off=0.009, nu=6, nv=1)
-    front_patch(mb, body, 0.75, 1.15, (0.6, 0.6), (0.82, 0.82), "housing", off=0.006, nu=6, nv=2)
-    for x in (0.84, 1.04):
-        front_patch(mb, body, x - 0.07, x + 0.07, (0.64, 0.64), (0.78, 0.78), "head", off=0.01, nu=3, nv=2)
-    plate(mb, body, 0.45, True)
-    mb.box((0, 0.42, 5.76), (2.3, 0.18, 0.08), "plastic")
-    # 後ろ：エンジンの格子、縦のテール、後ろの窓
-    front_patch(mb, body, 0.0, 1.0, (2.3, 2.3), (2.9, 2.9), "glass", off=0.006, nu=6, nv=3, front=False)
-    front_patch(mb, body, 0.0, 0.85, (0.6, 0.6), (1.3, 1.3), "black", off=0.005, nu=6, nv=3, front=False)
-    for y in frange2(0.65, 1.25, 0.08):
-        front_patch(mb, body, 0.0, 0.83, (y, y), (y + 0.02, y + 0.02), "paint", off=0.009, nu=6, nv=1, front=False)
-    front_patch(mb, body, 0.95, 1.17, (0.7, 0.7), (1.6, 1.6), "redlens", off=0.006, nu=3, nv=5, front=False)
-    front_patch(mb, body, 0.98, 1.14, (0.8, 0.8), (1.0, 1.0), "tail", off=0.01, nu=2, nv=2, front=False)
-    front_patch(mb, body, 0.98, 1.14, (1.3, 1.3), (1.5, 1.5), "tail", off=0.01, nu=2, nv=2, front=False)
-    front_patch(mb, body, 0.98, 1.14, (1.08, 1.08), (1.22, 1.22), "amber", off=0.01, nu=2, nv=1, front=False)
-    plate(mb, body, 0.5, False)
-    # 屋根のエアコン
-    mb.box((0, 3.3, 0.6), (1.6, 0.16, 2.6), "paint")
-    mb.box((0, 3.39, 0.6), (1.4, 0.03, 2.2), "plastic")
-    # バックミラー（前へ突き出す）
+    """路線バス（床の低い、大きな窓）。"""
+    W = 1.245
+    car = Car(name, W, bevel=0.004)
+    mb = car.mb
+    zr, zf = -5.3, 5.3
+    top = curve([(zr, 2.85), (zr + 0.05, 3.0), (zr + 0.25, 3.06), (zf - 0.5, 3.06), (zf - 0.22, 2.98), (zf - 0.08, 2.6), (zf - 0.02, 1.4), (zf, 0.9)])
+    wf = plan_w(W, zr, zf, 0.34, 0.16, 2.9)
+    prof = [(0.0, 0.03), (0.03, 0.01), (0.12, 0.0), (0.3, 0.0), (0.36, 0.0), (0.5, 0.004), (0.75, 0.016), (0.9, 0.03), (0.965, 0.045)]
+    b = Shell(zr, zf, curve([(zr, 0.5), (zr + 0.3, 0.36), (zf - 0.7, 0.3), (zf, 0.34)]), top, wf, wf, rt=0.17, crown=0.05, step=0.16,
+              dense=[(zf - 0.4, zf, 0.035), (zf - 0.06, zf, 0.01), (zr, zr + 0.25, 0.03)], prof=prof)
+    b.build(car.body, solid("paint"), "paint", "paint")
+    R = 0.47
+    wz = (2.95, -2.35)
+    for z in wz:
+        car.arches.append((z, R + 0.08, R, W - 0.5))
+        arch_lip(mb, b, z, R + 0.08, R, "plastic", w=0.04)
+        for s in (-1, 1):
+            wheel(mb, s * (W - 0.17), z, R, 0.28, spokes=0)
+        mb.box((0, R, z), (1.6, 0.14, 0.14), "black")
+    # 横の窓：黒い帯の中に 1 枚ずつ
+    yb, yt = 1.32, 2.42
+    fl = lambda v: (lambda z: v)
+    glass_side(mb, b, -4.95, 4.0, fl(yb - 0.06), fl(yt + 0.08), "black", 0.004, nu=50)
+    glass_side(mb, b, 4.0, 5.0, fl(yb - 0.06), fl(yt + 0.08), "black", 0.004, sides=(1,))
+    glass_side(mb, b, 4.08, 4.93, fl(yb - 0.02), fl(yt), "glass", 0.009, sides=(1,))
+    doors = {-1: [(4.02, 4.98), (-0.62, 0.62)], 1: []}      # 乗降口は左（-x）：前と中ほど
+    for s in (1, -1):
+        for i in range(7):
+            a, c = lerp(-4.9, 3.96, i / 7), lerp(-4.9, 3.96, (i + 1) / 7)
+            if s < 0 and i == 3:
+                continue
+            glass_side(mb, b, a + 0.03, c - 0.03, fl(yb), fl(yt), "glass", 0.009, sides=(s,), nu=6)
+            glass_side(mb, b, a + 0.05, c - 0.05, fl(yt - 0.32), fl(yt - 0.3), "black", 0.013, sides=(s,), nu=4, nv=1)
+    for (a, c) in doors[-1]:
+        glass_side(mb, b, a, c, fl(0.4), fl(yt + 0.08), "black", 0.006, sides=(-1,), nu=8)
+        m = (a + c) / 2
+        for (p, q) in ((a + 0.05, m - 0.02), (m + 0.02, c - 0.05)):
+            glass_side(mb, b, p, q, fl(0.5), fl(yt), "glass", 0.011, sides=(-1,), nu=4)
+    # 帯と、行き先の表示
+    for (y0_, y1_, m) in ((0.86, 0.98, "stripe"), (1.02, 1.07, "stripe")):
+        for s in (1, -1):
+            for (p, q) in (((-5.05, wz[1] - 0.62), (wz[1] + 0.62, -0.66), (0.66, wz[0] - 0.62), (wz[0] + 0.62, 3.98)) if s < 0 else ((-5.05, wz[1] - 0.62), (wz[1] + 0.62, wz[0] - 0.62), (wz[0] + 0.62, 4.9))):
+                glass_side(mb, b, p, q, fl(y0_), fl(y1_), m, 0.005, sides=(s,), nu=10, nv=1)
+    glass_side(mb, b, 1.0, 2.6, fl(yt - 0.26), fl(yt - 0.04), "black", 0.014, sides=(-1,), nu=6)
+    glass_side(mb, b, 1.06, 2.54, fl(yt - 0.23), fl(yt - 0.07), "amber2", 0.017, sides=(-1,), nu=6)
+    # 前
+    glass_front(mb, b, 1.13, 1.06, 1.02, 2.88, "black", 0.005, arc=0.0, nu=16, nv=10)
+    glass_front(mb, b, 1.07, 1.02, 1.1, 2.46, "glass", 0.01, arc=0.02, nu=16, nv=8)
+    glass_front(mb, b, 0.74, 0.72, 2.56, 2.78, "amber2", 0.012, arc=0.0, nu=10, nv=3)
+    corner_patch(mb, b, 33, 60, (0.62, 0.62), (0.86, 0.86), "housing", nu=10, nv=3, depth=1.2)
+    for (p, q, m) in ((35, 41, "head"), (43, 49, "head"), (52, 58, "amber")):
+        corner_patch(mb, b, p, q, (0.67, 0.67), (0.81, 0.81), m, off=0.011, nu=4, nv=2, depth=1.2)
+    front_patch(mb, b, 0.0, 0.5, (0.66, 0.66), (0.88, 0.88), "stripe", off=0.006, nu=6, nv=2)
+    front_patch(mb, b, 0.0, 1.0, (0.36, 0.36), (0.42, 0.42), "plastic", off=0.006, nu=8, nv=1)
+    z = b.end_z(0, 0.52, True)
+    mb.box((0, 0.52, z + 0.012), (0.44, 0.22, 0.014), "gplate")
+    for x in (-0.6, 0.12):
+        ax_box(mb, (x + 0.24, 1.14, zf + 0.0), (0.38, 0.012, 0.014), "black")
+    # 後ろ
+    glass_front(mb, b, 0.95, 0.92, 1.72, 2.5, "black", 0.004, False, 0.0)
+    glass_front(mb, b, 0.89, 0.86, 1.78, 2.44, "glass", 0.009, False, 0.0)
+    glass_front(mb, b, 0.5, 0.5, 2.6, 2.8, "black", 0.006, False, 0.0, nu=8, nv=2)
+    glass_front(mb, b, 0.46, 0.46, 2.63, 2.77, "amber2", 0.01, False, 0.0, nu=8, nv=2)
+    front_patch(mb, b, 0.0, 0.82, (0.72, 0.72), (1.35, 1.35), "black", off=0.005, nu=6, nv=3, front=False)
+    for y in frange2(0.76, 1.3, 0.075):
+        front_patch(mb, b, 0.0, 0.8, (y, y), (y + 0.03, y + 0.03), "paint", off=0.012, nu=6, nv=1, front=False)
     for s in (-1, 1):
-        mb.cyl("z", (s * 1.18, 2.85, 5.9), 0.02, 0.4, "black", 8)
-        mb.cyl("y", (s * 1.18, 2.55, 6.08), 0.02, 0.6, "black", 8)
-        ax_box(mb, (s * 1.18, 2.2, 6.1), (0.1, 0.2, 0.05), "black")
-        ax_box(mb, (s * 1.18, 2.2, 6.048), (0.09, 0.18, 0.004), "glass")
-    for z, rear in ((3.9, False), (-3.0, True)):
-        wheel_well(mb, z, 0.54, 0.48, 0.9, 1.23)
-        for x in (-1.0, 1.0):
-            wheel(mb, x, z, 0.48, 0.3, spokes=0)
-            if rear:
-                wheel(mb, x * 0.72, z, 0.48, 0.28, inner=True)
-    side_patch(mb, body, -5.4, 5.4, (0.86, 0.86), (0.98, 0.98), "black", off=0.005, nu=40, nv=1)   # 帯
-    return mb
+        for (y, m) in ((0.85, "tail"), (1.05, "tail"), (1.25, "amber"), (1.42, "plate")):
+            mb.cyl("z", (s * 1.03, y, b.end_z(1.03, y, False) - 0.004), 0.082, 0.03, "black", 20)
+            mb.cyl("z", (s * 1.03, y, b.end_z(1.03, y, False) - 0.02), 0.068, 0.02, m, 20)
+    mb.box((0, 0.58, zr - 0.012), (0.44, 0.22, 0.014), "gplate")
+    # 屋根のエアコン、ミラー
+    mb.box((0, 3.18, -1.2), (1.7, 0.2, 2.6), "paint")
+    mb.box((0, 3.29, -1.2), (1.4, 0.03, 2.2), "plastic")
+    for z in (-1.9, -0.5):
+        mb.cyl("y", (0, 3.31, z), 0.36, 0.03, "black", 24)
+    for s in (-1, 1):
+        mb.cyl("z", (s * 1.1, 2.72, zf + 0.06), 0.02, 0.5, "black", 8)
+        mb.cyl("y", (s * 1.1, 2.5, zf + 0.3), 0.02, 0.45, "black", 8)
+        ax_box(mb, (s * 1.1, 2.16, zf + 0.31), (0.11, 0.2, 0.045), "plastic")
+        ax_box(mb, (s * 1.1, 2.16, zf + 0.262), (0.1, 0.185, 0.004), "glass")
+    return car
+
+
+BUILD = {
+    "Car_Sedan": lambda: sedan("Car_Sedan"), "Car_Compact": lambda: compact("Car_Compact"), "Car_Kei": lambda: kei("Car_Kei"),
+    "Car_KeiVan": lambda: kei_van("Car_KeiVan"), "Car_KeiTruck": lambda: kei_truck("Car_KeiTruck"), "Car_Minivan": lambda: minivan("Car_Minivan"),
+    "Car_VanCargo": lambda: van_cargo("Car_VanCargo"), "Car_Taxi": lambda: sedan("Car_Taxi", taxi=True), "Car_Bus": lambda: bus("Car_Bus"),
+    "Car_BoxTruck": lambda: box_truck("Car_BoxTruck"), "Car_LargeTruck": lambda: large_truck("Car_LargeTruck"), "Car_Trailer": lambda: trailer("Car_Trailer"),
+    "Car_Tanker": lambda: tanker("Car_Tanker"), "Car_Dump": lambda: dump("Car_Dump"),
+}
 
 
 def main():
@@ -751,9 +1487,8 @@ def main():
 
     root = bpy.data.objects.new("TrafficCars", None)
     collection.objects.link(root)
-    builders = [sedan("Car_Sedan"), minivan("Car_Minivan"), kei("Car_Kei"), sedan("Car_Taxi", taxi=True),
-                box_truck("Car_BoxTruck"), bus("Car_Bus")]
-    for mb in builders:
+    for make in BUILD.values():
+        mb = make()
         obj = mb.create(collection, mats, root)
         # 遠くで使う軽い版（Unity の LODGroup で自動的に切り替える）
         lod = obj.copy()
