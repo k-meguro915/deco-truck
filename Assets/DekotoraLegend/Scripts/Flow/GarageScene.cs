@@ -166,10 +166,12 @@ namespace DekotoraLegend
         }
 
         ShowroomLayout.Refs layout = new ShowroomLayout.Refs();
+        ShowroomFold fold;   // カスタマイズの右上に畳んだ、向きの列
 
         void Start()
         {
             if (compareText != null && prepPanel != null) layout = ShowroomLayout.Apply(prepPanel.transform.parent, false);
+            fold = new ShowroomFold(layout, prepPanel, false);
             if (areaMap != null)
             {
                 // 選んでいる県も、ボタンの ON と同じ金色に
@@ -218,6 +220,8 @@ namespace DekotoraLegend
             if (step == Step.Jobs && !SettingsPanel.BlocksBack && GameInput.EscapePressed) JobsCancel();
             if (step == Step.Customize && view != null)
             {
+                fold.Frame(cam, view, cameraPitch);
+                if (GameInput.EscapePressed) fold.Back();
                 // カメラを回す・寄るは ShowroomViewControl。ここは UI を隠す・戻すと、選んでいる行
                 if (GameInput.ViewTogglePressed || (uiHidden && (GameInput.PausePressed || GameInput.MenuBackPressed))) ToggleUi();
                 GameObject sel = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
@@ -225,7 +229,12 @@ namespace DekotoraLegend
                 {
                     lastSelected = sel;
                     PartItemView row = sel != null ? sel.GetComponentInParent<PartItemView>() : null;
-                    if (row != null) Focus(row);
+                    if (row != null)
+                    {
+                        Focus(row);
+                        if (sel == row.gameObject) lastSelected = ShowroomFold.SelectRowButton(row);   // 行に移ってきたら、開いて出たボタンを選ぶ
+                    }
+                    fold.Selected(sel);
                 }
             }
             else ShowroomUI.OrbitCamera(cam);   // 右ドラッグで車のまわりを回る
@@ -250,7 +259,8 @@ namespace DekotoraLegend
             step = s;
             SetCustomizeView(s == Step.Customize);
             if (customizeOnly != null)
-                foreach (GameObject g in customizeOnly) Show(g, s == Step.Customize);
+                foreach (GameObject g in customizeOnly) Show(g, s == Step.Customize && !fold.IsFolded(g));
+            fold.Show(s == Step.Customize);
             Show(hubPanel, s == Step.Hub);
             Show(hubGauges, s == Step.Hub);
             Show(jobsPanel, s == Step.Jobs);
@@ -287,9 +297,9 @@ namespace DekotoraLegend
             if (on)
             {
                 view.enabled = true;
-                cam.garagePitch = cameraPitch + 2.5f;
-                cam.garageWide = ShowroomLayout.CameraWide;
                 view.SetView(GarageView.Side);
+                fold.Reframe();
+                fold.Frame(cam, view, cameraPitch);
             }
             else
             {
@@ -297,6 +307,7 @@ namespace DekotoraLegend
                 view.enabled = false;
                 cam.garagePitch = 0f;
                 cam.garageWide = 0f;
+                cam.garageShift = 0f;
             }
         }
 
@@ -556,6 +567,7 @@ namespace DekotoraLegend
         /// <summary>依頼一覧で「受ける」を選んでいるときの B は、戻るボタンではなく、選んでいた依頼の行へ戻す。</summary>
         bool JobsBackOverride(GameObject sel)
         {
+            if (step == Step.Customize && fold.Back()) return true;   // カスタマイズで向きの列を開いているときは、列を閉じる
             if (step == Step.Jobs && JobPanelOpen) { CloseJobPanel(true); return true; }   // 枠を開いているときの B は、枠を閉じる
             if (step != Step.Jobs || jobDetail == null || jobDetail.acceptButton == null || sel != jobDetail.acceptButton.gameObject) return false;
             if (pickedRow == null || pickedRow.button == null) return false;
@@ -627,7 +639,7 @@ namespace DekotoraLegend
                 foreach (CustomPart p in list)
                 {
                     PartItemView v = Instantiate(partItemPrefab, partList);
-                    if (compareText != null) ShowroomLayout.Row(v);
+                    if (compareText != null) ShowroomLayout.SlimRow(v);
                     ShowroomUI.FillPartRow(v, p);
                     if (v.subButton != null) v.subButton.gameObject.SetActive(false);
                     CustomPart part = p;
@@ -658,10 +670,10 @@ namespace DekotoraLegend
                 bool isFocused = kv.Key == focused;
                 string tag = on ? "装着中" : "所有";
                 kv.Key.nameText.text = p.displayName;
-                kv.Key.effectText.text = (isFocused ? "<b>" + tag + "</b>　" : "<color=" + (on ? "#7FE0A0" : "#FFD166") + ">" + tag + "</color>　")
-                    + ShowroomLayout.ShortEffect(p);
+                kv.Key.priceText.text = isFocused ? tag : "<color=" + (on ? "#7FE0A0" : "#D3DBF2") + ">" + tag + "</color>";
+                kv.Key.effectText.text = ShowroomLayout.ShortEffect(p);
                 kv.Key.meritText.gameObject.SetActive(false);   // メリット・デメリットは右下に出す
-                ShowroomLayout.RowFocus(kv.Key, isFocused);
+                ShowroomLayout.SlimRowFocus(kv.Key, isFocused);
             }
         }
 
@@ -687,9 +699,11 @@ namespace DekotoraLegend
         void Focus(PartItemView v)
         {
             if (v == focused) return;
+            bool carry = compareText != null && ShowroomFold.HasSelection(focused);
             focused = v;
             RefreshPartItems();
             RefreshPrep();
+            if (carry) lastSelected = ShowroomFold.SelectRowButton(v);   // 前の行のボタンは消えるので、選んでいる所も一緒に移す
         }
 
         CustomPart FocusedPart()
@@ -712,7 +726,7 @@ namespace DekotoraLegend
                 : now;
             ShowroomUI.ShowStatsCompare(statRows, state, now, after);
             compareText.text = preview ? "<color=#FFD166>「" + f.displayName + "」を付けると</color>" : "今の装備";
-            if (layout.detail != null) layout.detail.text = ShowroomLayout.Merit(f);
+            if (layout.detail != null) layout.detail.text = ShowroomLayout.Merit(f).Replace("\n", "　");
         }
 
         void RefreshPrep()
@@ -724,7 +738,7 @@ namespace DekotoraLegend
                 + "　保安コスト " + FlowUI.Yen(state.SafetyCost) + " / 件";
             sizeText.text = ShowroomUI.SizeLine(state);
             if (layout.head != null)
-                layout.head.text = "カスタマイズ　　<size=24><color=#D3DBF2>所持金</color></size> <size=32>" + FlowUI.Yen(state.money) + "</size>";
+                layout.head.text = "カスタマイズ　<size=24><color=#D3DBF2>所持金</color></size> <size=32>" + FlowUI.Yen(state.money) + "</size>";
 
             int repairCost = Mathf.CeilToInt(state.damage) * Tuning.RepairPricePerPercent;
             ShowroomUI.SetButton(repairButton, "修理する（損傷 " + state.damage.ToString("F0") + "% → 0%　" + FlowUI.Yen(repairCost) + "）",
@@ -916,6 +930,8 @@ namespace DekotoraLegend
         public void ShowHub() { ShowStep(Step.Hub); }
         public void ShowJobs() { ShowStep(Step.Jobs); }
         public void ShowCustomize() { ShowStep(Step.Customize); }
+        /// <summary>撮影走行へ（依頼は受けない）。</summary>
+        public void GoToPhotograph() { gm.GoTo(GameScenes.DrivePhotograph); }
         public void GoToShop() { gm.GoTo(GameScenes.Shop); }
 
         // ---- カスタマイズのビュー（向きのボタン・UI を隠す）----
@@ -931,7 +947,8 @@ namespace DekotoraLegend
             if (!uiHidden && step != Step.Customize) return;
             uiHidden = !uiHidden;
             if (hideInViewMode != null)
-                foreach (GameObject g in hideInViewMode) if (g != null) g.SetActive(!uiHidden);
+                foreach (GameObject g in hideInViewMode) if (g != null && !fold.IsFolded(g)) g.SetActive(!uiHidden);
+            fold.Show(!uiHidden);
             if (viewModeHint != null) viewModeHint.SetActive(uiHidden);
             if (toast != null && uiHidden) toast.SetActive(false);
             if (cam != null) cam.garageCentered = uiHidden;

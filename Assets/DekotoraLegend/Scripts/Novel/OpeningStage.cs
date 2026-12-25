@@ -571,6 +571,7 @@ namespace DekotoraLegend
             canvas.sortingOrder = 800;   // ノベルの画面（900）より下。文は暗い中でも読める
             fade = new GameObject("Black").AddComponent<Image>();
             fade.transform.SetParent(canvas.transform, false);
+            fade.gameObject.AddComponent<UiKeep>();   // UiTheme にパネルとして塗り直されると、暗転が終わらず繰り返す
             fade.raycastTarget = false;
             fade.color = Color.black;
             RectTransform rt = fade.rectTransform;

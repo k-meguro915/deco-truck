@@ -27,7 +27,11 @@ MonoBehaviour:
   cargoId: promo_banners
   legacyCargoName: 
   cargoKg: 500
+  kind: 1
+  viewerGoal: 300
+  brandId: shotengai
   timeLimitSec: 180
   requiredPopularity: 0
   requiredTrust: 0
+  requiredFame: 10
   available: 1

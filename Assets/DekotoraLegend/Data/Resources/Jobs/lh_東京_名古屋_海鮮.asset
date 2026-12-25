@@ -27,7 +27,11 @@ MonoBehaviour:
   cargoId: raw_tuna
   legacyCargoName: 
   cargoKg: 4000
+  kind: 0
+  viewerGoal: 0
+  brandId: 
   timeLimitSec: 970
   requiredPopularity: 0
   requiredTrust: 80
+  requiredFame: 0
   available: 1

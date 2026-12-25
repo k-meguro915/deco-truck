@@ -46,19 +46,24 @@ namespace DekotoraLegend
         public float MinShowSeconds { get { return minShowSeconds; } }
 
         int lastTip = -1;
-        bool styled;
+        [Tooltip("今の配置をプレハブに書き込んであるか（オフにすると、出すときに並べ直す）")]
+        [SerializeField] bool styled;
 
         void Awake() { Restyle(); }
 
-        Text detailText;
+        [Tooltip("荷物・納期・報酬（並べ直すときに作る）")]
+        [SerializeField] Text detailText;
 
         /// <summary>
         /// 上に表紙の絵をそのまま見せ、下の帯に行き先・荷物・進み具合・ヒントをまとめる。
         /// プレハブの部品（見出し・ヒント・バー・%）はそのまま使い、置き場所だけを決める。
         /// </summary>
-        void Restyle()
+        void Restyle() { Restyle(false); }
+
+        /// <summary>redo なら、書き込んであっても並べ直す（プレハブに書き込むツール用）。並べたら true。</summary>
+        public bool Restyle(bool redo)
         {
-            if (styled) return;
+            if (styled && !redo) return false;
             styled = true;
             if (GetComponent<UiKeep>() == null) gameObject.AddComponent<UiKeep>();
             RectTransform root = (RectTransform)transform;
@@ -78,10 +83,10 @@ namespace DekotoraLegend
                 RectTransform area = Child("CoverArea", root);
                 Place(area, Vector2.zero, Vector2.one, new Vector2(0f, StripHeight * 0.3f), new Vector2(0f, StripHeight * 0.3f));
                 RectTransform rt = Child("LoadingCover", area);
-                UnityEngine.UI.RawImage img = rt.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+                UnityEngine.UI.RawImage img = Need<UnityEngine.UI.RawImage>(rt);
                 img.texture = tex;
                 img.raycastTarget = false;
-                UnityEngine.UI.AspectRatioFitter fit = rt.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+                UnityEngine.UI.AspectRatioFitter fit = Need<UnityEngine.UI.AspectRatioFitter>(rt);
                 fit.aspectRatio = (float)tex.width / tex.height;
                 fit.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.EnvelopeParent;
                 area.SetSiblingIndex(bg != null ? bg.GetSiblingIndex() + 1 : 0);
@@ -90,17 +95,17 @@ namespace DekotoraLegend
             // 下の帯
             RectTransform strip = Child("Strip", root);
             Place(strip, Vector2.zero, new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, StripHeight));
-            strip.gameObject.AddComponent<UnityEngine.UI.Image>().color = UiTheme.Back;
+            Need<UnityEngine.UI.Image>(strip).color = UiTheme.Back;
             RectTransform line = Child("Line", strip);
             Place(line, new Vector2(0f, 1f), Vector2.one, new Vector2(0f, -4f), Vector2.zero);
-            line.gameObject.AddComponent<UnityEngine.UI.Image>().color = UiTheme.GoldLine;
+            Need<UnityEngine.UI.Image>(line).color = UiTheme.GoldLine;
 
             if (headingText != null)
             {
                 foreach (UnityEngine.UI.Shadow sh in headingText.GetComponents<UnityEngine.UI.Shadow>()) sh.enabled = false;
                 Put(headingText, strip, 68, UiTheme.Gold, TextAnchor.LowerLeft, true);
                 Place(headingText.rectTransform, new Vector2(0f, 1f), Vector2.one, new Vector2(96f, -116f), new Vector2(-300f, -28f));
-                detailText = Instantiate(headingText, strip);
+                if (detailText == null) detailText = Instantiate(headingText, strip);
                 detailText.name = "DetailText";
                 Put(detailText, strip, 28, Color.white, TextAnchor.LowerLeft, true);
             }
@@ -124,15 +129,25 @@ namespace DekotoraLegend
                 Put(tipText, strip, 30, Color.white, TextAnchor.UpperLeft, false);
                 tipText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 Place(tipText.rectTransform, Vector2.zero, Vector2.one, new Vector2(96f, 20f), new Vector2(-96f, -184f));
-                if (panel != null && panel != transform) panel.gameObject.SetActive(false);
+                if (panel != null && panel != transform && panel != strip) panel.gameObject.SetActive(false);
             }
             UiTheme.ApplyTo(gameObject);
+            return true;
+        }
+
+        static T Need<T>(Component c) where T : Component
+        {
+            T t = c.GetComponent<T>();
+            return t != null ? t : c.gameObject.AddComponent<T>();
         }
 
         const float StripHeight = 300f;
 
+        /// <summary>parent の中の name（無ければ作る）。</summary>
         RectTransform Child(string name, Transform parent)
         {
+            RectTransform had = parent.Find(name) as RectTransform;
+            if (had != null) return had;
             GameObject go = new GameObject(name, typeof(RectTransform));
             go.layer = gameObject.layer;
             go.transform.SetParent(parent, false);

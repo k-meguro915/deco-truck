@@ -2,6 +2,7 @@
 // ・依頼の中身は CSV（Assets/DekotoraLegend/Data/Csv/jobs.csv）で管理し、ここで JobData アセット（Data/Resources/Jobs）に取り込む
 // ・荷物は Unity で作る CargoData（Resources/Cargo）。CSV の cargo に荷物の ID か名前を書く（壊れやすさなどは荷物のアセットで直す）
 // ・届け先は Unity で作る DestinationData（Resources/Destinations）。CSV の destination_id でつなぐ
+// ・宣伝走行のブランドは BrandData（Resources/Brands）。CSV の brand にブランドの ID か名前を書く
 // ・CSV を保存し直すと自動で取り込む。「データツール → 依頼 → …」からも実行できる
 using System;
 using System.Collections.Generic;
@@ -22,7 +23,7 @@ public static partial class JobCsvTool
     {
         "id", "name", "cargo", "area", "destination_id", "origin_ic", "reward", "penalty", "cargo_kg",
         "time_limit_sec", "required_popularity", "required_trust", "sort_order", "available", "description",
-        "kind", "viewer_goal", "required_fame",
+        "kind", "viewer_goal", "required_fame", "brand",
     };
     static readonly string[] Required = { "id", "name", "destination_id" };
 

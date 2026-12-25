@@ -7,29 +7,40 @@ namespace DekotoraLegend
     /// <summary>
     /// パーツショップと車庫のカスタマイズの画面の並べ方。シーンに置いた部品はそのままに、位置と大きさだけを開いたときに決める。
     ///   左：種類の列とパーツの一覧　　右上：トラック　　右下：付けたときの変化（6項目・車高と車幅・メリットとデメリット）
+    /// そのあと Slim（ShowroomLayout.Shop.cs）で、トラックを大きく見せるため一覧と下の帯をさらに細くし、場所・時間帯・向きのボタンは右上に畳む。
     /// </summary>
-    public static class ShowroomLayout
+    public static partial class ShowroomLayout
     {
-        /// <summary>一覧のわきの広さにトラックが収まるよう、カメラの画角を広げる量（度）。</summary>
-        public const float CameraWide = 11f;
-
         const float PanelWidth = 880f, TopHeight = 88f, EnvHeight = 64f;
         static readonly Color RowFace = new Color32(0x16, 0x20, 0x3F, 0xFF);
         static readonly Color SoftText = new Color32(0xD3, 0xDB, 0xF2, 0xFF);
 
         /// <summary>並べ直した画面の、あとから使う部品。</summary>
+        [System.Serializable]
         public class Refs
         {
             public Text info;      // 上の帯の右（燃料・損傷・所持金）。車庫には無い
             public Text detail;    // メリット・デメリット
             public GameObject clearTrials;
             public Text head;      // 車庫のカスタマイズの見出し（所持金も出す）
+            // 右上に畳んだボタンと、開いたときに出る列（場所はショップだけ）
+            public GameObject foldBar;
+            public Button placeButton, viewButton;
+            public GameObject placeMenu, viewMenu;
         }
 
         public static Refs Apply(Transform canvas, bool shop)
         {
             Refs r = new Refs();
             if (canvas == null) return r;
+            // シーンに書き込んであれば、並べ直さない（画面を作り直して部品が無くなっているときは、並べ直す）
+            UiBaked baked = canvas.GetComponent<UiBaked>();
+            if (baked != null && baked.showroom && (shop ? baked.layout.info : baked.layout.head) != null)
+            {
+                // 並べ方が新しくなっているときは、その分だけ直す
+                if (baked.slimVersion != SlimVersion || baked.layout.foldBar == null) Slim(canvas, baked.layout, shop);
+                return baked.layout;
+            }
             float top = shop ? TopHeight : 0f;
             float strip = shop ? 316f : 340f;
             if (shop) r.info = TopBar(canvas.Find("StatusBar") as RectTransform);
@@ -79,6 +90,7 @@ namespace DekotoraLegend
                     o.effectDistance = new Vector2(1.5f, -1.5f);
                 }
             }
+            Slim(canvas, r, shop);
             return r;
         }
 
@@ -95,20 +107,15 @@ namespace DekotoraLegend
             title.color = UiTheme.Gold;
             title.rectTransform.offsetMin = new Vector2(40f, 0f);
             title.rectTransform.offsetMax = new Vector2(-1200f, 0f);
-            Button b = bar.GetComponentInChildren<Button>(true);
-            if (b != null)
-            {
-                RectTransform br = (RectTransform)b.transform;
-                br.anchoredPosition = new Vector2(-32f, 0f);
-                br.sizeDelta = new Vector2(180f, 56f);
-            }
-            Text info = Object.Instantiate(title, bar);
+            Text info = Find(bar, "InfoText");   // もう一度並べるときは、前に作った物を使う
+            if (info == null) info = Object.Instantiate(title, bar);
             info.name = "InfoText";
+            info.fontStyle = title.fontStyle;
             info.alignment = TextAnchor.MiddleRight;
             info.fontSize = 26;
             info.color = Color.white;
             info.rectTransform.offsetMin = new Vector2(420f, 0f);
-            info.rectTransform.offsetMax = new Vector2(-248f, 0f);
+            info.rectTransform.offsetMax = new Vector2(-28f, 0f);
             return info;
         }
 
@@ -185,12 +192,14 @@ namespace DekotoraLegend
             if (trial != null) { Row(trial, y, 56f); trial.color = UiTheme.Gold; }
             if (size != null)
             {
-                r.detail = Object.Instantiate(size, side);
+                r.detail = Find(side, "DetailText");
+                if (r.detail == null) r.detail = Object.Instantiate(size, side);
                 r.detail.name = "DetailText";
                 r.detail.text = "";
                 Row(r.detail, y, 56f);
             }
             Transform clear = side.Find("ClearTrialsButton");
+            if (clear == null) clear = s.Find("ClearTrialsButton");
             if (clear != null)
             {
                 clear.SetParent(s, false);
@@ -258,13 +267,13 @@ namespace DekotoraLegend
         }
 
         /// <summary>行に出す短い効果（かっこよさと、ほか2つまで。全部は右下に出る）。</summary>
-        public static string ShortEffect(CustomPart p)
+        public static string ShortEffect(CustomPart p, int max = 3)
         {
             string fx = p.EffectText;
             if (string.IsNullOrEmpty(fx)) return "";
             List<string> all = new List<string>(fx.Split('　')), use = new List<string>();
             foreach (string s in all) if (s.StartsWith("かっこよさ")) use.Add(s);
-            foreach (string s in all) if (use.Count < 3 && !use.Contains(s)) use.Add(s);
+            foreach (string s in all) if (use.Count < max && !use.Contains(s)) use.Add(s);
             return string.Join("　", use.ToArray());
         }
 
@@ -282,6 +291,8 @@ namespace DekotoraLegend
         public static void Hub(RectTransform hub)
         {
             if (hub == null) return;
+            UiBaked baked = UiBaked.Of(hub);
+            if (baked != null && baked.hub) return;   // シーンに書き込んである
             hub.offsetMin = new Vector2(40f, 40f);
             hub.offsetMax = new Vector2(700f, -40f);
             VerticalLayoutGroup v = hub.GetComponent<VerticalLayoutGroup>();
@@ -309,7 +320,7 @@ namespace DekotoraLegend
         static void Icon(Transform hub, string name, string icon, string sub)
         {
             Transform t = hub.Find(name);
-            if (t != null) UiButtonSkin.Of(t).SetIcon(icon, sub);
+            if (t != null) UiButtonSkin.Of(t).SetIcon(icon, sub, true);
         }
 
         // =====================================================================
@@ -352,6 +363,7 @@ namespace DekotoraLegend
 
         static void Line(RectTransform rt, bool top)
         {
+            if (rt.Find("GoldLine") != null) return;
             RectTransform l = new GameObject("GoldLine", typeof(RectTransform)).GetComponent<RectTransform>();
             l.SetParent(rt, false);
             l.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;

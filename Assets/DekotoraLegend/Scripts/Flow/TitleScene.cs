@@ -24,11 +24,11 @@ namespace DekotoraLegend
         void Awake()
         {
             GameInput.MenuMode = true;
-            RestyleTitle();
+            if (!Baked()) RestyleTitle();
             bool has = SaveGame.Exists;
             if (continueButton != null)
             {
-                continueButton.interactable = has;
+                UiLock.Set(continueButton, !has);
                 string at = has ? SaveGame.SavedAt : "";
                 UnityEngine.UI.Text t = continueButton.GetComponentInChildren<UnityEngine.UI.Text>();
                 if (t != null && !string.IsNullOrEmpty(at)) t.text = t.text + "<size=" + Mathf.RoundToInt(t.fontSize * 0.55f) + ">　" + at + "</size>";
@@ -36,14 +36,23 @@ namespace DekotoraLegend
             if (has && continueButton != null) firstSelected = continueButton;   // セーブがあれば「続きから」を選んでおく
         }
 
+        /// <summary>見た目と配置を、シーンに書き込んであるか。</summary>
+        static bool Baked()
+        {
+            foreach (UiBaked b in FindObjectsByType<UiBaked>(FindObjectsSortMode.None)) if (b.title) return true;
+            return false;
+        }
+
         /// <summary>
         /// タイトルの見た目を整える（シーンの UI はそのまま、色・余白・副題だけを足す）。
+        /// ふだんは UiDesignBaker がシーンに書き込んでおく。書き込んでいないときだけ、再生時に呼ぶ。
         /// ボタンは濃紺に赤の左帯、選択・ホバーで赤く光る。副題はタイトルの下に置く。
         /// </summary>
-        void RestyleTitle()
+        public void RestyleTitle()
         {
             BuildCover();
             UnityEngine.UI.Button[] buttons = FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None);
+            buttons = System.Array.FindAll(buttons, x => x.GetComponentInParent<SettingsPanel>(true) == null);   // 設定画面の中は動かさない
             string[] order = { "はじめる", "続きから", "設定", "終わる" };
             System.Array.Sort(buttons, (a, b) => OrderOf(a, order).CompareTo(OrderOf(b, order)));
             for (int i = 0; i < buttons.Length; i++)
@@ -259,7 +268,7 @@ namespace DekotoraLegend
             if (!gm.LoadGame())
             {
                 Debug.LogWarning("[TitleScene] セーブを読めませんでした。");
-                if (continueButton != null) continueButton.interactable = false;
+                UiLock.Set(continueButton, true);
                 return;
             }
             gm.GoTo(GameScenes.Garage);

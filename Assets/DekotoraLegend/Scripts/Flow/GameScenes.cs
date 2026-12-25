@@ -15,10 +15,12 @@ namespace DekotoraLegend
         public const string DrivePromo = "Drive_Promo";
         /// <summary>花吹雪走行（評判で受けられる依頼。祭りの後の川沿いの桜並木）。</summary>
         public const string DrivePetal = "Drive_Petal";
+        /// <summary>撮影走行（自由に走って、走り終えたら撮影スタジオで写真に残す。依頼ではなく、車庫から行く）。</summary>
+        public const string DrivePhotograph = "Drive_Photograph";
         public const string TestScene = "SampleScene";
 
         /// <summary>Build Settings に並べる順（先頭がゲームを起動したときに開くシーン）。</summary>
-        public static readonly string[] BuildOrder = { Title, Opening, Garage, Shop, DriveTown, DrivePromo, DrivePetal, TestScene };
+        public static readonly string[] BuildOrder = { Title, Opening, Garage, Shop, DriveTown, DrivePromo, DrivePetal, DrivePhotograph, TestScene };
 
         /// <summary>依頼を走るシーン。</summary>
         public static string DriveFor(JobDef job)
@@ -39,6 +41,7 @@ namespace DekotoraLegend
                 case DriveTown: return "町へ出発";
                 case DrivePromo: return "宣伝走行へ出発";
                 case DrivePetal: return "雑誌の撮影へ出発";
+                case DrivePhotograph: return "桜並木の撮影へ出発";
                 default: return sceneName;
             }
         }

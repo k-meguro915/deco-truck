@@ -27,7 +27,11 @@ MonoBehaviour:
   cargoId: chip_machine
   legacyCargoName: 
   cargoKg: 3000
+  kind: 0
+  viewerGoal: 0
+  brandId: 
   timeLimitSec: 711
   requiredPopularity: 0
   requiredTrust: 60
+  requiredFame: 0
   available: 1

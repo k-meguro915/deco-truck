@@ -4,11 +4,21 @@ using Text = UnityEngine.UI.Text;
 namespace DekotoraLegend
 {
     /// <summary>
-    /// 花吹雪走行の走行中の画面：舞わせた花びら（左上）・残り時間（右上）・舞い方の帯（下）。
+    /// 花吹雪走行の走行中の画面：舞わせた花びら（左上）・残り時間と地図（右上）・計器盤とミラー（下。ModeCockpit）。
+    /// 花びらが増えるほど、左上の枝のつぼみが開いていく。いちばん上の目標に届くと、枝が満開になる。
     /// 組み立ては PetalSceneBuilder。値は PetalScene が毎フレーム入れる。
     /// </summary>
     public class PetalHud : MonoBehaviour
     {
+        [Header("計器盤とミラー")]
+        public ModeCockpit cockpit;
+
+        [Header("咲いていく枝と、目標の 3 段階")]
+        public PetalBlossoms branch;
+        public PetalBlossoms[] rankFlowers;
+        public Text[] rankNames;
+        public Text[] rankGoals;
+
         [Header("舞わせた花びら")]
         public Text countText;
         public Text goalText;
@@ -18,19 +28,28 @@ namespace DekotoraLegend
 
         [Header("残り時間")]
         public Text timeText;
+        [Tooltip("大鳥居までの距離（地図の下）")]
+        public Text goalDistanceText;
 
-        [Header("舞い方の目安")]
+        [Header("舞い方の目安（前の版の画面の帯。今は計器盤で見せる）")]
         public Text speedText;
         public Text speedHintText;
         [Tooltip("今の速さを指す印（帯の上を左右に動く）")]
         public RectTransform speedMarker;
 
         int ticksFor;
-        Text goalDistanceText;   // ゴールまでの距離。再生時に地図の下へ作る
+        int shownRank = -1;
+        float rankAt = -10f;   // 段階が上がった時刻（印の花を弾ませる）
+
+        static readonly Color SoftPink = new Color(1f, 0.85f, 0.9f), Pink = new Color(1f, 0.49f, 0.77f), Gold = new Color(1f, 0.84f, 0.35f);
+        static readonly Color RankOff = new Color(0.83f, 0.86f, 0.95f);
 
         /// <summary>走り出すとき。map は地図の絵（その下の端に、ゴールまでの距離を出す）。</summary>
-        public void Begin(Attention level, UnityEngine.UI.RawImage map)
+        public void Begin(Attention level, UnityEngine.UI.RawImage map, SideMirrors mirrors)
         {
+            if (cockpit != null)
+                cockpit.Begin(mirrors, new GaugeBand(0f, PetalRules.WeakKmh, SoftPink), new GaugeBand(PetalRules.WeakKmh, PetalRules.StrongKmh, Pink),
+                    new GaugeBand(PetalRules.StrongKmh, DriveMeters.SpeedMax, Gold));
             if (map != null && timeText != null && goalDistanceText == null)
             {
                 goalDistanceText = Instantiate(timeText, map.transform.parent);
@@ -90,6 +109,8 @@ namespace DekotoraLegend
                     ? "<color=" + PromoRules.RankColor(rank + 1) + ">" + PetalRules.Name(rank + 1) + "</color> まで " + (PromoRules.Goal(goal, rank + 1) - count).ToString("N0") + "枚"
                     : "<color=" + PromoRules.RankColor(rank) + ">" + PetalRules.Name(rank) + " 達成！</color>";
             float top = PromoRules.Goal(goal, PromoRules.MaxRank);
+            if (branch != null) branch.Open = count / top;
+            ShowRanks(goal, rank);
             if (countFill != null)
             {
                 countFill.anchorMax = new Vector2(Mathf.Clamp01(count / top), 1f);
@@ -106,8 +127,13 @@ namespace DekotoraLegend
                 timeText.text = (remain < 10f ? "<color=#ff6655>" : "<color=#ffffff>") + FlowUI.Time(Mathf.Max(0f, remain)) + "</color>";
 
             if (goalDistanceText != null)
-                goalDistanceText.text = goalMeters > 0f ? "ゴールまで " + goalMeters.ToString("N0") + "m" : "<color=#ff9ed8>ゴール！</color>";
+                goalDistanceText.text = goalMeters > 0f ? "大鳥居まで " + goalMeters.ToString("N0") + "m" : "<color=#ff9ed8>ゴール！</color>";
 
+            if (cockpit != null)
+            {
+                string word = kmh < PetalRules.WeakKmh ? "そっと舞う" : kmh < PetalRules.StrongKmh ? "よく舞う" : "花吹雪！";
+                cockpit.Hint(word + "　毎秒" + field.PerSecond.ToString("F0") + "枚", kmh < PetalRules.WeakKmh ? SoftPink : kmh < PetalRules.StrongKmh ? Pink : Gold);
+            }
             if (speedText != null) speedText.text = kmh.ToString("F0") + "<size=22> km/h</size>";
             if (speedMarker != null)
             {
@@ -119,6 +145,27 @@ namespace DekotoraLegend
                 speedHintText.text = "<size=20><color=#ccd1e0>毎秒 " + field.PerSecond.ToString("F0") + "枚</color></size>　" + (kmh < PetalRules.WeakKmh ? "<color=#ffd9e6>そっと舞う</color>"
                     : kmh < PetalRules.StrongKmh ? "<color=#ff9ed8>よく舞う</color>"
                     : "<color=#ffd75a>花吹雪！</color>");
+        }
+
+        /// <summary>目標の 3 段階の印：届いた段階の花が開き、開いたときに少し弾む。</summary>
+        void ShowRanks(int goal, int rank)
+        {
+            if (rankFlowers == null) return;
+            bool changed = rank != shownRank;
+            if (changed && shownRank >= 0) rankAt = Time.time;
+            shownRank = rank;
+            for (int i = 0; i < rankFlowers.Length; i++)
+            {
+                bool on = rank > i;
+                float pop = rank == i + 1 ? Mathf.Clamp01(1f - (Time.time - rankAt) / 0.45f) : 0f;
+                rankFlowers[i].rectTransform.localScale = Vector3.one * (1f + 0.5f * pop);
+                if (!changed) continue;
+                rankFlowers[i].Open = on ? 1f : 0f;
+                rankNames[i].text = PetalRules.Name(i + 1);
+                rankNames[i].color = on ? Color.white : RankOff;
+                rankGoals[i].text = PromoRules.Goal(goal, i + 1).ToString("N0");
+                rankGoals[i].color = on ? new Color(1f, 0.62f, 0.85f) : RankOff;
+            }
         }
     }
 }

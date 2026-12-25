@@ -271,10 +271,7 @@ public static class ShopSceneBuilder
         UiFactory.Anchor(bar, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 64f));
         UiFactory.Fill(bar, UiFactory.PanelColor);
         Text status = UiFactory.Label("StatusText", bar, "パーツショップ　｜　所持金 ¥0", 22, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft);
-        UiFactory.AnchorOffsets(status.rectTransform, Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(-220f, 0f));
-        UnityEngine.UI.Button toTitle = UiFactory.Button("TitleButton", bar, "タイトルへ", 44f, 24);
-        UiFactory.Anchor((RectTransform)toTitle.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(170f, 44f));
-        UnityEventTools.AddPersistentListener(toTitle.onClick, controller.GoToTitle);
+        UiFactory.AnchorOffsets(status.rectTransform, Vector2.zero, Vector2.one, new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(-24f, 0f));
         UiFactory.SetRef(so, "statusText", status);
 
         // ---- 左：パーツ一覧（細く。下に「車庫に戻る」）----

@@ -56,6 +56,7 @@ namespace DekotoraLegend
         ChaseCamera cam;
         NaviMap navi;
         SideMirrors mirrors;
+        bool mirrorsOn = true;
         TruckStyler styler;
         TruckSignals signals;
         PhotoMode photo;
@@ -165,7 +166,7 @@ namespace DekotoraLegend
 
             reactions.BeginRun(state.Looks);
             crowd.BeginRun(reactions.Level.level);
-            if (hud != null) hud.Begin(reactions.Level);
+            if (hud != null) hud.Begin(reactions.Level, BrandCatalog.Of(job), mirrors);
             navi.Active = true;
             phase = Phase.Driving;
             cam.mode = CameraMode.Chase;
@@ -180,7 +181,7 @@ namespace DekotoraLegend
         void Update()
         {
             GameInput.MenuMode = phase != Phase.Driving;
-            mirrors.Visible = phase == Phase.Driving && cam.mode == CameraMode.Cabin;   // 画面には出さず、キャブ横の鏡だけ
+            mirrors.Visible = phase == Phase.Driving && !photo.Active && (cam.mode == CameraMode.Cabin || (mirrorsOn && hud != null && hud.cockpit != null));
             crowd.Running = phase == Phase.Driving && !photo.Active;
             UpdateScreen();
 
@@ -199,6 +200,11 @@ namespace DekotoraLegend
             elapsed += Time.deltaTime;
             state.fatigue = Mathf.Min(100f, state.fatigue + Tuning.FatiguePerSecond * Time.deltaTime);
             if (GameInput.CameraPressed) cam.ToggleDriveView();
+            if (GameInput.MirrorPressed)
+            {
+                mirrorsOn = !mirrorsOn;
+                ShowToast(mirrorsOn ? "サイドミラー：表示" : "サイドミラー：非表示");
+            }
             if (GameInput.AutoPressed)
             {
                 truck.Autopilot = !truck.Autopilot;
@@ -310,6 +316,7 @@ namespace DekotoraLegend
                 shownRank = rank;
                 ShowToast("<color=" + PromoRules.RankColor(rank) + "><b>" + PromoRules.RankTitle(rank) + "</b></color>　" + PromoRules.Goal(job.viewerGoal, rank) + "人に見てもらえた");
             }
+            if (hud != null && hud.cockpit != null) hud.cockpit.Show(truck, state, signals, cam.mode == CameraMode.Cabin, mirrorsOn);
             if (hud != null)
                 hud.Show(count, job.viewerGoal,
                     Time.time - (effects != null ? Mathf.Max(effects.LastArrive, crowd.LastGain - 1f) : crowd.LastGain), job.timeLimitSec - elapsed, truck.SpeedKmh);

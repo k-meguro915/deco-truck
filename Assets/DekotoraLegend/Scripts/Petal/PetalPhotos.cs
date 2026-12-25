@@ -24,7 +24,8 @@ namespace DekotoraLegend
     /// </summary>
     public class PetalPhotos : MonoBehaviour
     {
-        class Spot
+        /// <summary>撮る場所（撮影スタジオの「おすすめの瞬間」にも使う）。</summary>
+        public class Spot
         {
             public string place;
             public float s;             // カメラの位置（コースの距離 m）
@@ -33,23 +34,19 @@ namespace DekotoraLegend
             public float before;        // トラックが何 m 手前に来たら撮るか（マイナスは、通り過ぎてからの後ろ姿）
             public bool goal;           // 大鳥居も入れて撮る
             public bool metered;
-            public float exposure = DefaultExposure;
+            public float exposure = PhotoLens.DefaultExposure;
         }
 
         // ---- 調整 ----
         const int Width = 1600, Height = 900;
         const float EyeSide = 6.7f;             // 道の中心からカメラまで
-        const float Margin = 1.35f, GoalMargin = 1.12f;   // 車（ゴールは鳥居も）のまわりの余白
+        public const float Margin = 1.35f, GoalMargin = 1.12f;   // 車（ゴールは鳥居も）のまわりの余白
         const float FlashPower = 1f;            // 写真のフラッシュの明るさ（車に当たる強さ）
         const float PhotoBloom = 0.2f;          // 写真の光のにじみ（走行中は 0.8〜1）
-        const float MeanTarget = 0.13f;         // 写真全体の平均の明るさの目安。下げると、写真が暗くなる
-        const float BrightTarget = 0.9f;        // 明るい所（上から 5%）の上限の目安。下げると、白飛びが減る
-        const float MinExposure = -3f, MaxExposure = 0.3f;   // 露出を直す幅（1 で 2 倍の明るさ）
-        const float DefaultExposure = -0.5f;    // 測るのが間に合わなかったとき
         const float MeterAhead = 4f;            // 撮る何 m 手前で測るか
         const float FlashSeconds = 0.18f;       // 走っている画面で光る長さ
 
-        static Spot[] Spots(PetalCourse c)
+        public static Spot[] Spots(PetalCourse c)
         {
             return new[]
             {
@@ -89,14 +86,7 @@ namespace DekotoraLegend
                 p.shots.Add(new PetalShot { place = s.place });
                 p.Tripod(s);
             }
-            GameObject f = new GameObject("Flash");
-            f.transform.SetParent(go.transform, false);
-            p.flash = f.AddComponent<Light>();
-            p.flash.type = LightType.Spot;
-            p.flash.spotAngle = 80f;
-            p.flash.innerSpotAngle = 45f;
-            p.flash.color = new Color(1f, 0.95f, 0.9f);
-            p.flash.shadows = LightShadows.None;
+            p.flash = PhotoLens.MakeFlash(go.transform);
             p.flash.enabled = false;
             p.MakeLook();
             return p;
@@ -114,7 +104,7 @@ namespace DekotoraLegend
             MotionBlur blur = profile.Add<MotionBlur>();
             blur.intensity.Override(0f);
             exposure = profile.Add<ColorAdjustments>();
-            exposure.postExposure.Override(DefaultExposure);
+            exposure.postExposure.Override(PhotoLens.DefaultExposure);
 
             GameObject go = new GameObject("PhotoLook");
             go.transform.SetParent(transform, false);
@@ -189,104 +179,36 @@ namespace DekotoraLegend
             AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBAFloat, r =>
             {
                 RenderTexture.ReleaseTemporary(rt);
-                if (!r.hasError) spot.exposure = ExposureFor(r.GetData<Color>().ToArray());
+                if (!r.hasError) spot.exposure = PhotoLens.ExposureFor(r.GetData<Color>().ToArray());
             });
-        }
-
-        /// <summary>仕上げ前の明るさから、露出を決める。平均と、明るい所の両方が目安を超えないようにする。</summary>
-        static float ExposureFor(Color[] px)
-        {
-            float[] light = new float[px.Length];
-            float sum = 0f;
-            for (int i = 0; i < px.Length; i++)
-            {
-                float v = 0.2126f * px[i].r + 0.7152f * px[i].g + 0.0722f * px[i].b;
-                light[i] = float.IsNaN(v) ? 0f : Mathf.Clamp(v, 0f, 100f);
-                sum += Mathf.Min(light[i], 4f);     // ライトの芯だけで、全体が暗くなりすぎないように
-            }
-            System.Array.Sort(light);
-            float mean = Mathf.Max(0.001f, sum / px.Length), bright = Mathf.Max(0.001f, light[(int)(px.Length * 0.95f)]);
-            return Mathf.Clamp(Mathf.Min(Mathf.Log(MeanTarget / mean, 2f), Mathf.Log(BrightTarget / bright, 2f)), MinExposure, MaxExposure);
         }
 
         /// <summary>1 枚描く。フラッシュは点けたままにする。finish なら画面の仕上げもかける。</summary>
         void Render(Spot spot, RenderTexture target, bool finish)
         {
             // 1 枚ごとに新しいカメラで撮る（前の写真の位置からの動きが、ぶれとして写らないように）
-            GameObject go = new GameObject("PetalShotCamera");
-            go.transform.SetParent(transform, false);
-            Camera c = go.AddComponent<Camera>();
-            c.enabled = false;
-            c.targetTexture = target;
-            c.aspect = (float)Width / Height;
-            c.cullingMask = ~((1 << NightVisuals.WetLayer) | (1 << NaviMap.NaviLayer));
-            c.nearClipPlane = 1f;       // 手前の三脚や、レンズの前の花びらは写さない
-            c.farClipPlane = main.farClipPlane;
-            c.allowHDR = true;
-            UniversalAdditionalCameraData data = c.GetUniversalAdditionalCameraData();
-            data.renderPostProcessing = finish;
-            data.antialiasing = finish ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None;
-            c.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.EveryFrame);
-            SceneEnvironment env = FindAnyObjectByType<SceneEnvironment>();
-            if (env != null && env.Current != null) EnvironmentApplier.ApplyBackground(env.Current, c);
-
-            Vector3 eye = course.Path.Point(spot.s, spot.side * EyeSide, spot.height);
-            Frame(c, eye, Subject(spot), spot.goal ? GoalMargin : Margin);
-
-            // フラッシュは、車のカメラ側の斜め上から当てる（カメラの横に置くと、手前の道だけが白く飛ぶ）
-            Vector3 aim = truck.transform.position + Vector3.up * 1.8f, toEye = eye - aim;
-            toEye.y = 0f;
-            Vector3 lamp = aim + toEye.normalized * 9f + Vector3.up * 5f;
-            float d = Vector3.Distance(lamp, aim);
-            flash.transform.SetPositionAndRotation(lamp, Quaternion.LookRotation(aim - lamp));
-            flash.range = d + 12f;
-            flashPeak = FlashPower * d * d;
-            flash.intensity = flashPeak;
+            Camera c = PhotoLens.ShotCamera(transform, main, target, finish);
+            Vector3 eye = Eye(course, spot);
+            List<Vector3> points = PhotoLens.TruckPoints(truck);
+            if (spot.goal) points.AddRange(GatePoints(course));
+            PhotoLens.Frame(c, eye, points, spot.goal ? GoalMargin : Margin);
+            PhotoLens.AimFlash(flash, truck, eye, FlashPower);
+            flashPeak = flash.intensity;
             flash.enabled = true;
 
             chase.ShowExterior();       // 運転席視点で隠している屋根の飾りやガラスも写す
             c.Render();
             c.targetTexture = null;
-            Destroy(go);
+            Destroy(c.gameObject);
         }
 
-        /// <summary>写真に収める点：トラックの箱の角。ゴールは大鳥居の上の両端も。</summary>
-        List<Vector3> Subject(Spot spot)
-        {
-            List<Vector3> p = new List<Vector3>();
-            foreach (float x in new[] { -1.4f, 1.4f })
-                foreach (float y in new[] { 0f, 4f })
-                    foreach (float z in new[] { -5f - truck.ExtendM, 5.2f })
-                        p.Add(truck.transform.TransformPoint(new Vector3(x, y, z)));
-            if (spot.goal)
-                foreach (float x in new[] { -10.2f, 10.2f }) p.Add(course.Path.Point(course.GoalS, x, 11f));
-            return p;
-        }
+        /// <summary>カメラの位置。</summary>
+        public static Vector3 Eye(PetalCourse course, Spot spot) { return course.Path.Point(spot.s, spot.side * EyeSide, spot.height); }
 
-        /// <summary>点がすべて入るように、向きと画角を決める。</summary>
-        static void Frame(Camera c, Vector3 eye, List<Vector3> points, float margin)
+        /// <summary>大鳥居の上の両端（ゴールの写真に収める点）。</summary>
+        public static Vector3[] GatePoints(PetalCourse course)
         {
-            Vector3 center = Vector3.zero;
-            foreach (Vector3 p in points) center += p / points.Count;
-            Quaternion rot = Quaternion.LookRotation(center - eye);
-            float half = 0.4f;
-            for (int k = 0; k < 4; k++)
-            {
-                Vector2 min = Vector2.one * 99f, max = Vector2.one * -99f;
-                Quaternion inv = Quaternion.Inverse(rot);
-                foreach (Vector3 p in points)
-                {
-                    Vector3 v = inv * (p - eye);
-                    Vector2 q = new Vector2(v.x, v.y) / Mathf.Max(0.5f, v.z);
-                    min = Vector2.Min(min, q);
-                    max = Vector2.Max(max, q);
-                }
-                half = Mathf.Max((max.y - min.y) * 0.5f, (max.x - min.x) * 0.5f / c.aspect);
-                Vector2 mid = (min + max) * 0.5f;
-                rot = Quaternion.LookRotation(rot * new Vector3(mid.x, mid.y, 1f));   // 傾かないように、上は常に真上
-            }
-            c.transform.SetPositionAndRotation(eye, rot);
-            c.fieldOfView = Mathf.Clamp(Mathf.Atan(half * margin) * 2f * Mathf.Rad2Deg, 14f, 75f);
+            return new[] { course.Path.Point(course.GoalS, -10.2f, 11f), course.Path.Point(course.GoalS, 10.2f, 11f) };
         }
 
         void Update()

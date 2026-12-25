@@ -362,10 +362,50 @@ namespace DekotoraLegend
             }
         }
 
+        /// <summary>
+        /// 演出用の透明な部品（画面全体の「飛ばす」ボタン・失敗の暗幕・収益の光）を、元の透明に戻す。
+        /// 共通のデザイン（UiTheme・UiDesignBaker）に紺の板として塗られると、画面や伝票が隠れてしまうため、塗られない印も付ける。
+        /// 直した数を返す。
+        /// </summary>
+        public int ClearOverlays()
+        {
+            int n = 0;
+            if (skipButton != null)
+            {
+                UiButtonSkin skin = skipButton.GetComponent<UiButtonSkin>();
+                if (skin != null) { skin.enabled = false; Remove(skin); }
+                Transform frame = skipButton.transform.Find("SkinFrame");
+                if (frame != null) { frame.gameObject.SetActive(false); Remove(frame.gameObject); }
+                n += ClearOverlay(skipButton.GetComponent<Image>(), new Color(0f, 0f, 0f, 0f));
+            }
+            Image paper = slip != null ? slip.GetComponent<Image>() : null;
+            if (failShade != null && paper != null) { failShade.sprite = paper.sprite; failShade.type = paper.type; }   // 紙と同じ形で暗くする
+            n += ClearOverlay(failShade, new Color(0f, 0f, 0f, 0f));
+            n += ClearOverlay(totalFlash, new Color(1f, 0.84f, 0.35f, 0f));
+            return n;
+        }
+
+        static int ClearOverlay(Image img, Color c)
+        {
+            if (img == null) return 0;
+            bool kept = img.GetComponent<UiKeep>() != null;
+            if (kept && img.color == c) return 0;
+            img.color = c;
+            if (!kept) img.gameObject.AddComponent<UiKeep>();
+            return 1;
+        }
+
+        static void Remove(UnityEngine.Object o)
+        {
+            if (Application.isPlaying) Destroy(o);
+            else DestroyImmediate(o);
+        }
+
         void RememberHomes()
         {
             if (homesKnown) return;
             homesKnown = true;
+            ClearOverlays();
             if (slip != null) slipHome = ((RectTransform)slip.transform).anchoredPosition;
             if (logBottom != null) logBottomHome = logBottom.anchoredPosition;
         }

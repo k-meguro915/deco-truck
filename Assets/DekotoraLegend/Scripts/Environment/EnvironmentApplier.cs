@@ -106,6 +106,7 @@ namespace DekotoraLegend
             // ---- 映り込み ----
             if (!keepReflection) ApplyReflection(p, preview);
             NightVisuals.SetDaylight(p.daylight, p.HasSky, Background(p, w));   // トラックの反射プローブの背景・濡れた路面の照り返し
+            NightVisuals.SetCityLevel(p.cityLights);   // 夕方にトラックの光を点ける
             NightVisuals.SetWetness(Mathf.Clamp01(w.wet));
             StreetLight.Publish(p);   // 街灯の色（CityLights・ショップの場所・高速道路の照明が読む）
 

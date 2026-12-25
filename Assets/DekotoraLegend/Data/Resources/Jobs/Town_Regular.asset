@@ -27,7 +27,11 @@ MonoBehaviour:
   cargoId: daily_goods
   legacyCargoName: 
   cargoKg: 2000
+  kind: 0
+  viewerGoal: 0
+  brandId: 
   timeLimitSec: 320
   requiredPopularity: 0
   requiredTrust: 0
+  requiredFame: 0
   available: 1

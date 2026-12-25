@@ -246,27 +246,31 @@ namespace DekotoraLegend
             }
         }
 
-        /// <summary>ボタンの文字と押せるかどうか（押せないときは文字を薄くする）。</summary>
-        public static void SetButton(Button b, string label, bool interactable)
+        /// <summary>ボタンの文字と押せるかどうか（押せないときも選ぶことはできる。UiLock）。</summary>
+        public static void SetButton(Button b, string label, bool canPress)
         {
             if (b == null) return;
-            b.interactable = interactable;
+            UiLock.Set(b, !canPress);
             Text t = b.GetComponentInChildren<Text>(true);
             if (t == null) return;
             t.text = label;
             // 押せないときの色は UiButtonSkin が付ける
         }
 
-        /// <summary>ゲームパッド・キーボードで選べるように、パネルの最初の押せるものを選ぶ。</summary>
+        /// <summary>ゲームパッド・キーボードで選べるように、パネルの最初の押せるものを選ぶ（押せるものが無ければ、最初の選べるもの）。</summary>
         public static void SelectFirst(GameObject panel)
         {
             if (EventSystem.current == null || panel == null) return;
+            UnityEngine.UI.Selectable first = null;
             foreach (UnityEngine.UI.Selectable sel in panel.GetComponentsInChildren<UnityEngine.UI.Selectable>())
             {
                 if (!sel.IsInteractable() || sel is UnityEngine.UI.Scrollbar) continue;
-                EventSystem.current.SetSelectedGameObject(sel.gameObject);
-                return;
+                if (first == null) first = sel;
+                if (UiLock.IsLocked(sel)) continue;
+                first = sel;
+                break;
             }
+            if (first != null) EventSystem.current.SetSelectedGameObject(first.gameObject);
         }
     }
 }

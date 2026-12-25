@@ -27,7 +27,11 @@ MonoBehaviour:
   cargoId: lantern_glass
   legacyCargoName: 
   cargoKg: 1500
+  kind: 0
+  viewerGoal: 0
+  brandId: 
   timeLimitSec: 345
   requiredPopularity: 40
   requiredTrust: 0
+  requiredFame: 0
   available: 1

@@ -31,6 +31,7 @@ public static partial class JobCsvTool
 
         DestinationCatalog.Reload();
         CargoCatalog.Reload();
+        BrandCatalog.Reload();
         OriginIcTable.Reload();
         Dictionary<string, JobData> existing = ExistingJobs();
         HashSet<string> seen = new HashSet<string>();
@@ -99,6 +100,8 @@ public static partial class JobCsvTool
                 int viewers = Int(get("viewer_goal"), 0, "viewer_goal", bad);
                 int fame = Int(get("required_fame"), 0, "required_fame", bad);
                 if (kind != JobKind.Delivery && viewers <= 0) bad.Add("宣伝走行・花吹雪走行は viewer_goal（目標の人数・枚数）を 1 以上に");
+                BrandData brand = BrandCatalog.Find(get("brand"));
+                if (get("brand").Length > 0 && brand == null) bad.Add("brand「" + get("brand") + "」のブランドが無い（Resources/Brands のファイル名か名前）");
                 if (kind != JobKind.Delivery && highway) bad.Add("宣伝走行・花吹雪走行は町の届け先だけ");
                 int order = Int(get("sort_order"), 0, "sort_order", bad);
                 bool available = Bool(get("available"), true, "available", bad);
@@ -140,6 +143,7 @@ public static partial class JobCsvTool
                 if (col.ContainsKey("kind")) j.kind = kind;
                 if (col.ContainsKey("viewer_goal")) j.viewerGoal = viewers;
                 if (col.ContainsKey("required_fame")) j.requiredFame = fame;
+                if (col.ContainsKey("brand")) j.brandId = brand != null ? brand.Id : "";
                 j.sortOrder = order;
                 j.available = available;
                 EditorUtility.SetDirty(j);
@@ -194,7 +198,7 @@ public static partial class JobCsvTool
                 j.requiredTrust.ToString(ci), j.sortOrder.ToString(ci),
                 j.available ? "TRUE" : "FALSE", j.description,
                 j.kind == JobKind.Promo ? "promo" : j.kind == JobKind.Petal ? "petal" : "", j.viewerGoal > 0 ? j.viewerGoal.ToString(ci) : "",
-                j.requiredFame > 0 ? j.requiredFame.ToString(ci) : "",
+                j.requiredFame > 0 ? j.requiredFame.ToString(ci) : "", j.brandId,
             };
             for (int i = 0; i < v.Length; i++) v[i] = Quote(v[i]);
             sb.Append(string.Join(",", v)).Append("\r\n");

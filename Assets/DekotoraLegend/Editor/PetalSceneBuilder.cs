@@ -10,8 +10,8 @@ using static PromoSceneBuilder;
 using Text = UnityEngine.UI.Text;
 
 /// <summary>
-/// 花吹雪走行のシーンに、カメラ・明かり・空と、画面（舞わせた花びら・残り時間・舞い方の目安・一時停止・写真の誌面の結果）を置く。
-/// あるものは作り直さない。画面を作り直したいときは PetalCanvas を消してから、もう一度実行する。
+/// 花吹雪走行のシーンに、カメラ・明かり・空と、画面（舞わせた花びら・残り時間・計器盤とミラー・一時停止・写真の誌面の結果）を置く。
+/// あるものは作り直さない（計器盤の無い前の版の画面は、走行中の部分だけ作り直す）。画面を作り直したいときは PetalCanvas を消してから、もう一度実行する。
 /// </summary>
 public static class PetalSceneBuilder
 {
@@ -75,10 +75,20 @@ public static class PetalSceneBuilder
             if (File.Exists(JobCsvTool.CsvPath)) Debug.Log("[PetalSceneBuilder] 依頼の CSV：" + JobCsvTool.Import(JobCsvTool.CsvPath).Summary());
             changed = true;
         }
-        else if (so.FindProperty("resultPage").objectReferenceValue == null)
+        else
         {
-            UpgradeResult((RectTransform)UiFactory.FindRoot(scene, CanvasName).transform, controller, so);
-            changed = true;
+            RectTransform canvas = (RectTransform)UiFactory.FindRoot(scene, CanvasName).transform;
+            if (so.FindProperty("resultPage").objectReferenceValue == null)
+            {
+                UpgradeResult(canvas, controller, so);
+                changed = true;
+            }
+            PetalHud view = so.FindProperty("hud").objectReferenceValue as PetalHud;
+            if (view != null && view.cockpit == null)
+            {
+                UpgradeHud(canvas, view, so);
+                changed = true;
+            }
         }
         so.ApplyModifiedPropertiesWithoutUndo();
         if (changed)
@@ -88,6 +98,33 @@ public static class PetalSceneBuilder
         }
         else Debug.Log("[PetalSceneBuilder] 花吹雪走行のシーンはそろっています（作り直しません）。");
         return changed;
+    }
+
+    static readonly Vector2 ToastSize = new Vector2(860f, 64f);   // 左上の枝の箱に重ならない幅
+
+    /// <summary>走行中の画面：計器盤とミラー・左上の花びら・右上の時間と地図・操作説明。</summary>
+    static void BuildHud(RectTransform hud, PetalHud view, SerializedObject so)
+    {
+        view.cockpit = DriveSceneBuilder.BuildCockpit(hud);
+        BuildCount(hud, view);
+        BuildTimeAndMap(hud, view, so);
+        UiFactory.SetRef(so, "helpText", DriveSceneBuilder.BuildHelp(hud));
+        EditorUtility.SetDirty(view);
+    }
+
+    /// <summary>計器盤の無い前の画面を直す：走行中の画面だけを作り直す（一時停止・結果はそのまま）。</summary>
+    static void UpgradeHud(RectTransform canvas, PetalHud view, SerializedObject so)
+    {
+        RectTransform hud = (RectTransform)view.transform;
+        foreach (string name in new[] { "CountPanel", "ChainPanel", "TimePanel", "NaviFrame", "SpeedPanel", "HelpText" })
+        {
+            Transform old = hud.Find(name);
+            if (old != null) Object.DestroyImmediate(old.gameObject);
+        }
+        BuildHud(hud, view, so);
+        RectTransform toast = canvas.Find("Toast") as RectTransform;
+        if (toast != null) toast.sizeDelta = ToastSize;
+        Debug.Log("[PetalSceneBuilder] 走行中の画面を、計器盤・ミラー・咲いていく枝のある形に作り直しました。");
     }
 
     static void BuildCanvas(Scene scene, PetalScene controller, SerializedObject so)
@@ -102,17 +139,10 @@ public static class PetalSceneBuilder
         PetalHud view = hud.gameObject.AddComponent<PetalHud>();
         UiFactory.SetRef(so, "hud", view);
 
-        BuildCount(hud, view);
-        BuildTimeAndMap(hud, view, so);
-        BuildSpeed(hud, view);
-
-        // ---- 操作説明（右下）----
-        Text help = UiFactory.Label("HelpText", hud, "", UiFactory.SmallSize, FontStyle.Normal, UiFactory.SmallColor, TextAnchor.LowerRight);
-        UiFactory.Anchor(help.rectTransform, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-28f, 200f), new Vector2(700f, 130f));
-        UiFactory.SetRef(so, "helpText", help);
+        BuildHud(hud, view, so);
 
         // ---- お知らせ ----
-        RectTransform toast = Box("Toast", canvas, Top, new Vector2(0f, -28f), new Vector2(900f, 64f));
+        RectTransform toast = Box("Toast", canvas, Top, new Vector2(0f, -28f), ToastSize);
         UiFactory.SetRef(so, "toast", toast.gameObject);
         UiFactory.SetRef(so, "toastText", Fit(UiFactory.Label("ToastText", toast, "お知らせ", UiFactory.HeadSize, FontStyle.Bold, Color.white)));
 
@@ -124,70 +154,68 @@ public static class PetalSceneBuilder
         Selection.activeGameObject = canvas.gameObject;
     }
 
-    /// <summary>左上：舞わせた花びら・目標までの帯・注目度。</summary>
-    static void BuildCount(RectTransform hud, PetalHud view)
-    {
-        RectTransform box = Box("CountPanel", hud, TopLeft, new Vector2(28f, -28f), new Vector2(440f, 218f));
-        At(UiFactory.Label("Caption", box, "舞わせた花びら", 24, FontStyle.Bold, UiFactory.SmallColor, TextAnchor.MiddleLeft), 24f, 14f, 390f, 32f);
-        view.countText = At(UiFactory.Label("CountText", box, "0<size=30>枚</size>", 66, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 24f, 46f, 260f, 78f);
-        view.goalText = At(UiFactory.Label("GoalText", box, "満開 まで 1,000枚", 21, FontStyle.Bold, Color.white, TextAnchor.LowerRight), 196f, 88f, 222f, 32f);
-        RectTransform bar = UiFactory.Child("CountBar", box);
-        Place(bar, 24f, 134f, 392f, 18f);
-        UiFactory.Fill(bar, new Color(1f, 1f, 1f, 0.15f), true);
-        RectTransform fill = UiFactory.Child("Fill", bar);
-        UiFactory.AnchorOffsets(fill, Vector2.zero, new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
-        view.countFill = fill;
-        view.countFillImage = UiFactory.Fill(fill, new Color(1f, 0.7f, 0.28f));
-        view.attentionText = At(UiFactory.Label("AttentionText", box, "注目度 ★☆☆　舞う花びら +8%", 21, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft), 24f, 166f, 392f, 34f);
+    static readonly Color PlumFace = new Color(0.2f, 0.09f, 0.235f, 1f), PlumEdge = new Color(1f, 0.62f, 0.85f, 1f), PlumText = new Color(1f, 0.85f, 0.925f);
 
+    /// <summary>紫の地に桜色の縁の箱（UiTheme に色を替えられないよう、UiKeep を付ける）。</summary>
+    static RectTransform PlumBox(string name, RectTransform hud, Vector2 corner, Vector2 pos, Vector2 size)
+    {
+        RectTransform rt = Box(name, hud, corner, pos, size);
+        rt.gameObject.AddComponent<UiKeep>();
+        rt.GetComponent<UnityEngine.UI.Image>().color = PlumEdge;
+        RectTransform face = UiFactory.Child("Face", rt);
+        UiFactory.Stretch(face);
+        face.offsetMin = new Vector2(2f, 2f);
+        face.offsetMax = new Vector2(-2f, -2f);
+        UiFactory.Fill(face, PlumFace, true);
+        return rt;
     }
 
-    /// <summary>右上：残り時間と、その下に地図。</summary>
+    static PetalBlossoms Blossoms(string name, RectTransform parent, bool branch, float x, float y, float w, float h)
+    {
+        RectTransform rt = UiFactory.Child(name, parent);
+        Place(rt, x, y, w, h);
+        PetalBlossoms b = rt.gameObject.AddComponent<PetalBlossoms>();
+        b.raycastTarget = false;
+        b.branch = branch;
+        return b;
+    }
+
+    /// <summary>左上：咲いていく枝・舞わせた花びら・目標の 3 段階・注目度。</summary>
+    static void BuildCount(RectTransform hud, PetalHud view)
+    {
+        RectTransform box = PlumBox("CountPanel", hud, TopLeft, new Vector2(28f, -28f), new Vector2(476f, 366f));
+        view.branch = Blossoms("Branch", box, true, 4f, 8f, 468f, 118f);
+        At(UiFactory.Label("Caption", box, "舞わせた花びら", 23, FontStyle.Bold, PlumText, TextAnchor.MiddleLeft), 24f, 132f, 300f, 32f);
+        view.countText = At(UiFactory.Label("CountText", box, "0<size=30>枚</size>", 62, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 24f, 162f, 260f, 74f);
+        view.goalText = At(UiFactory.Label("GoalText", box, "満開 まで 1,500枚", 21, FontStyle.Bold, Color.white, TextAnchor.LowerRight), 250f, 194f, 202f, 32f);
+        const int n = PromoRules.MaxRank;
+        view.rankFlowers = new PetalBlossoms[n];
+        view.rankNames = new Text[n];
+        view.rankGoals = new Text[n];
+        for (int i = 0; i < n; i++)
+        {
+            float x = 24f + i * 146f;
+            view.rankFlowers[i] = Blossoms("RankFlower" + (i + 1), box, false, x, 250f, 50f, 50f);
+            view.rankNames[i] = At(UiFactory.Label("RankName" + (i + 1), box, PetalRules.Name(i + 1), 22, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), x + 56f, 246f, 88f, 30f);
+            view.rankGoals[i] = At(UiFactory.Label("RankGoal" + (i + 1), box, "", 20, FontStyle.Normal, PlumText, TextAnchor.MiddleLeft), x + 56f, 274f, 88f, 28f);
+        }
+        view.attentionText = At(UiFactory.Label("AttentionText", box, "注目度 ★☆☆　舞う花びら +8%", 21, FontStyle.Normal, Color.white, TextAnchor.MiddleLeft), 24f, 320f, 428f, 34f);
+    }
+
+    /// <summary>右上：残り時間と、その下に地図と大鳥居までの距離。</summary>
     static void BuildTimeAndMap(RectTransform hud, PetalHud view, SerializedObject so)
     {
-        RectTransform box = Box("TimePanel", hud, TopRight, new Vector2(-28f, -28f), new Vector2(300f, 112f));
-        At(UiFactory.Label("Caption", box, "残り時間", 24, FontStyle.Bold, UiFactory.SmallColor, TextAnchor.MiddleLeft), 22f, 12f, 160f, 30f);
-        view.timeText = At(UiFactory.Label("TimeText", box, "2:00", 58, FontStyle.Bold, Color.white, TextAnchor.MiddleRight), 60f, 36f, 218f, 68f);
+        RectTransform box = PlumBox("TimePanel", hud, TopRight, new Vector2(-28f, -28f), new Vector2(300f, 84f));
+        At(UiFactory.Label("Caption", box, "残り時間", 23, FontStyle.Bold, PlumText, TextAnchor.MiddleLeft), 22f, 0f, 130f, 84f);
+        view.timeText = At(UiFactory.Label("TimeText", box, "2:00", 48, FontStyle.Bold, Color.white, TextAnchor.MiddleRight), 130f, 0f, 148f, 84f);
 
-        RectTransform frame = Box("NaviFrame", hud, TopRight, new Vector2(-28f, -152f), new Vector2(300f, 300f));
+        RectTransform frame = PlumBox("NaviFrame", hud, TopRight, new Vector2(-28f, -124f), new Vector2(300f, 344f));
         RectTransform map = UiFactory.Child("View", frame);
-        UiFactory.Stretch(map);
-        map.offsetMin = new Vector2(8f, 8f);
-        map.offsetMax = new Vector2(-8f, -8f);
+        Place(map, 8f, 8f, 284f, 284f);   // 地図の映像は正方形
         UnityEngine.UI.RawImage image = map.gameObject.AddComponent<UnityEngine.UI.RawImage>();
         image.raycastTarget = false;
         UiFactory.SetRef(so, "naviMap", image);
-    }
-
-    /// <summary>下の中央：速さと、舞い方の帯（色分けは PetalRules の速さと同じ）。</summary>
-    static void BuildSpeed(RectTransform hud, PetalHud view)
-    {
-        RectTransform box = Box("SpeedPanel", hud, Bottom, new Vector2(0f, 28f), new Vector2(760f, 150f));
-        view.speedText = At(UiFactory.Label("SpeedText", box, "0<size=22> km/h</size>", 50, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft), 28f, 12f, 230f, 58f);
-        view.speedHintText = At(UiFactory.Label("HintText", box, "よく舞う", 26, FontStyle.Bold, Color.white, TextAnchor.MiddleRight), 260f, 12f, 472f, 58f);
-
-        RectTransform bar = UiFactory.Child("SpeedBar", box);
-        Place(bar, 28f, 82f, 704f, 22f);
-        Band(bar, "Weak", new Color(0.55f, 0.45f, 0.52f));
-        Band(bar, "Good", new Color(0.9f, 0.48f, 0.66f));
-        Band(bar, "Strong", new Color(1f, 0.8f, 0.35f));
-        for (int i = 1; i <= 2; i++)
-        {
-            Text t = UiFactory.Label("Mark" + i, bar, "", 19, FontStyle.Normal, UiFactory.SmallColor);
-            UiFactory.Anchor(t.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(60f, 24f));
-        }
-        PetalHud.LayoutBands(bar);
-        RectTransform marker = UiFactory.Child("Marker", bar);
-        UiFactory.Anchor(marker, Vector2.zero, new Vector2(0f, 1f), Center, Vector2.zero, new Vector2(8f, 18f));
-        UiFactory.Fill(marker, Color.white, true);
-        view.speedMarker = marker;
-    }
-
-    static void Band(RectTransform bar, string name, Color c)
-    {
-        RectTransform rt = UiFactory.Child(name, bar);
-        UiFactory.AnchorOffsets(rt, Vector2.zero, Vector2.one, Center, Vector2.zero, new Vector2(-2f, 0f));
-        UiFactory.Fill(rt, c);
+        view.goalDistanceText = At(UiFactory.Label("GoalDistanceText", frame, "大鳥居まで 1,000m", 24, FontStyle.Bold, Color.white), 8f, 296f, 284f, 42f);
     }
 
     static RectTransform BuildPause(RectTransform canvas, PetalScene controller, SerializedObject so)

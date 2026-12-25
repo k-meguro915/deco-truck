@@ -80,6 +80,16 @@ namespace DekotoraLegend
         bool wasBraking;
         int shownKmh = -1;
 
+        /// <summary>速度計の赤い帯を、色分けの帯（速さの目安）に替える。帯の from・to は km/h で渡す。</summary>
+        public void SetSpeedBands(GaugeBand[] kmhBands)
+        {
+            GaugeDial dial = speedGauge != null ? speedGauge.GetComponent<GaugeDial>() : null;
+            if (dial == null || kmhBands == null) return;
+            dial.zoneFrom = dial.zoneTo = 1f;
+            dial.bands = System.Array.ConvertAll(kmhBands, b => new GaugeBand(b.from / SpeedMax, b.to / SpeedMax, b.color));
+            dial.SetVerticesDirty();
+        }
+
         /// <summary>計器に今の値を出す。</summary>
         public void Show(MeterValues v)
         {
