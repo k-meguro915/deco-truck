@@ -21,6 +21,12 @@ EditorBuildSettings:
     path: Assets/Scenes/Drive_Town.unity
     guid: cd67563f06238204e9202a3bf405db47
   - enabled: 1
+    path: Assets/Scenes/Drive_Promo.unity
+    guid: 6da1a7c9e5a5e8449ad35e4c64b54af7
+  - enabled: 1
+    path: Assets/Scenes/Drive_Petal.unity
+    guid: f58509341cf31fa448618a6fa0166ad3
+  - enabled: 1
     path: Assets/Scenes/SampleScene.unity
     guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:

@@ -93,6 +93,8 @@ namespace DekotoraLegend
         [Tooltip("演出の間だけ出る、画面全体の透明なボタン（押すと飛ばす）")]
         public Button skipButton;
         public Button backButton;
+        [Tooltip("「車庫へ戻る」の左右のボタン（リプレイ・ダイジェスト・ショーケース）。演出の間は隠す")]
+        public GameObject extraButtons;
         [Tooltip("演出の速さ（1 でふつう）")]
         public float speed = 1f;
 
@@ -344,6 +346,7 @@ namespace DekotoraLegend
                 Focus(skipButton);
             }
             if (backButton != null) Group(backButton.gameObject).alpha = 0f;
+            if (extraButtons != null) Group(extraButtons).alpha = 0f;
         }
 
         void EndPlay()
@@ -351,6 +354,7 @@ namespace DekotoraLegend
             playing = null;
             skipping = false;
             if (skipButton != null) skipButton.gameObject.SetActive(false);
+            if (extraButtons != null) Group(extraButtons).alpha = 1f;
             if (backButton != null)
             {
                 Group(backButton.gameObject).alpha = 1f;

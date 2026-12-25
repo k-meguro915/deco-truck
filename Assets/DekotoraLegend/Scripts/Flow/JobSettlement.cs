@@ -239,7 +239,8 @@ namespace DekotoraLegend
         /// <summary>注目度の行の印。</summary>
         public const string AttentionMark = "注";
 
-        void Finish(PlayerState state)
+        /// <summary>最後の「車両損傷…」の行を入れる（宣伝走行の精算 PromoSettlement からも呼ぶ）。</summary>
+        internal void Finish(PlayerState state)
         {
             Lines.Add("車両損傷　" + state.damage.ToString("F0") + "%　／　残り燃料　" + state.fuel.ToString("F1") + "L　／　疲労　" + state.fatigue.ToString("F0") + "%");
         }

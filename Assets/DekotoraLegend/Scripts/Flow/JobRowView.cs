@@ -111,7 +111,7 @@ namespace DekotoraLegend
 
             if (timeText != null)
                 timeText.text = locked && j.highway ? "<color=#9fd8ff>長距離</color>"
-                    : "<color=#a9aec0>納期</color> <b>" + FlowUI.Time(j.timeLimitSec) + "</b>";
+                    : "<color=#a9aec0>" + (j.kind != JobKind.Delivery ? "制限" : "納期") + "</color> <b>" + FlowUI.Time(j.timeLimitSec) + "</b>";
 
             if (openLine != null) openLine.SetActive(!locked);
             if (lockLine != null) lockLine.SetActive(locked);
@@ -124,7 +124,8 @@ namespace DekotoraLegend
                     if (on && cautionTexts[i] != null) cautionTexts[i].text = cautions[i];
                 }
                 if (plainText != null)
-                    plainText.text = (j.cargoKg / 1000f).ToString("F1") + "t"
+                    plainText.text = j.kind == JobKind.Promo ? "<color=#ff9ed8>目標 " + PromoRules.Goal(j.viewerGoal, 1) + "人〜</color>"
+                        : j.kind == JobKind.Petal ? "<color=#ff9ed8>目標 " + PromoRules.Goal(j.viewerGoal, 1).ToString("N0") + "枚〜</color>" : (j.cargoKg / 1000f).ToString("F1") + "t"
                         + (j.highway && j.realKm > 0f ? "　<color=#9fd8ff>" + j.realKm.ToString("F0") + "km</color>" : "");
                 return;
             }
